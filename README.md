@@ -8,7 +8,7 @@ Version 15.0.1 targets Angular 15.2.10 through the end of the 15.2 patch line. A
 
 ## Available npm libraries
 
-All four packages are maintained in this workspace under the `@ng-ar` npm scope. [Browse the npm scope](https://www.npmjs.com/org/ng-ar) or open a package below for its registry versions, installation instructions and API examples.
+Five packages are maintained in this workspace under the `@ng-ar` npm scope. [Browse the npm scope](https://www.npmjs.com/org/ng-ar) or open a package below for its registry versions, installation instructions and API examples.
 
 **Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) (built from the `main-github` deployment branch).
 
@@ -18,6 +18,7 @@ All four packages are maintained in this workspace under the `@ng-ar` npm scope.
 | [`@ng-ar/md-input`](https://www.npmjs.com/package/@ng-ar/md-input) | Wraps native HTML inputs with Material Icons and focus styling; supports theme classes. | `MdInputModule`, `<ng-ar-md-input>` | [Usage](projects/md-input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/md-input?activeTab=versions) |
 | [`@ng-ar/input`](https://www.npmjs.com/package/@ng-ar/input) | Wraps native HTML inputs with built-in or custom SVG icons, optional focus color changes and themes. Depends on svg-icon. | `InputModule`, `<ng-ar-input>` | [Usage](projects/input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/input?activeTab=versions) |
 | [`@ng-ar/bg-svg`](https://www.npmjs.com/package/@ng-ar/bg-svg) | Adds an SVG background to a component or entire page, with controls for repeat, position, sizing and fixed scrolling behavior. | `BgSvgModule`, `<ng-ar-bg-svg>` | [Usage](projects/bg-svg/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/bg-svg?activeTab=versions) |
+| `@ng-ar/popover` (planned 15.0.0) | CDK-anchored floating panels with click, hover, manual controls and focus management. | `ArPopoverModule`, `<ng-ar-popover>` | [Usage and API](projects/popover/README.md) |
 
 Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. Angular 15.0.1 is published for all four packages and the maintainer has promoted it to `angular-15` and `latest`. `latest` follows the newest promoted release and may change.
 
@@ -30,7 +31,7 @@ npm install @ng-ar/svg-icon@angular-15 @ng-ar/input@angular-15
 npm install @ng-ar/bg-svg@angular-15
 ```
 
-The SVG modules require the HTTP setup in their usage guides.
+The SVG modules require the HTTP setup in their usage guides. Popover additionally requires Angular CDK and its overlay stylesheet; see its [installation and examples](projects/popover/README.md).
 
 ## Install in an Angular 15.2 application
 
@@ -48,7 +49,11 @@ From the workspace root, run `npm ci`, then `npm start` to build the libraries a
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
-The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, then the demo. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
+The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, popover, then the demo. Popover has its own planned initial release 15.0.0; the other four remain at 15.0.1. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
+
+## Popover demo
+
+The application imports `ArPopoverModule` from the locally built `@ng-ar/popover` package and enables `BrowserAnimationsModule` and CDK overlay styles. Open the Popover navigation link to explore the five examples. See the [complete consumer guide](projects/popover/README.md). Publication of the new package is pending; do not republish the other four libraries.
 
 ## GitHub Pages deployment
 
@@ -72,7 +77,7 @@ git merge --ff-only upgrade/angular-15
 git push origin main-github
 ```
 
-The workflow checks the Pages publishing source before compiling on deployment runs. The `github-pages` environment must also permit `main-github`; these repository settings require administrator access and cannot be changed by this workflow. Chrome is selected from the GitHub-hosted runner for unit tests, so Chrome is not required on a developer's WSL2 machine to deploy. The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
+The workflow checks the Pages publishing source before compiling on deployment runs. The `github-pages` environment must also permit `main-github`; these repository settings require administrator access and cannot be changed by this workflow. Chrome is selected from the GitHub-hosted runner for unit tests, so Chrome is not required on a developer's WSL2 machine to deploy. The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all five libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
 
 The production URL is https://actionanand.github.io/angular-lib-demo/ and the base href is `/angular-lib-demo/`. Pull requests validate but do not deploy. Manual workflow runs can deploy only from `main-github` with the deploy input enabled. The workflow does not publish npm packages or require an npm token. It uses the built-in GitHub token and Pages deployment permissions, not a generated `gh-pages` branch.
 

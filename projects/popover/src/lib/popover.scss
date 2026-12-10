@@ -1,0 +1,55 @@
+
+// @import '@angular/material/theming';
+
+.ng-ar-popover-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh + 48px);
+  // @include cdk-high-contrast {
+    // outline: solid 1px;
+  // }
+}
+
+.ng-ar-popover-ripple {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  right: 0;
+}
+
+.ng-ar-popover-below {
+  .ng-ar-popover-direction-arrow {
+    // order: 0;
+    position: absolute;
+    bottom: 0;
+    width: 0;
+    height: 0;
+    border-bottom-width: 0 !important;
+    z-index: 99999;
+  }
+}
+
+.ng-ar-popover-above {
+  .ng-ar-popover-direction-arrow {
+    // order: 1;
+    position: absolute;
+    top: 0px;
+    width: 0;
+    height: 0;
+    border-top-width: 0 !important;
+    z-index: 99999;
+  }
+}
+
+.ng-ar-popover-after {
+  .ng-ar-popover-direction-arrow {
+    left: 20px;
+  }
+}
+
+.ng-ar-popover-before {
+  .ng-ar-popover-direction-arrow {
+    right: 20px;
+  }
+}

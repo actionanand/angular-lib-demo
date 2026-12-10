@@ -1,4 +1,7 @@
 import { NgModule } from '@angular/core';
+import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
+import { ArPopoverModule } from '@ng-ar/popover';
+import { PopoverDemoComponent } from './pages/popover-demo/popover-demo.component';
 import { BrowserModule } from '@angular/platform-browser';
 import { HttpClientModule } from '@angular/common/http';
 
@@ -14,10 +17,13 @@ import { HomeComponent } from './pages/home/home.component';
 @NgModule({
   declarations: [
     AppComponent,
-    HomeComponent
+    HomeComponent,
+    PopoverDemoComponent
   ],
   imports: [
     BrowserModule,
+    BrowserAnimationsModule,
+    ArPopoverModule,
     HttpClientModule,
     AppRoutingModule,
     MdInputModule,

@@ -1,0 +1,29 @@
+{
+  "name": "@ng-ar/popover",
+  "version": "15.0.0",
+  "description": "Angular CDK floating popover panels with configurable triggers, positioning and focus management.",
+  "license": "MIT",
+  "author": "Anand Raja",
+  "keywords": [
+    "Angular",
+    "Angular15",
+    "popover",
+    "overlay",
+    "CDK"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/actionanand/angular-lib-demo.git",
+    "directory": "projects/popover"
+  },
+  "peerDependencies": {
+    "@angular/animations": "~15.2.10",
+    "@angular/cdk": "^15.2.2",
+    "@angular/common": "~15.2.10",
+    "@angular/core": "~15.2.10",
+    "rxjs": "^7.4.0"
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  }
+}

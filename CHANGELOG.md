@@ -1,5 +1,10 @@
 # Changelog
 
+## Popover 15.0.0 (unreleased)
+
+- Add `@ng-ar/popover`, a CDK-backed library, with examples, usage documentation, unit tests and workspace build/pack integration.
+- Preserve the existing four libraries at 15.0.1. Publication and integration validation are pending.
+
 ## 15.0.1 (unreleased)
 
 - Remove the inherited Browserslist override and resolve its declared node-releases dependency without an override.

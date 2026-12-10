@@ -1,0 +1,12 @@
+:host { display:block; font-family:system-ui,sans-serif; color:#16392d; }
+.popover-demo { max-width:960px; margin:auto; padding:2rem 1.25rem; }
+.eyebrow { font-size:.75rem; font-weight:700; letter-spacing:.12em; }
+h1 { font-size:2.4rem; margin:.3rem 0; }
+.examples { display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:1rem; margin:2rem 0; }
+section { border:1px solid #d2e3d9; border-radius:12px; padding:1.25rem; background:#fff; }
+h2 { font-size:1.05rem; margin-top:0; }
+p { line-height:1.5; }
+button { background:#185a43; color:white; border:0; border-radius:6px; padding:.65rem .9rem; cursor:pointer; }
+button:focus-visible { outline:3px solid #80bea3; outline-offset:3px; }
+.anchor { border:1px dashed #62977d; padding:1rem; }
+a { color:#185a43; }

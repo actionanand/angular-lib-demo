@@ -10,13 +10,13 @@
     "build": "npm run build:all",
     "watch": "npm run build:libs && ng build ngx-testing-app --watch --configuration development",
     "test": "npm run test:all",
-    "build:libs": "ng build svg-icon --configuration production && ng build md-input --configuration production && ng build input --configuration production && ng build bg-svg --configuration production",
+    "build:libs": "ng build svg-icon --configuration production && ng build md-input --configuration production && ng build input --configuration production && ng build bg-svg --configuration production && ng build popover --configuration production",
     "build:demo": "ng build ngx-testing-app --configuration production",
     "build:all": "npm run build:libs && npm run build:demo",
     "test:all": "npm run build:libs && npm run test:built",
-    "test:built": "ng test svg-icon --watch=false --browsers=ChromeHeadless && ng test md-input --watch=false --browsers=ChromeHeadless && ng test input --watch=false --browsers=ChromeHeadless && ng test bg-svg --watch=false --browsers=ChromeHeadless && ng test ngx-testing-app --watch=false --browsers=ChromeHeadless",
+    "test:built": "ng test svg-icon --watch=false --browsers=ChromeHeadless && ng test md-input --watch=false --browsers=ChromeHeadless && ng test input --watch=false --browsers=ChromeHeadless && ng test bg-svg --watch=false --browsers=ChromeHeadless && ng test popover --watch=false --browsers=ChromeHeadless && ng test ngx-testing-app --watch=false --browsers=ChromeHeadless",
     "validate": "npm run build:all && npm run test:built",
-    "pack:libs": "npm pack ./dist/svg-icon ./dist/md-input ./dist/input ./dist/bg-svg --pack-destination dist",
+    "pack:libs": "npm pack ./dist/svg-icon ./dist/md-input ./dist/input ./dist/bg-svg ./dist/popover --pack-destination dist",
     "release:prepare": "npm run validate && npm run pack:libs"
   },
   "private": true,
@@ -24,6 +24,7 @@
     "node": "^18.10.0"
   },
   "dependencies": {
+    "@angular/cdk": "15.2.2",
     "@angular/animations": "15.2.10",
     "@angular/common": "15.2.10",
     "@angular/compiler": "15.2.10",

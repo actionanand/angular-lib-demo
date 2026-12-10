@@ -233,6 +233,37 @@
           }
         }
       }
+    },
+    "popover": {
+      "projectType": "library",
+      "root": "projects/popover",
+      "sourceRoot": "projects/popover/src",
+      "prefix": "ng-ar",
+      "architect": {
+        "build": {
+          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "options": {
+            "project": "projects/popover/ng-package.json"
+          },
+          "configurations": {
+            "production": {
+              "tsConfig": "projects/popover/tsconfig.lib.prod.json"
+            },
+            "development": {
+              "tsConfig": "projects/popover/tsconfig.lib.json"
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "test": {
+          "builder": "@angular-devkit/build-angular:karma",
+          "options": {
+            "main": "projects/popover/src/test.ts",
+            "tsConfig": "projects/popover/tsconfig.spec.json",
+            "karmaConfig": "projects/popover/karma.conf.js"
+          }
+        }
+      }
     }
   }
 }
