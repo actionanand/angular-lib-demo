@@ -48,7 +48,7 @@ The workspace resolves the public scoped names from its production library outpu
 The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates changes targeting `main-github` and deploys on every push to that branch. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
 
 1. In GitHub **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
-2. If the `github-pages` environment restricts deployment branches, allow `main-github` in **Settings → Environments → github-pages**.
+2. In **Settings → Environments → github-pages**, allow the `main-github` branch.
 3. Create `main-github` from the validated upgrade branch for the first deployment, or fast-forward the existing branch after review:
 
 ```bash
@@ -64,6 +64,8 @@ git pull --ff-only origin main-github
 git merge --ff-only upgrade/angular-14
 git push origin main-github
 ```
+
+GitHub Pages uses GitHub Actions as its publishing source, with `main-github` allowed in the `github-pages` environment. Only pushes to `main-github` deploy; manual runs on historical branches can validate without deploying. The workflow selects Chrome on the hosted runner, so local Chrome is not required.
 
 The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
 
