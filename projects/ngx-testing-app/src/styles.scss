@@ -19,12 +19,19 @@
 .library-example .demo-action-button { display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:.55rem .9rem; background:#185a43; color:#fff; border:1px solid transparent; border-radius:6px; font:inherit; font-weight:500; cursor:pointer; transition:background-color .15s ease; }
 .library-example .demo-action-button:hover { background:#124632; }
 .library-example .demo-action-button:focus-visible { outline:3px solid #80bea3; outline-offset:3px; }
-.library-example .demo-action-button[aria-pressed=true] { background:#e8f2ed; border-color:#a8c4b5; color:#185a43; }
-.library-example .demo-action-button[aria-pressed=true]:hover { background:#d5e8de; }
+.library-example .demo-action-button[aria-pressed=true], .library-example .demo-action-button.demo-action-active { background:#e8f2ed; border-color:#a8c4b5; color:#185a43; }
+.library-example .demo-action-button[aria-pressed=true]:hover, .library-example .demo-action-button.demo-action-active:hover { background:#d5e8de; }
 @media (prefers-reduced-motion:reduce) { .library-example .demo-action-button { transition:none; } }
 .demo-product { width:210px;display:grid;gap:.35rem; }
 .demo-product img { width:100%;height:100px;object-fit:contain; }
 .demo-product button { padding:.4rem;background:#185a43;color:white;border:0;border-radius:5px; }
 .demo-pointer { border:1px dashed #62977d;padding:2rem 1rem;min-height:80px; }
-.demo-ancestor-active { outline:2px solid #185a43; }
+.demo-control-stack,.demo-ancestor { display:flex; flex-direction:column; align-items:flex-start; gap:.75rem; min-width:0; }
+.demo-text-input { box-sizing:border-box; width:100%; min-width:0; min-height:40px; padding:.55rem .75rem; border:1px solid #a8c4b5; border-radius:6px; background:#fff; color:#16392d; font:inherit; }
+.demo-text-input::placeholder { color:#60776c; }
+.demo-text-input:focus { outline:2px solid #185a43; outline-offset:2px; border-color:#185a43; }
+.demo-ancestor { box-sizing:border-box; padding:.85rem; border:1px dashed #a8c4b5; border-radius:8px; }
+.demo-ancestor-active { border:1px solid #185a43; background:#f0f7f3; box-shadow:0 0 0 1px #185a43; }
+.demo-highlight-status { color:#185a43; font-size:.875rem; font-weight:500; line-height:1.4; }
+.library-example .demo-action-button { max-width:100%; text-align:center; white-space:normal; }
 .library-page a { color:#185a43; }

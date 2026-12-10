@@ -2,5 +2,5 @@
 <section class="library-example"><h2>Searchable select</h2><ng-ar-select [options]="items" [(value)]="value"></ng-ar-select><p>Value: {{ value }}</p></section>
 <section class="library-example"><h2>Custom option template</h2><ng-ar-select [options]="items"><ng-template #optionTemplate let-item let-selected="selected"><span>{{ selected ? '✓ ' : '' }} Custom — {{ item.label }}</span></ng-template></ng-ar-select></section>
 <section class="library-example"><h2>Multiple selection</h2><ng-ar-select [options]="items" [multiple]="true" [(value)]="multiple"></ng-ar-select><p>{{ multiple | json }}</p></section>
-<section class="library-example"><h2>Reactive forms</h2><ng-ar-select [options]="items" [formControl]="control"></ng-ar-select><p>Value: {{ control.value }}</p><button type="button" (click)="control.setValue(42)">Select item #42</button></section>
+<section class="library-example"><h2>Reactive forms</h2><ng-ar-select [options]="items" [formControl]="control"></ng-ar-select><p>Value: {{ control.value }}</p><button type="button" class="demo-action-button" (click)="control.setValue(42)">Select item #42</button></section>
 </div><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15/projects/select">Usage and API reference</a></main>
