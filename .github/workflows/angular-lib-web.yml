@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  pages: read
 
 concurrency:
   group: angular-lib-web-${{ github.ref }}
@@ -25,6 +26,22 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Check Pages publishing source
+        if: >-
+          github.ref == 'refs/heads/main-github' &&
+          (github.event_name == 'push' ||
+           (github.event_name == 'workflow_dispatch' && inputs.deploy))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -eu
+          build_type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          if [ "$build_type" != workflow ]; then
+            echo "::error::Set Settings > Pages > Source to GitHub Actions and allow main-github in the github-pages environment, then rerun."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -42,7 +59,13 @@ jobs:
         run: npm run build:all
 
       - name: Headless unit tests
-        run: npm run test:built
+        shell: bash
+        run: |
+          set -eu
+          export CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -x "$CHROME_BIN"
+          "$CHROME_BIN" --version
+          npm run test:built
 
       - name: Verify Pages output
         id: output

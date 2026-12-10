@@ -19,9 +19,9 @@ All four packages are maintained in this workspace under the `@ng-ar` npm scope.
 | [`@ng-ar/input`](https://www.npmjs.com/package/@ng-ar/input) | Wraps native HTML inputs with built-in or custom SVG icons, optional focus color changes and themes. Depends on svg-icon. | `InputModule`, `<ng-ar-input>` | [Usage](projects/input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/input?activeTab=versions) |
 | [`@ng-ar/bg-svg`](https://www.npmjs.com/package/@ng-ar/bg-svg) | Adds an SVG background to a component or entire page, with controls for repeat, position, sizing and fixed scrolling behavior. | `BgSvgModule`, `<ng-ar-bg-svg>` | [Usage](projects/bg-svg/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/bg-svg?activeTab=versions) |
 
-Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. Angular 15.0.0 is already released; the next patch is `15.0.1`. After validation and publication, promote `15.0.1` to `angular-15` and `latest`. `latest` follows the newest promoted release and may change.
+Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. Angular 15.0.1 is published for all four packages and the maintainer has promoted it to `angular-15` and `latest`. `latest` follows the newest promoted release and may change.
 
-After the patch has been published and promoted, install using the Angular 15 tags:
+Install using the Angular 15 tags:
 
 ```bash
 npm install @ng-ar/svg-icon@angular-15
@@ -34,7 +34,7 @@ The SVG modules require the HTTP setup in their usage guides.
 
 ## Install in an Angular 15.2 application
 
-After patch publication, install the exact release with the following command.
+Install the exact release with the following command.
 
 ```bash
 npm install @ng-ar/svg-icon@15.0.1 @ng-ar/md-input@15.0.1 @ng-ar/input@15.0.1 @ng-ar/bg-svg@15.0.1
@@ -46,6 +46,8 @@ See the NgModule and template examples for [svg-icon](projects/svg-icon/README.m
 
 From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`, then promote all four verified releases to `latest` while preserving the earlier major-specific tags.
 
+For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
+
 The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, then the demo. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
 
 ## GitHub Pages deployment
@@ -53,7 +55,7 @@ The workspace resolves the public scoped names from its production library outpu
 The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates changes targeting `main-github` and deploys on every push to that branch. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
 
 1. In GitHub **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
-2. If the `github-pages` environment restricts deployment branches, allow `main-github` in **Settings → Environments → github-pages**.
+2. In **Settings → Environments → github-pages → Deployment branches and tags**, select **Selected branches and tags** and add a **Branch** rule for `main-github`. Do not restrict the deployment to `gh-pages`. The previous deployment failed because GitHub only allowed the legacy `gh-pages` branch.
 3. Create `main-github` from the validated upgrade branch for the first deployment, or fast-forward the existing branch after review:
 
 ```bash
@@ -70,7 +72,7 @@ git merge --ff-only upgrade/angular-15
 git push origin main-github
 ```
 
-The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
+The workflow checks the Pages publishing source before compiling on deployment runs. The `github-pages` environment must also permit `main-github`; these repository settings require administrator access and cannot be changed by this workflow. Chrome is selected from the GitHub-hosted runner for unit tests, so Chrome is not required on a developer's WSL2 machine to deploy. The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
 
 The production URL is https://actionanand.github.io/angular-lib-demo/ and the base href is `/angular-lib-demo/`. Pull requests validate but do not deploy. Manual workflow runs can deploy only from `main-github` with the deploy input enabled. The workflow does not publish npm packages or require an npm token. It uses the built-in GitHub token and Pages deployment permissions, not a generated `gh-pages` branch.
 
