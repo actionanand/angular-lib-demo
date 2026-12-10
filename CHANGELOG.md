@@ -1,11 +1,19 @@
 # Changelog
 
+## 15.0.1 (unreleased)
+
+- Remove the inherited Browserslist override and resolve its declared node-releases dependency without an override.
+- Align workspace development and CI with Node.js 18.20.8 and the Node.js 18 engine range.
+- Bump all four npm libraries to 15.0.1 and require svg-icon ^15.0.1 in the input library.
+- Update installation and release documentation. Angular framework versions, public NgModule APIs and Angular peer ranges are unchanged.
+- Fresh build, test, tarball and consumer validation are required before publication.
+
 ## 15.0.0
 
 - Upgrade the four libraries and demo to Angular 15.2.10 and TypeScript 4.9.5.
 - Keep NgModule bootstrapping, public package entry points, and partial Ivy compilation. The input library now requires svg-icon 15 as a peer.
 
-Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
+Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. The original migration was validated using Node.js 16.20.2; the workspace runtime was updated in 15.0.1.
 
 ## 14.0.0
 

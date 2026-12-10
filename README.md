@@ -1,6 +1,6 @@
 # Angular Library Demo
 
-Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
+Version 15.0.1 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
@@ -19,9 +19,9 @@ All four packages are maintained in this workspace under the `@ng-ar` npm scope.
 | [`@ng-ar/input`](https://www.npmjs.com/package/@ng-ar/input) | Wraps native HTML inputs with built-in or custom SVG icons, optional focus color changes and themes. Depends on svg-icon. | `InputModule`, `<ng-ar-input>` | [Usage](projects/input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/input?activeTab=versions) |
 | [`@ng-ar/bg-svg`](https://www.npmjs.com/package/@ng-ar/bg-svg) | Adds an SVG background to a component or entire page, with controls for repeat, position, sizing and fixed scrolling behavior. | `BgSvgModule`, `<ng-ar-bg-svg>` | [Usage](projects/bg-svg/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/bg-svg?activeTab=versions) |
 
-Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. The Angular 15 release is `15.0.0` / `angular-15` once published. `latest` follows the newest promoted release and may change.
+Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. Angular 15.0.0 is already released; the next patch is `15.0.1`. After validation and publication, promote `15.0.1` to `angular-15` and `latest`. `latest` follows the newest promoted release and may change.
 
-After publication, install the Angular 15 tags:
+After the patch has been published and promoted, install using the Angular 15 tags:
 
 ```bash
 npm install @ng-ar/svg-icon@angular-15
@@ -34,10 +34,10 @@ The SVG modules require the HTTP setup in their usage guides.
 
 ## Install in an Angular 15.2 application
 
-After publication, install the exact release with the following command.
+After patch publication, install the exact release with the following command.
 
 ```bash
-npm install @ng-ar/svg-icon@15.0.0 @ng-ar/md-input@15.0.0 @ng-ar/input@15.0.0 @ng-ar/bg-svg@15.0.0
+npm install @ng-ar/svg-icon@15.0.1 @ng-ar/md-input@15.0.1 @ng-ar/input@15.0.1 @ng-ar/bg-svg@15.0.1
 ```
 
 See the NgModule and template examples for [svg-icon](projects/svg-icon/README.md), [md-input](projects/md-input/README.md), [input](projects/input/README.md), and [bg-svg](projects/bg-svg/README.md).

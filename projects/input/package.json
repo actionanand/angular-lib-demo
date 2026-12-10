@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/input",
-  "version": "15.0.0",
+  "version": "15.0.1",
   "license": "MIT",
   "keywords": [
     "Angular",
@@ -11,7 +11,7 @@
   "peerDependencies": {
     "@angular/common": "~15.2.10",
     "@angular/core": "~15.2.10",
-    "@ng-ar/svg-icon": "^15.0.0",
+    "@ng-ar/svg-icon": "^15.0.1",
     "@angular/platform-browser": "~15.2.10"
   },
   "dependencies": {

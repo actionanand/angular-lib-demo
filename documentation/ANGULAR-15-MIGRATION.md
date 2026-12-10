@@ -1,6 +1,6 @@
 # Angular 15 migration
 
-Version 15.0.0 is a historical compatibility release for Angular 15.2.x starting at 15.2.10. Angular 15 is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. The current locked workspace requires Node.js `^18.10.0`; use Node.js 18.20.8 to match `.nvmrc`. [Angular compatibility matrix](https://angular.dev/reference/versions)
+Versions 15.0.0 and 15.0.1 are historical compatibility releases for Angular 15.2.x starting at 15.2.10. Angular 15 is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. The current locked workspace requires Node.js `^18.10.0`; use Node.js 18.20.8 to match `.nvmrc`. [Angular compatibility matrix](https://angular.dev/reference/versions)
 
 - [Angular 14 baseline](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
 - [Angular 15 source branch](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15)
@@ -9,7 +9,7 @@ Version 15.0.0 is a historical compatibility release for Angular 15.2.x starting
 
 - Upgrade Angular framework and compiler packages to 15.2.10, CLI and DevKit to 15.2.11, ng-packagr to 15.2.2, TypeScript to 4.9.5, and Zone.js to 0.13.3. Keep RxJS 7.8.2 and tslib 2.9.1.
 - Run the official Angular CLI and core migration schematics from the 14.2 versions. CLI updates test discovery, drops Browserslist files that matched the Angular default, and sets the TypeScript target to ES2022 with `useDefineForClassFields: false`. Core schematics require no source changes.
-- Keep NgModule bootstrapping, scoped entry points, selectors, styles, and forms integration. All four production libraries use partial Ivy and declare Angular peers in the 15.2 patch line starting at 15.2.10. Input uses svg-icon `^15.0.0` as a peer.
+- Keep NgModule bootstrapping, scoped entry points, selectors, styles, and forms integration. All four production libraries use partial Ivy and declare Angular peers in the 15.2 patch line starting at 15.2.10. Input originally used svg-icon `^15.0.0` as a peer; the 15.0.1 patch requires `^15.0.1`.
 - Build the libraries in the order svg-icon, md-input, input, bg-svg, followed by the demo. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
 
 ## Dependency review after initial migration
@@ -31,7 +31,7 @@ The isolated consumer installed the four exact archives together and built in pr
 
 The historical toolchain includes deprecated dependencies. npm audit reported 67 findings in the full graph (5 critical, 19 high, 40 moderate, 3 low) and 8 in the production graph (4 high, 4 moderate).
 
-The following checksums describe the original migration artifacts, not a verified rebuild of the corrected dependency tree.
+The following checksums describe the original 15.0.0 migration artifacts only. Do not reuse them for 15.0.1. Regenerate and verify the new tarballs and checksums before publication.
 
 | Archive in `dist/` | SHA-256 |
 | --- | --- |
@@ -40,28 +40,49 @@ The following checksums describe the original migration artifacts, not a verifie
 | `ng-ar-input-15.0.0.tgz` | `c5002d462ff0f79c73ec204a1727a971877728ab0a16e47193a94c2d77128b8f` |
 | `ng-ar-bg-svg-15.0.0.tgz` | `406d387133dfb0df9383fcc9d2ab88e8953ace44d5b2b14cb7fd9734edea5b71` |
 
-## Publish
+## Publish 15.0.1
 
-The initial registry check found no `15.0.0` release for any of the four packages. All four had `latest` and `angular-14` at `14.0.0`. Publication is pending npm authentication. The GitHub remote also requires authenticated push access.
+Version 15.0.0 has already been published according to the maintainer. Do not republish it or move its Git tag. The next patch is 15.0.1 for all four packages. Its source changes are prepared, but fresh validation and publication are pending.
 
-Recheck the registry before publishing and use the exact validated archives. If an exact version already exists, verify it and skip its publish command. Publish svg-icon before input.
+Use Node.js 18.20.8. Rebuild and test before generating new tarballs; do not reuse the 15.0.0 archives. Verify 15.0.1 is not already published for each package, perform a consumer smoke test using the four new archives, inspect the package manifests and run publish dry runs before actual publication.
 
 ```bash
-npm login
+nvm install
+nvm use
+npm ci
+npm run release:prepare
 npm whoami
-npm publish ./dist/ng-ar-svg-icon-15.0.0.tgz --access public --tag angular-15
-npm publish ./dist/ng-ar-md-input-15.0.0.tgz --access public --tag angular-15
-npm publish ./dist/ng-ar-input-15.0.0.tgz --access public --tag angular-15
-npm publish ./dist/ng-ar-bg-svg-15.0.0.tgz --access public --tag angular-15
 ```
 
-For each package, check `npm view @ng-ar/<package>@15.0.0 version peerDependencies` and `npm dist-tag ls @ng-ar/<package>`. Confirm `angular-15` points to `15.0.0`. After all four registry releases and consumer checks succeed, promote all four to `latest` with `npm dist-tag add @ng-ar/<package>@15.0.0 latest`, retaining `angular-14` and `angular-15`. Install the four registry releases together in a fresh Angular 15.2.10 consumer and repeat the production build.
-
-After verification, check for an existing tag and create an annotated `v15.0.0` on the commit used to build the archives. Push the branch and tag with GitHub access.
+Publish the exact validated archives in dependency order. If authentication fails or a version already exists, stop and inspect the registry before resuming.
 
 ```bash
-git tag --list v15.0.0
-git ls-remote --tags origin refs/tags/v15.0.0
-git tag -a v15.0.0 <validated-source-commit> -m "Angular 15 compatibility release"
-git push -u origin upgrade/angular-15 refs/tags/v15.0.0
+npm publish ./dist/ng-ar-svg-icon-15.0.1.tgz --access public --tag angular-15
+npm publish ./dist/ng-ar-md-input-15.0.1.tgz --access public --tag angular-15
+npm publish ./dist/ng-ar-input-15.0.1.tgz --access public --tag angular-15
+npm publish ./dist/ng-ar-bg-svg-15.0.1.tgz --access public --tag angular-15
+```
+
+Verify all four registry versions and install them together in a fresh Angular 15.2.10 consumer. Once all four pass validation, promote them to `latest` while retaining `angular-14` and `angular-15`.
+
+```bash
+for lib in svg-icon md-input input bg-svg; do
+  npm view "@ng-ar/$lib@15.0.1" version peerDependencies || break
+done
+# Run only after all four registry versions and consumer checks succeed.
+for lib in svg-icon md-input input bg-svg; do
+  npm dist-tag add "@ng-ar/$lib@15.0.1" latest || break
+done
+for lib in svg-icon md-input input bg-svg; do
+  npm dist-tag ls "@ng-ar/$lib"
+done
+```
+
+After verification, create the annotated `v15.0.1` tag on the exact validated source commit, if the tag is not already present. Do not overwrite `v15.0.0`.
+
+```bash
+git tag --list v15.0.1
+git ls-remote --tags origin refs/tags/v15.0.1
+git tag -a v15.0.1 <validated-source-commit> -m "Angular 15 compatibility patch 15.0.1"
+git push -u origin upgrade/angular-15 refs/tags/v15.0.1
 ```
