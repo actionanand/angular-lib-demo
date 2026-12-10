@@ -6,7 +6,7 @@ Accessible switch with simple, compound and nested component usage.
 
 ## Install (Angular 15.2)
 
-Angular 15 compatibility release 15.0.1. If not yet published, build and install the workspace tarball.
+Version 15.0.1 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
 
 ```bash
 npm install @ng-ar/toggle@15.0.1
@@ -44,17 +44,15 @@ Nested children receive their nearest toggle through dependency injection. Set c
 <ng-ar-toggle [formControl]="control" label="Preference"></ng-ar-toggle>
 ```
 
-Inputs: on (boolean), disabled, label, compound. Outputs: onChange and toggled (boolean). Methods: toggle, setOnState, touch. Implements ControlValueAccessor. Style active switch via --ar-toggle-active. Switches use role=switch, aria-checked and a native button. Custom controls should supply equivalent accessibility semantics.
+Import ReactiveFormsModule in the consuming NgModule and declare a FormControl<boolean>, for example new FormControl(false, { nonNullable: true }). Import FormsModule for ngModel. Inputs: on (boolean), disabled, label, compound. Outputs: onChange and toggled (boolean). Methods: toggle, setOnState, touch. Implements ControlValueAccessor. Style active switch via --ar-toggle-active. Switches use role=switch, aria-checked and a native button. Custom controls should supply equivalent accessibility semantics.
 
 
-## Demo and validation
+## Development and support
 
-Run `npm ci && npm start` from the workspace and select the toggle page. The examples consume the built npm entry point.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
 
-```bash
-npx ng build toggle --configuration production
-npx ng test toggle --watch=false --browsers=ChromeHeadless
-npm pack ./dist/toggle --pack-destination dist
-```
+Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
-Publish only after passing build and tests. License: MIT (see LICENSE).
+## License
+
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-15/projects/toggle/LICENSE) included with the package.

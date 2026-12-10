@@ -6,11 +6,10 @@
 
 ## Install (Angular 15.2)
 
-The Angular 15 service-enabled release is 15.1.1. Until publication, build from source and install the generated tarball in a consumer application.
+Version 15.1.1 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
 
 ```bash
 npm install @angular/cdk@15.2.2
-# After publication:
 npm install @ng-ar/popover@15.1.1
 ```
 
@@ -119,40 +118,50 @@ showText(origin: HTMLElement) {
 }
 ```
 
-Templates and dynamic components:
+Templates and dynamic components (pass an actual TemplateRef or component type as content):
 
 ```typescript
 this.popover.open<{ id: number }, string>({
-  origin, content: templateOrComponent, data: { id: 1 }, width: 280
+  origin, content: template, data: { id: 1 }, width: 280
 }).afterClosed$.subscribe(event => console.log(event.type, event.data));
 ```
 
 ```html
 <ng-template #template let-data="data" let-close="close">
-  <p>{{ data.id }}</p>
+  <p>{{ data?.id }}</p>
   <button type="button" (click)="close('saved')">Save</button>
 </ng-template>
 ```
 
-Dynamic components may inject ArPopoverRef and read its data or call close(result). AR_POPOVER_DATA is also available as an injection token. The service renders string content as plain text, not HTML. Options include origin, content, data, width, height, backdropClass, hasBackdrop, closeOnBackdrop, closeOnEscape, panelClass and CDK positions. The returned ref exposes afterClosed$ (one result, then completion) and close(result). Close event types: close, backdropClick, escape, detach. Default backdrop and Escape dismissal are enabled. Focus trapping is enabled.
+For dynamic content, declare a component in a consumer NgModule and inject the reference:
 
-## Workspace demo and verification
+```typescript
+import { Component } from '@angular/core';
+import { ArPopoverRef } from '@ng-ar/popover';
 
-Run `npm ci`, `npm start`, then open `/popover` via the Popover navigation link. The demo consumes the built package through its public scoped entry point, not direct source imports. It covers click menus, hover previews, forms, manual positioning, shared targets, service text, template and dynamic component examples.
-
-```bash
-npx ng build popover --configuration production
-npx ng test popover --watch=false --browsers=ChromeHeadless
-npm pack ./dist/popover --pack-destination dist
+@Component({
+  selector: 'app-profile-panel',
+  template: '<p>User: {{ ref.data?.id }}</p><button type="button" (click)="ref.close(\'saved\')">Save</button>'
+})
+export class ProfilePanelComponent {
+  constructor(public ref: ArPopoverRef<{ id: number }, string>) {}
+}
 ```
 
-The workspace build, test and pack scripts include this library. Production uses partial Ivy. The GitHub Pages demo is deployed only from main-github. Local Chrome is not required for compilation and packaging; CI runs browser tests.
-
-After successful tests and a consumer build, publish this package:
-
-```bash
-npm publish ./dist/ng-ar-popover-15.1.1.tgz --access public --tag angular-15
-npm dist-tag add @ng-ar/popover@15.1.1 latest
+```typescript
+this.popover.open<{ id: number }, string>({
+  origin, content: ProfilePanelComponent, data: { id: 1 }
+}).afterClosed$.subscribe(event => console.log(event.data));
 ```
 
-License: MIT (see LICENSE).
+Dynamic components can read their injected reference data and call close(result). AR_POPOVER_DATA is also available as an injection token. The service renders string content as plain text, not HTML. Options include origin, content, data, width, height, backdropClass, hasBackdrop, closeOnBackdrop, closeOnEscape, panelClass and CDK positions. The returned ref exposes afterClosed$ (one result, then completion) and close(result). Close event types: close, backdropClick, escape, detach. Default backdrop and Escape dismissal are enabled. Focus trapping is enabled.
+
+## Development and support
+
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
+
+Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
+
+## License
+
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-15/projects/popover/LICENSE) included with the package.

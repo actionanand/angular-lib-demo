@@ -1,79 +1,70 @@
-# Angular Background Svg
+# Angular SVG Background
 
-**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/).
+`@ng-ar/bg-svg` — apply an SVG background to a component, section or whole application.
 
-This library help us to set background image for the component. You can wrap this(as top element) with any component's html element to give background effect to that component or wrap around `<router-outlet></router-outlet>` to get the same background to all the pages.
+**[Live demo](https://actionanand.github.io/angular-lib-demo/) · [Source and issues](https://github.com/actionanand/angular-lib-demo)**
 
-# Installation
+## Compatibility
 
-This is how to install the components:
+This release (`15.0.2`) targets Angular 15.2.10–15.2.x and uses NgModules and partial Ivy compilation. Angular 15 is a historical, unsupported Angular release. Use the `angular-15` npm tag for this compatibility line rather than assuming `latest` targets Angular 15.
+
+## Install
 
 ```bash
 npm install @ng-ar/bg-svg@15.0.2
 ```
 
-or 
-
-```bash
-yarn add @ng-ar/bg-svg@15.0.2
-```
-
-> Version 15.0.2 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
-
-And on your application module:
-
-```ts
-import { HttpClientModule } from '@angular/common/http';
+```typescript
+import { NgModule } from '@angular/core';
 import { BgSvgModule } from '@ng-ar/bg-svg';
 
-@NgModule({
-  declarations: [ ...],
-  imports: [
-    BrowserModule,
-    ....,
-    HttpClientModule,
-    BgSvgModule
-],
-})
-export class AppModule { }
+@NgModule({ imports: [BgSvgModule] })
+export class FeatureModule {}
 ```
 
-- To make this work, your angular app should have `HttpClientModule` included in `AppModule`.
-
-Usage in `html` view as below:
-
-```html
-<ng-ar-bg-svg imgPath="assets/images/bg.svg">
-  ... top level html element
-</ng-ar-bg-svg>
-```
+## Full-page background
 
 ```html
 <ng-ar-bg-svg imgPath="assets/images/bg.svg">
   <router-outlet></router-outlet>
 </ng-ar-bg-svg>
 ```
-or
+
+Import RouterModule in the consuming NgModule when using router-outlet. The background is applied using CSS; HttpClientModule is not required by this library.
+
+## Section background
+
 ```html
-<ng-ar-bg-svg imgPath="assets/images/bg.svg" [isMinHeightSet]="false">
-  <div>
-    ...all the html logics for a certain component
-  </div>
+<ng-ar-bg-svg imgPath="assets/images/pattern.svg"
+  [isMinHeightSet]="false" [isFixed]="false"
+  [isRepeat]="true" [isFull]="false">
+  <section>
+    <h2>Featured content</h2>
+    <p>The background follows this section's height.</p>
+  </section>
 </ng-ar-bg-svg>
 ```
 
-- The library receives a prop named `imgPath` that identifies svg image location. This prop is mandatory.
-- Apart from this, we have 5 other optional props with boolean values.
-- `isRepeat` is for whether to repeat the svg or not. Default value is `false`.
-- `isFixed` is to determine whether svg is fixed or not (scrollable). Default value is `true`.
-- `isCentre` is to determine whether svg is at centre or not (inherit). Default value is `true`.
-- `isFull` is to determine whether svg is covering the whole screen or not (auto). Default value is `true`.
-- `isMinHeightSet` is whether to set the view height to 100vh or not. Dafault value is `true`. If you apply `ng-ar-bg-svg ` tag to certain part of html (say header or some div block), I recommend to set this as false, as setting false will take the particular block's space only(not 100% view height).
+## Inputs
 
-## Workspace development and releases
+| Input | Default | CSS behavior |
+|---|---|---|
+| `imgPath` | required | background-image URL |
+| `isRepeat` | false | repeat / no-repeat |
+| `isFixed` | true | fixed / scroll |
+| `isCentre` | true | center / inherit |
+| `isFull` | true | cover / auto |
+| `isMinHeightSet` | true | min-height: 100vh / auto |
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`; after verifying the published package, promote its release to `latest` while retaining the earlier major-specific tags.
+The component computes background styles on initialization. Dynamic changes to these inputs after initialization are not currently supported. Supply trusted asset URLs; the implementation uses a trusted style value. Background images are decorative, so provide meaningful text and sufficient contrast within projected content.
 
-- [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
-- [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
-- [Angular 15 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15)
+
+## Development and support
+
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15) for building, testing and release instructions. To run the examples locally, use Node 18.20.8, `npm ci` and `npm start` in that checkout.
+
+Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
+
+## License
+
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-15/projects/bg-svg/LICENSE) included with the package.

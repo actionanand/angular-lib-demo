@@ -6,7 +6,7 @@ Reusable click-outside, autofocus, ancestor class and pointer behaviors.
 
 ## Install (Angular 15.2)
 
-Angular 15 compatibility release 15.0.1. If not yet published, build and install the workspace tarball.
+Version 15.0.1 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
 
 ```bash
 npm install @ng-ar/directives@15.0.1
@@ -50,14 +50,12 @@ Pointer template example:
 Coordinates x/y are viewport-relative; localX/localY are host-relative. The pointer directive supports mouse, pen and touch pointer events. Ancestor classes added by the directive are cleaned up when it is destroyed. Avoid multiple directives independently managing the same ancestor class. Autofocus timers are cancelled on destruction.
 
 
-## Demo and validation
+## Development and support
 
-Run `npm ci && npm start` from the workspace and select the directives page. The examples consume the built npm entry point.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
 
-```bash
-npx ng build directives --configuration production
-npx ng test directives --watch=false --browsers=ChromeHeadless
-npm pack ./dist/directives --pack-destination dist
-```
+Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
-Publish only after passing build and tests. License: MIT (see LICENSE).
+## License
+
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-15/projects/directives/LICENSE) included with the package.
