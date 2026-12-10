@@ -9,7 +9,12 @@
     "dev-app": "ng serve ngx-testing-app",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "build:libs": "ng build svg-icon --configuration production && ng build md-input --configuration production && ng build input --configuration production && ng build bg-svg --configuration production",
+    "build:demo": "ng build ngx-testing-app --configuration production",
+    "build:all": "npm run build:libs && npm run build:demo",
+    "test:built": "ng test svg-icon --watch=false --browsers=ChromeHeadless && ng test md-input --watch=false --browsers=ChromeHeadless && ng test input --watch=false --browsers=ChromeHeadless && ng test bg-svg --watch=false --browsers=ChromeHeadless && ng test ngx-testing-app --watch=false --browsers=ChromeHeadless",
+    "validate": "npm run build:all && npm run test:built"
   },
   "private": true,
   "engines": {

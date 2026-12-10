@@ -12,6 +12,7 @@
     "noFallthroughCasesInSwitch": true,
     "sourceMap": true,
     "paths": {
+      "@ng-ar/svg-icon": ["dist/svg-icon"],
       "bg-svg": [
         "dist/bg-svg/bg-svg",
         "dist/bg-svg"

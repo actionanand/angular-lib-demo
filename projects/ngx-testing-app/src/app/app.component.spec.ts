@@ -1,15 +1,21 @@
-import { TestBed } from '@angular/core/testing';
+import { Component } from '@angular/core';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { AppComponent } from './app.component';
+
+@Component({ template: '<p>Home route</p>' })
+class TestHomeComponent {}
 
 describe('AppComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [
-        RouterTestingModule
+        RouterTestingModule.withRoutes([{ path: '', component: TestHomeComponent }])
       ],
       declarations: [
-        AppComponent
+        AppComponent,
+        TestHomeComponent
       ],
     }).compileComponents();
   });
@@ -20,16 +26,20 @@ describe('AppComponent', () => {
     expect(app).toBeTruthy();
   });
 
-  it(`should have as title 'ngx-testing-app'`, () => {
+  it('should render the home route after navigation', fakeAsync(() => {
     const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app.title).toEqual('ngx-testing-app');
-  });
+    fixture.detectChanges();
+    void TestBed.inject(Router).navigateByUrl('/');
+    tick();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('Home route');
+  }));
 
-  it('should render title', () => {
+  it('should render the router outlet', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.content span')?.textContent).toContain('ngx-testing-app app is running!');
+    expect(compiled.querySelector('router-outlet')).not.toBeNull();
   });
 });

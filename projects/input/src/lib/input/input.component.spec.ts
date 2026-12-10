@@ -1,25 +1,41 @@
+import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 
-import { InputComponent } from './input.component';
+import { InputModule } from '../input.module';
+
+@Component({
+  template: '<ng-ar-input><input type="email" [formControl]="email"></ng-ar-input>'
+})
+class TestHostComponent {
+  email = new FormControl('', [Validators.required, Validators.email]);
+}
 
 describe('InputComponent', () => {
-  let component: InputComponent;
-  let fixture: ComponentFixture<InputComponent>;
+  let fixture: ComponentFixture<TestHostComponent>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [ InputComponent ]
-    })
-    .compileComponents();
-  });
+      declarations: [TestHostComponent],
+      imports: [InputModule, ReactiveFormsModule, HttpClientTestingModule]
+    }).compileComponents();
 
-  beforeEach(() => {
-    fixture = TestBed.createComponent(InputComponent);
-    component = fixture.componentInstance;
+    fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('should project an input and preserve reactive form validation', () => {
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('ng-ar-input input');
+    const control = fixture.componentInstance.email;
+    expect(control.hasError('required')).toBeTrue();
+
+    input.value = 'invalid';
+    input.dispatchEvent(new Event('input'));
+    expect(control.hasError('email')).toBeTrue();
+
+    input.value = 'valid@example.test';
+    input.dispatchEvent(new Event('input'));
+    expect(control.valid).toBeTrue();
   });
 });

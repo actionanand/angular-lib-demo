@@ -55,7 +55,8 @@
                   "with": "projects/ngx-testing-app/src/environments/environment.prod.ts"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "baseHref": "/angular-lib-demo/"
             },
             "development": {
               "buildOptimizer": false,

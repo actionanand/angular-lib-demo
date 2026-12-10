@@ -147,23 +147,9 @@ import { AngularLibDemoModule } from 'my-lib';
 
 ## Deploy to GitHub Pages
 
-1. To begin, add the `angular-cli-ghpages` builder.
+GitHub Pages uses GitHub Actions as its publishing source, with `main-github` allowed in the `github-pages` environment. Only pushes to `main-github` deploy; manual runs on historical branches can validate without deploying. The workflow selects Chrome on the hosted runner, so local Chrome is not required.
 
-```bash
-ng add angular-cli-ghpages
-```
-
-2. If you’re deploying the project to a Github project page you’ll need to set the `baseHref` property as the repository name. The `baseHref` will be used for all relative URLs on your site. You could specify the `baseHref` as part of the project architect deploy options in the `angular.json` file. Or just pass it as the `--base-href` flag to the `ng deploy` command. If you’re deploying the project to a Github user page, you do not need to set this option.
-
-```bash
-ng deploy --base-href=/<repository-name>/
-```
-
-GitHub will automatically enable Pages when you push a gh-pages branch. There is no need to enable Pages from the repository settings.
-
-```bash
-ng deploy --base-href=/angular-lib-demo/
-```
+Use Node.js 16.20.2 from `.nvmrc`. Run `npm ci`, `npm run build:all`, and `npm run test:built` to validate locally (tests require Chrome). The workflow builds all four libraries before the demo and uses `/angular-lib-demo/` as the base href. The historical branch does not deploy automatically; the live demo is built from `main-github`.
 
 ### Support Docs
 
