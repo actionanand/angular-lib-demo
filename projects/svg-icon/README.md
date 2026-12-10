@@ -18,7 +18,7 @@ or
 yarn add @ng-ar/svg-icon@15.0.0
 ```
 
-> Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. The historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. Use Node.js 16.20.2 for local development.
+> Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
 
 And on your application module:
 

@@ -1,6 +1,6 @@
 # Angular Library Demo
 
-Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. The historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. Use Node.js 16.20.2 for local development.
+Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
@@ -19,13 +19,15 @@ All four packages are maintained in this workspace under the `@ng-ar` npm scope.
 | [`@ng-ar/input`](https://www.npmjs.com/package/@ng-ar/input) | Wraps native HTML inputs with built-in or custom SVG icons, optional focus color changes and themes. Depends on svg-icon. | `InputModule`, `<ng-ar-input>` | [Usage](projects/input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/input?activeTab=versions) |
 | [`@ng-ar/bg-svg`](https://www.npmjs.com/package/@ng-ar/bg-svg) | Adds an SVG background to a component or entire page, with controls for repeat, position, sizing and fixed scrolling behavior. | `BgSvgModule`, `<ng-ar-bg-svg>` | [Usage](projects/bg-svg/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/bg-svg?activeTab=versions) |
 
-For Angular 14, each package has release version `14.0.0` and the `angular-14` distribution tag. Use a major-specific tag or exact version if your application must stay on Angular 14; `latest` follows the newest promoted release and may change.
+Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. The Angular 15 release is `15.0.0` / `angular-15` once published. `latest` follows the newest promoted release and may change.
+
+After publication, install the Angular 15 tags:
 
 ```bash
-npm install @ng-ar/svg-icon@angular-14
-npm install @ng-ar/md-input@angular-14
-npm install @ng-ar/svg-icon@angular-14 @ng-ar/input@angular-14
-npm install @ng-ar/bg-svg@angular-14
+npm install @ng-ar/svg-icon@angular-15
+npm install @ng-ar/md-input@angular-15
+npm install @ng-ar/svg-icon@angular-15 @ng-ar/input@angular-15
+npm install @ng-ar/bg-svg@angular-15
 ```
 
 The SVG modules require the HTTP setup in their usage guides.
@@ -42,7 +44,7 @@ See the NgModule and template examples for [svg-icon](projects/svg-icon/README.m
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`, then promote all four verified releases to `latest` while preserving the earlier major-specific tags.
 
 The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, then the demo. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
 
@@ -56,15 +58,15 @@ The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) v
 
 ```bash
 # First deployment only, if main-github does not exist:
-git switch upgrade/angular-14
-git pull --ff-only origin upgrade/angular-14
+git switch upgrade/angular-15
+git pull --ff-only origin upgrade/angular-15
 git switch -c main-github
 git push -u origin main-github
 
 # Subsequent deployments (replace the upgrade branch as needed):
 git switch main-github
 git pull --ff-only origin main-github
-git merge --ff-only upgrade/angular-14
+git merge --ff-only upgrade/angular-15
 git push origin main-github
 ```
 

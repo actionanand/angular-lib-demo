@@ -5,7 +5,7 @@
 - Upgrade the four libraries and demo to Angular 15.2.10 and TypeScript 4.9.5.
 - Keep NgModule bootstrapping, public package entry points, and partial Ivy compilation. The input library now requires svg-icon 15 as a peer.
 
-Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. The historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. Use Node.js 16.20.2 for local development.
+Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
 
 ## 14.0.0
 
