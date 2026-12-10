@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/svg-icon",
-  "version": "15.0.1",
+  "version": "15.0.2",
   "license": "MIT",
   "keywords": [
     "Angular",
@@ -16,5 +16,6 @@
   },
   "dependencies": {
     "tslib": "^2.3.0"
-  }
+  },
+  "homepage": "https://actionanand.github.io/angular-lib-demo/"
 }

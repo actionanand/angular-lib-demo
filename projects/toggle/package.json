@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/toggle",
-  "version": "15.0.0",
+  "version": "15.0.1",
   "description": "Accessible toggle switches and compound toggle controls",
   "license": "MIT",
   "repository": {
@@ -15,5 +15,6 @@
   },
   "dependencies": {
     "tslib": "^2.3.0"
-  }
+  },
+  "homepage": "https://actionanand.github.io/angular-lib-demo/"
 }

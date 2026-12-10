@@ -1,13 +1,15 @@
 # Select Library
 
+**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) · [Select examples](https://actionanand.github.io/angular-lib-demo/select).
+
 Searchable select with CDK overlay, virtual scrolling and customizable templates.
 
 ## Install (Angular 15.2)
 
-Planned release 15.0.0. Until published, build and install the workspace tarball.
+Angular 15 compatibility release 15.0.1. If not yet published, build and install the workspace tarball.
 
 ```bash
-npm install @ng-ar/select@15.0.0 @angular/cdk@15.2.2
+npm install @ng-ar/select@15.0.1 @angular/cdk@15.2.2
 ```
 
 Import `ArSelectModule` from `@ng-ar/select` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.

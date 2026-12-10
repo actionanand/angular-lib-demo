@@ -1,15 +1,17 @@
 # Popover
 
+**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) · [Popover examples](https://actionanand.github.io/angular-lib-demo/popover).
+
 `@ng-ar/popover` provides anchored floating panels using Angular CDK. It supports click, hover, manual opening, custom positions, shared targets, focus trapping, scroll strategies, and rich projected HTML. Angular Material is optional.
 
 ## Install (Angular 15.2)
 
-The service-enabled release is planned as 15.1.0. Until publication, build from source and install the generated tarball in a consumer application.
+The Angular 15 service-enabled release is 15.1.1. Until publication, build from source and install the generated tarball in a consumer application.
 
 ```bash
 npm install @angular/cdk@15.2.2
 # After publication:
-npm install @ng-ar/popover@15.1.0
+npm install @ng-ar/popover@15.1.1
 ```
 
 Use compatible Angular 15.2 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
@@ -104,7 +106,7 @@ The target can also be declared with `<ng-ar-popover-target>`. CDK may choose fa
 
 The trigger directive `[arPopoverTriggerFor]` accepts the panel reference and optionally `[arPopoverTargetAt]`. Position, trigger event, delays, overlap, offsets, arrow configuration and close-on-click may also be set on the trigger. `[arPopoverBackdropCloseOnClick]` defaults to true for click triggers. Outputs `(opened)` and `(closed)` notify consumers; the panel emits `(close)` when it requests dismissal. Escape dismisses when focus is inside the panel; tab navigation follows the focus-trap setting.
 
-## Service-based popovers (15.1.0)
+## Service-based popovers (introduced in 15.1.0)
 
 Inject ArPopoverService from @ng-ar/popover. The existing component/trigger API is unchanged.
 
@@ -146,11 +148,11 @@ npm pack ./dist/popover --pack-destination dist
 
 The workspace build, test and pack scripts include this library. Production uses partial Ivy. The GitHub Pages demo is deployed only from main-github. Local Chrome is not required for compilation and packaging; CI runs browser tests.
 
-After successful tests and a consumer build, publish only the new package (the other four libraries are already published):
+After successful tests and a consumer build, publish this package:
 
 ```bash
-npm publish ./dist/ng-ar-popover-15.1.0.tgz --access public --tag angular-15
-npm dist-tag add @ng-ar/popover@15.1.0 latest
+npm publish ./dist/ng-ar-popover-15.1.1.tgz --access public --tag angular-15
+npm dist-tag add @ng-ar/popover@15.1.1 latest
 ```
 
 License: MIT (see LICENSE).

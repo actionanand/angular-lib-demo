@@ -1,13 +1,15 @@
 # Toggle Library
 
+**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) · [Toggle examples](https://actionanand.github.io/angular-lib-demo/toggle).
+
 Accessible switch with simple, compound and nested component usage.
 
 ## Install (Angular 15.2)
 
-Planned release 15.0.0. Until published, build and install the workspace tarball.
+Angular 15 compatibility release 15.0.1. If not yet published, build and install the workspace tarball.
 
 ```bash
-npm install @ng-ar/toggle@15.0.0
+npm install @ng-ar/toggle@15.0.1
 ```
 
 Import `ArToggleModule` from `@ng-ar/toggle` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.
@@ -30,7 +32,7 @@ Import `ArToggleModule` from `@ng-ar/toggle` into the consuming NgModule. For An
 </ng-ar-toggle>
 
 <ng-ar-toggle [(on)]="enabled" [compound]="true">
-  <button type="button" arToggleAction>Change state</button>
+  <button type="button" [arToggleAction]="true">Change state</button>
 </ng-ar-toggle>
 ```
 

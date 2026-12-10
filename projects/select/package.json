@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/select",
-  "version": "15.0.0",
+  "version": "15.0.1",
   "description": "Searchable single and multiple selection with virtual scrolling",
   "license": "MIT",
   "repository": {
@@ -16,5 +16,6 @@
   },
   "dependencies": {
     "tslib": "^2.3.0"
-  }
+  },
+  "homepage": "https://actionanand.github.io/angular-lib-demo/"
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Angular 15 demo links and build correction (unreleased)
+
+- Fix strict template compilation in the custom toggle demo by passing a boolean to `arToggleAction`; correct the README example as well.
+- Add the hosted demo URL to every package README and npm homepage metadata.
+- Prepare patch releases: svg-icon, md-input, input and bg-svg 15.0.2; popover 15.1.1; dropdown, select, toggle and directives 15.0.1. No library runtime behavior or peer dependency constraints change.
+- Publish only after successful validation. Existing npm versions are immutable.
+
 ## Angular 15 library expansion (unreleased)
 
 - Add `@ng-ar/dropdown`, `@ng-ar/select`, `@ng-ar/toggle` and `@ng-ar/directives` 15.0.0.

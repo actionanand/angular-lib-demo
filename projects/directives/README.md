@@ -1,13 +1,15 @@
 # Directives Library
 
+**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) · [Directives examples](https://actionanand.github.io/angular-lib-demo/directives).
+
 Reusable click-outside, autofocus, ancestor class and pointer behaviors.
 
 ## Install (Angular 15.2)
 
-Planned release 15.0.0. Until published, build and install the workspace tarball.
+Angular 15 compatibility release 15.0.1. If not yet published, build and install the workspace tarball.
 
 ```bash
-npm install @ng-ar/directives@15.0.0
+npm install @ng-ar/directives@15.0.1
 ```
 
 Import `ArDirectivesModule` from `@ng-ar/directives` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.

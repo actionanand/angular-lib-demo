@@ -1,6 +1,6 @@
 # Angular Library Demo
 
-Version 15.0.1 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
+The Angular 15 release line targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
@@ -18,13 +18,13 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | [`@ng-ar/md-input`](https://www.npmjs.com/package/@ng-ar/md-input) | Wraps native HTML inputs with Material Icons and focus styling; supports theme classes. | `MdInputModule`, `<ng-ar-md-input>` | [Usage](projects/md-input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/md-input?activeTab=versions) |
 | [`@ng-ar/input`](https://www.npmjs.com/package/@ng-ar/input) | Wraps native HTML inputs with built-in or custom SVG icons, optional focus color changes and themes. Depends on svg-icon. | `InputModule`, `<ng-ar-input>` | [Usage](projects/input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/input?activeTab=versions) |
 | [`@ng-ar/bg-svg`](https://www.npmjs.com/package/@ng-ar/bg-svg) | Adds an SVG background to a component or entire page, with controls for repeat, position, sizing and fixed scrolling behavior. | `BgSvgModule`, `<ng-ar-bg-svg>` | [Usage](projects/bg-svg/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/bg-svg?activeTab=versions) |
-| `@ng-ar/popover` (15.1.0 planned) | CDK-anchored floating panels, triggers and service-based text, template and component rendering. | `ArPopoverModule`, `<ng-ar-popover>` | [Usage and API](projects/popover/README.md) |
-| `@ng-ar/dropdown` (15.0.0 planned) | Custom templates, images and rich option content | `ArDropdownModule` | [Usage](projects/dropdown/README.md) |
-| `@ng-ar/select` (15.0.0 planned) | Search, virtual scrolling and multi-selection | `ArSelectModule` | [Usage](projects/select/README.md) |
-| `@ng-ar/toggle` (15.0.0 planned) | Simple and compound accessible switches | `ArToggleModule` | [Usage](projects/toggle/README.md) |
-| `@ng-ar/directives` (15.0.0 planned) | Click outside, focus, ancestor class and pointer tracking | `ArDirectivesModule` | [Usage](projects/directives/README.md) |
+| `@ng-ar/popover` (15.1.1) | CDK-anchored floating panels, triggers and service-based text, template and component rendering. | `ArPopoverModule`, `<ng-ar-popover>` | [Usage and API](projects/popover/README.md) |
+| `@ng-ar/dropdown` (15.0.1) | Custom templates, images and rich option content | `ArDropdownModule` | [Usage](projects/dropdown/README.md) |
+| `@ng-ar/select` (15.0.1) | Search, virtual scrolling and multi-selection | `ArSelectModule` | [Usage](projects/select/README.md) |
+| `@ng-ar/toggle` (15.0.1) | Simple and compound accessible switches | `ArToggleModule` | [Usage](projects/toggle/README.md) |
+| `@ng-ar/directives` (15.0.1) | Click outside, focus, ancestor class and pointer tracking | `ArDirectivesModule` | [Usage](projects/directives/README.md) |
 
-Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. Angular 15.0.1 is published for all four packages and the maintainer has promoted it to `angular-15` and `latest`. `latest` follows the newest promoted release and may change.
+Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. The four original libraries are prepared for 15.0.2, Popover for 15.1.1, and Dropdown, Select, Toggle and Directives for 15.0.1. These patch releases add live demo links; publish validated packages before promoting their tags. `latest` follows the newest promoted release and may change.
 
 Install using the Angular 15 tags:
 
@@ -42,22 +42,22 @@ The SVG modules require the HTTP setup in their usage guides. Popover additional
 Install the exact release with the following command.
 
 ```bash
-npm install @ng-ar/svg-icon@15.0.1 @ng-ar/md-input@15.0.1 @ng-ar/input@15.0.1 @ng-ar/bg-svg@15.0.1
+npm install @ng-ar/svg-icon@15.0.2 @ng-ar/md-input@15.0.2 @ng-ar/input@15.0.2 @ng-ar/bg-svg@15.0.2
 ```
 
 See the NgModule and template examples for [svg-icon](projects/svg-icon/README.md), [md-input](projects/md-input/README.md), [input](projects/input/README.md), and [bg-svg](projects/bg-svg/README.md).
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`, then promote all four verified releases to `latest` while preserving the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`, then promote all nine verified releases to `latest` while preserving the earlier major-specific tags.
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
-The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, popover, dropdown, select, toggle, directives, then the demo. The four original packages remain at 15.0.1; Popover 15.1.0 and the four new 15.0.0 packages are pending validation and publication. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
+The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, popover, dropdown, select, toggle, directives, then the demo. The four original packages are prepared for 15.0.2, Popover for 15.1.1 and the four new packages for 15.0.1; validation and publication of these patches are pending. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
 
 ## Library demos
 
-The application imports `ArPopoverModule` from the locally built `@ng-ar/popover` package and enables `BrowserAnimationsModule` and CDK overlay styles. The navigation bar includes Input Libraries (/), Popover Library (/popover), Dropdown Library (/dropdown), Select Library (/select), Toggle Library (/toggle) and Directives Library (/directives). The dropdown page includes shark icons and tractor image cards with buttons; select includes 10,000 options; toggle includes nested compound controls; directives includes pointer templates. Popover includes text, template and dynamic component service examples alongside its existing trigger demos. Each library has a dedicated README. Do not republish the four unchanged packages.
+The application imports `ArPopoverModule` from the locally built `@ng-ar/popover` package and enables `BrowserAnimationsModule` and CDK overlay styles. The navigation bar includes Input Libraries (/), Popover Library (/popover), Dropdown Library (/dropdown), Select Library (/select), Toggle Library (/toggle) and Directives Library (/directives). The dropdown page includes shark icons and tractor image cards with buttons; select includes 10,000 options; toggle includes nested compound controls; directives includes pointer templates. Popover includes text, template and dynamic component service examples alongside its existing trigger demos. Each library has a dedicated README. Each package README now links to the live demo. Publish the new patch versions after validation to update their npm pages.
 
 ## GitHub Pages deployment
 

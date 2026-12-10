@@ -1,5 +1,7 @@
 # Angular Background Svg
 
+**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/).
+
 This library help us to set background image for the component. You can wrap this(as top element) with any component's html element to give background effect to that component or wrap around `<router-outlet></router-outlet>` to get the same background to all the pages.
 
 # Installation
@@ -7,16 +9,16 @@ This library help us to set background image for the component. You can wrap thi
 This is how to install the components:
 
 ```bash
-npm install @ng-ar/bg-svg@15.0.1
+npm install @ng-ar/bg-svg@15.0.2
 ```
 
 or 
 
 ```bash
-yarn add @ng-ar/bg-svg@15.0.1
+yarn add @ng-ar/bg-svg@15.0.2
 ```
 
-> Version 15.0.1 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
+> Version 15.0.2 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
 
 And on your application module:
 
@@ -70,7 +72,7 @@ or
 
 ## Workspace development and releases
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`; after verifying all four packages, promote `15.0.1` to `latest` while retaining the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`; after verifying the published package, promote its release to `latest` while retaining the earlier major-specific tags.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)

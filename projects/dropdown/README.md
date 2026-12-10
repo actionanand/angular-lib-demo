@@ -1,13 +1,15 @@
 # Dropdown Library
 
+**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) · [Dropdown examples](https://actionanand.github.io/angular-lib-demo/dropdown).
+
 A lightweight generic dropdown with consumer-owned option and selected value templates.
 
 ## Install (Angular 15.2)
 
-Planned release 15.0.0. Until published, build and install the workspace tarball.
+Angular 15 compatibility release 15.0.1. If not yet published, build and install the workspace tarball.
 
 ```bash
-npm install @ng-ar/dropdown@15.0.0
+npm install @ng-ar/dropdown@15.0.1
 ```
 
 Import `ArDropdownModule` from `@ng-ar/dropdown` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.

@@ -1,5 +1,7 @@
 # Angular SVG Icon
 
+**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/).
+
 The `@ng-ar/svg-icon` package provides a service and component for inlining SVG files so CSS and code can style them.
 
 The service provides an icon registery that loads and caches a SVG indexed by its url. The component is responsible for displaying the SVG. After getting the svg from the registry it clones the `SVGElement` and the SVG to the component's inner HTML.
@@ -9,16 +11,16 @@ The service provides an icon registery that loads and caches a SVG indexed by it
 This is how to install the components:
 
 ```bash
-npm install @ng-ar/svg-icon@15.0.1
+npm install @ng-ar/svg-icon@15.0.2
 ```
 
 or 
 
 ```bash
-yarn add @ng-ar/svg-icon@15.0.1
+yarn add @ng-ar/svg-icon@15.0.2
 ```
 
-> Version 15.0.1 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
+> Version 15.0.2 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. Angular's historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. This workspace now requires Node.js `^18.10.0` because its locked Browserslist dependencies require Node.js 18 or newer. Use Node.js 18.20.8 (`.nvmrc`) for workspace development and CI.
 
 And on your application module:
 
@@ -243,7 +245,7 @@ size the SVG.
 
 ## Workspace development and releases
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`; after verifying all four packages, promote `15.0.1` to `latest` while retaining the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`; after verifying the published package, promote its release to `latest` while retaining the earlier major-specific tags.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
