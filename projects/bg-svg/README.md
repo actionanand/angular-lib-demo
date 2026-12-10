@@ -7,16 +7,16 @@ This library help us to set background image for the component. You can wrap thi
 This is how to install the components:
 
 ```bash
-npm install @ng-ar/bg-svg
+npm install @ng-ar/bg-svg@14.0.0
 ```
 
 or 
 
 ```bash
-yarn add @ng-ar/bg-svg
+yarn add @ng-ar/bg-svg@14.0.0
 ```
 
-> Minimum angular version needed for this library is v13.0.0.
+> Version 14.0.0 is a historical compatibility release for Angular 14.2.12 through the end of the 14.2 patch line. Angular 14 is no longer officially supported. Angular builds with Node.js `^14.15.0 || ^16.10.0`. Use Node.js 16.20.2 for local development.
 
 And on your application module:
 
@@ -67,3 +67,10 @@ or
 - `isCentre` is to determine whether svg is at centre or not (inherit). Default value is `true`.
 - `isFull` is to determine whether svg is covering the whole screen or not (auto). Default value is `true`.
 - `isMinHeightSet` is whether to set the view height to 100vh or not. Dafault value is `true`. If you apply `ng-ar-bg-svg ` tag to certain part of html (say header or some div block), I recommend to set this as false, as setting false will take the particular block's space only(not 100% view height).
+
+## Workspace development and releases
+
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-14`.
+
+- [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
+- [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)

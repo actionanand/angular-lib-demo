@@ -2,8 +2,8 @@
 /* eslint-disable @angular-eslint/no-empty-lifecycle-method */
 import { Component, OnInit } from '@angular/core';
 
-import { SvgIconRegistryService } from 'projects/svg-icon/src/public-api';
-import { icons as i} from 'projects/input/src/public-api'
+import { SvgIconRegistryService } from '@ng-ar/svg-icon';
+import { icons as i} from '@ng-ar/input'
 
 @Component({
   selector: 'app-home',

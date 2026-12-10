@@ -5,44 +5,56 @@
   "description": "It's an angular workspace where simple angular app and angular library are used.",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
-    "dev-app": "ng serve ngx-testing-app",
-    "build": "ng build",
-    "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "start": "npm run dev-app",
+    "dev-app": "npm run build:libs && ng serve ngx-testing-app",
+    "build": "npm run build:all",
+    "watch": "npm run build:libs && ng build ngx-testing-app --watch --configuration development",
+    "test": "npm run test:all",
+    "build:libs": "ng build svg-icon --configuration production && ng build md-input --configuration production && ng build input --configuration production && ng build bg-svg --configuration production",
+    "build:demo": "ng build ngx-testing-app --configuration production",
+    "build:all": "npm run build:libs && npm run build:demo",
+    "test:all": "npm run build:libs && npm run test:built",
+    "test:built": "ng test svg-icon --watch=false --browsers=ChromeHeadless && ng test md-input --watch=false --browsers=ChromeHeadless && ng test input --watch=false --browsers=ChromeHeadless && ng test bg-svg --watch=false --browsers=ChromeHeadless && ng test ngx-testing-app --watch=false --browsers=ChromeHeadless",
+    "validate": "npm run build:all && npm run test:built",
+    "pack:libs": "npm pack ./dist/svg-icon ./dist/md-input ./dist/input ./dist/bg-svg --pack-destination dist",
+    "release:prepare": "npm run validate && npm run pack:libs"
   },
   "private": true,
   "engines": {
-    "node": "^12.20.0 || ^14.15.0 || ^16.10.0"
+    "node": "^14.15.0 || ^16.10.0"
   },
   "dependencies": {
-    "@angular/animations": "~13.0.0",
-    "@angular/common": "~13.0.0",
-    "@angular/compiler": "~13.0.0",
-    "@angular/core": "~13.0.0",
-    "@angular/forms": "~13.0.0",
-    "@angular/platform-browser": "~13.0.0",
-    "@angular/platform-browser-dynamic": "~13.0.0",
-    "@angular/router": "~13.0.0",
-    "@ng-ar/svg-icon": "^13.0.4",
-    "rxjs": "~7.4.0",
-    "tslib": "^2.3.0",
-    "zone.js": "~0.11.4"
+    "@angular/animations": "14.2.12",
+    "@angular/common": "14.2.12",
+    "@angular/compiler": "14.2.12",
+    "@angular/core": "14.2.12",
+    "@angular/forms": "14.2.12",
+    "@angular/platform-browser": "14.2.12",
+    "@angular/platform-browser-dynamic": "14.2.12",
+    "@angular/router": "14.2.12",
+    "rxjs": "7.8.2",
+    "tslib": "2.9.1",
+    "zone.js": "0.12.0"
   },
   "devDependencies": {
-    "@angular-devkit/build-angular": "~13.3.7",
-    "@angular/cli": "~13.3.4",
-    "@angular/compiler-cli": "~13.0.0",
-    "@types/jasmine": "~3.10.0",
-    "@types/node": "^12.11.1",
-    "angular-cli-ghpages": "^1.0.0",
-    "jasmine-core": "~3.10.0",
-    "karma": "~6.3.0",
-    "karma-chrome-launcher": "~3.1.0",
-    "karma-coverage": "~2.1.0",
-    "karma-jasmine": "~4.0.0",
-    "karma-jasmine-html-reporter": "~1.7.0",
-    "ng-packagr": "^13.0.0",
-    "typescript": "~4.4.3"
+    "@angular-devkit/build-angular": "14.2.13",
+    "@angular/cli": "14.2.13",
+    "@angular/compiler-cli": "14.2.12",
+    "@types/jasmine": "4.6.6",
+    "@types/node": "16.18.126",
+    "angular-cli-ghpages": "1.0.7",
+    "jasmine-core": "4.6.1",
+    "karma": "6.4.4",
+    "karma-chrome-launcher": "3.2.0",
+    "karma-coverage": "2.2.1",
+    "karma-jasmine": "5.1.0",
+    "karma-jasmine-html-reporter": "2.3.0",
+    "ng-packagr": "14.2.2",
+    "typescript": "4.8.4"
+  },
+  "overrides": {
+    "browserslist": {
+      "node-releases": "2.0.44"
+    }
   }
 }

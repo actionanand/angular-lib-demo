@@ -1,5 +1,7 @@
+import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { SvgIconModule } from '../svg-icon.module';
 import { SvgIconComponent } from './svg-icon.component';
 
 describe('SvgIconComponent', () => {
@@ -8,7 +10,7 @@ describe('SvgIconComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [ SvgIconComponent ]
+      imports: [SvgIconModule.forRoot(), HttpClientTestingModule]
     })
     .compileComponents();
   });

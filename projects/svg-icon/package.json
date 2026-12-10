@@ -1,15 +1,18 @@
 {
   "name": "@ng-ar/svg-icon",
-  "version": "13.0.5",
+  "version": "14.0.0",
   "license": "MIT",
   "keywords": [
-    "Angular", "Angular13", "angular_svg_icon", "svg_icon"
+    "Angular",
+    "Angular14",
+    "angular_svg_icon",
+    "svg_icon"
   ],
   "author": "Anand Raja",
   "peerDependencies": {
-    "@angular/common": ">=13.0.0",
-    "@angular/core": ">=13.0.0",
-    "rxjs": ">=6.6.3"
+    "@angular/common": "~14.2.12",
+    "@angular/core": "~14.2.12",
+    "rxjs": "^7.8.2"
   },
   "dependencies": {
     "tslib": "^2.3.0"

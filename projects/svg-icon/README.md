@@ -1,6 +1,6 @@
 # Angular SVG Icon
 
-The `@ng-ar/svg-icon` is an Angular 13 service and component that provides a means to inline SVG files to allow for them to be easily styled by CSS and code.
+The `@ng-ar/svg-icon` is an service for Angular 14 and component that provides a means to inline SVG files to allow for them to be easily styled by CSS and code.
 
 The service provides an icon registery that loads and caches a SVG indexed by its url. The component is responsible for displaying the SVG. After getting the svg from the registry it clones the `SVGElement` and the SVG to the component's inner HTML.
 
@@ -9,16 +9,16 @@ The service provides an icon registery that loads and caches a SVG indexed by it
 This is how to install the components:
 
 ```bash
-npm install @ng-ar/svg-icon
+npm install @ng-ar/svg-icon@14.0.0
 ```
 
 or 
 
 ```bash
-yarn add @ng-ar/svg-icon
+yarn add @ng-ar/svg-icon@14.0.0
 ```
 
-> Minimum angular version needed for this library is v13.0.0.
+> Version 14.0.0 is a historical compatibility release for Angular 14.2.12 through the end of the 14.2 patch line. Angular 14 is no longer officially supported. Angular builds with Node.js `^14.15.0 || ^16.10.0`. Use Node.js 16.20.2 for local development.
 
 And on your application module:
 
@@ -240,3 +240,10 @@ CSS](http://tympanus.net/codrops/2014/08/19/making-svgs-responsive-with-css/)" i
 size is to be modified through CSS. Removing the height and width has two immedate
 impacts: (1) CSS can be used to size the SVG, and (2) CSS will be *required* to 
 size the SVG.
+
+## Workspace development and releases
+
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-14`.
+
+- [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
+- [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
