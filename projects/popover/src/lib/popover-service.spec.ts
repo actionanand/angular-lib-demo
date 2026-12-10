@@ -1,3 +1,4 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -12,6 +13,9 @@ describe('ArPopoverService', () => {
     const service = TestBed.inject(ArPopoverService);
     const container = TestBed.inject(OverlayContainer);
     const ref = service.open<{id:number}, string>({origin, content:'Hello', data:{id:1}});
+    // The service attaches its portal to ApplicationRef, not a test fixture.
+    // Run the application change-detection cycle before inspecting its DOM.
+    TestBed.inject(ApplicationRef).tick();
     expect(container.getContainerElement().textContent).toContain('Hello');
     const results: unknown[] = [];
     ref.afterClosed$.subscribe(value => results.push(value));
