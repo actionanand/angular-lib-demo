@@ -12,6 +12,10 @@
     "noFallthroughCasesInSwitch": true,
     "sourceMap": true,
     "paths": {
+      "@ng-ar/dropdown": ["dist/dropdown"],
+      "@ng-ar/select": ["dist/select"],
+      "@ng-ar/toggle": ["dist/toggle"],
+      "@ng-ar/directives": ["dist/directives"],
       "@ng-ar/popover": ["dist/popover"],
       "@ng-ar/svg-icon": [
         "dist/svg-icon"

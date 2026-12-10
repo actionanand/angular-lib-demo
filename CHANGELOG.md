@@ -1,5 +1,12 @@
 # Changelog
 
+## Angular 15 library expansion (unreleased)
+
+- Add `@ng-ar/dropdown`, `@ng-ar/select`, `@ng-ar/toggle` and `@ng-ar/directives` 15.0.0.
+- Extend `@ng-ar/popover` to 15.1.0 with typed service-based text, template and component content and close results; preserve directive-based API.
+- Add dedicated demos, tests, usage guides and all-nine-library CI scripts. Correct invalid increment expressions in existing Popover test templates.
+- Validation and npm publication are pending.
+
 ## Popover 15.0.0 (unreleased)
 
 - Add `@ng-ar/popover`, a CDK-backed library, with examples, usage documentation, unit tests and workspace build/pack integration.

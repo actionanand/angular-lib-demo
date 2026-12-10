@@ -1,0 +1,102 @@
+import { Component, ContentChild, EventEmitter, forwardRef, Input, Output, TemplateRef, ViewChild } from '@angular/core';
+import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
+
+export interface ArSelectOptionContext<T> { $implicit: T; index: number; selected: boolean; }
+@Component({
+  selector: 'ng-ar-select',
+  templateUrl: './select.component.html',
+  styleUrls: ['./select.component.scss'],
+  providers: [{provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArSelectComponent), multi: true}]
+})
+export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
+  private items: readonly T[] = [];
+  @Input() set options(value: readonly T[]) { this.items = value || []; this.refresh(); }
+  get options(): readonly T[] { return this.items; }
+  @Input() labelKey = 'label';
+  @Input() idKey = 'id';
+  @Input() placeholder = 'Select...';
+  @Input() searchPlaceholder = 'Search...';
+  @Input() multiple = false;
+  @Input() disabled = false;
+  @Input() itemSize = 36;
+  @Input() visibleOptions = 6;
+  @Input() optionDisabled: (option: T) => boolean = () => false;
+  @Input() searchFn?: (option: T, query: string) => boolean;
+  @Input() optionTemplate?: TemplateRef<ArSelectOptionContext<T>>;
+  @ContentChild('optionTemplate', {read: TemplateRef}) projectedOption?: TemplateRef<ArSelectOptionContext<T>>;
+  @Input() selectedTemplate?: TemplateRef<unknown>;
+  @Input() value: unknown = null;
+  @Output() valueChange = new EventEmitter<unknown>();
+  @Output() selectChange = new EventEmitter<unknown>();
+  @Output() opened = new EventEmitter<void>();
+  @Output() closed = new EventEmitter<void>();
+  @ViewChild(CdkVirtualScrollViewport) viewport?: CdkVirtualScrollViewport;
+  isOpen = false;
+  query = '';
+  filtered: readonly T[] = [];
+  activeIndex = -1;
+  private change: (value: unknown) => void = () => {};
+  private touched: () => void = () => {};
+  id(option: T): unknown {
+    if (option !== null && typeof option === 'object') return (option as Record<string, unknown>)[this.idKey] ?? option;
+    return option;
+  }
+  display(option: T): string {
+    if (option != null && typeof option === 'object') return String((option as Record<string, unknown>)[this.labelKey] ?? option);
+    return String(option);
+  }
+  get selectedOptions(): T[] { return this.options.filter(item => this.isSelected(item)); }
+  get label(): string { return this.selectedOptions.map(item => this.display(item)).join(', ') || this.placeholder; }
+  isSelected(item: T): boolean {
+    const id = this.id(item);
+    return this.multiple ? Array.isArray(this.value) && this.value.some(v => Object.is(v, id)) : Object.is(this.value, id);
+  }
+  refresh(): void {
+    const q = this.query.trim().toLocaleLowerCase();
+    this.filtered = q ? this.items.filter(item => this.searchFn ? this.searchFn(item, this.query) : this.display(item).toLocaleLowerCase().includes(q)) : this.items;
+    this.activeIndex = this.filtered.findIndex(item => !this.optionDisabled(item));
+    this.viewport?.scrollToIndex(0);
+  }
+  search(query: string): void { this.query = query; this.refresh(); }
+  open(): void {
+    if (this.disabled || this.isOpen) return;
+    this.isOpen = true; this.refresh(); this.opened.emit();
+  }
+  close(): void {
+    if (!this.isOpen) return;
+    this.isOpen = false; this.query = ''; this.refresh(); this.touched(); this.closed.emit();
+  }
+  toggle(): void { if (this.isOpen) this.close(); else this.open(); }
+  select(item: T): void {
+    if (this.disabled || this.optionDisabled(item)) return;
+    const id = this.id(item);
+    if (this.multiple) {
+      const current = Array.isArray(this.value) ? this.value : [];
+      this.emit(this.isSelected(item) ? current.filter(v => !Object.is(v, id)) : [...current, id]);
+    } else { this.emit(id); this.close(); }
+  }
+  clear(): void { if (!this.disabled) this.emit(this.multiple ? [] : null); }
+  private emit(value: unknown): void { this.value = value; this.change(value); this.valueChange.emit(value); this.selectChange.emit(value); }
+  key(event: KeyboardEvent): void {
+    if (event.key === 'Escape') { event.preventDefault(); this.close(); }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!this.isOpen) { this.open(); return; }
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      for (let i = 1; i <= this.filtered.length; i++) {
+        const index = (this.activeIndex + i * delta + this.filtered.length) % this.filtered.length;
+        if (!this.optionDisabled(this.filtered[index])) { this.activeIndex = index; this.viewport?.scrollToIndex(index); break; }
+      }
+    }
+    if (event.key === 'Enter' && this.isOpen) {
+      event.preventDefault();
+      if (this.activeIndex >= 0) this.select(this.filtered[this.activeIndex]);
+    }
+  }
+  trackBy = (_index: number, item: T): unknown => this.id(item);
+  writeValue(value: unknown): void { this.value = value; }
+  registerOnChange(fn: (value: unknown) => void): void { this.change = fn; }
+  registerOnTouched(fn: () => void): void { this.touched = fn; }
+  setDisabledState(disabled: boolean): void { this.disabled = disabled; if (disabled) this.close(); }
+}

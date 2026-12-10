@@ -1,0 +1,14 @@
+<button #trigger type="button" class="ar-dropdown-trigger" [disabled]="disabled" [attr.aria-expanded]="isOpen" (click)="toggle()" (keydown)="key($event)">
+  <ng-container *ngTemplateOutlet="selectedTemplate || projectedSelected || defaultSelected; context: {$implicit: value}"></ng-container>
+  <span aria-hidden="true">{{ isOpen ? '▴' : '▾' }}</span>
+</button>
+<ng-template #defaultSelected>{{ display(value) }}</ng-template>
+<div *ngIf="isOpen" #panel class="ar-dropdown-panel" role="group" aria-label="Options">
+  <div *ngFor="let option of options; index as i" class="ar-dropdown-option"
+    [attr.data-active]="i === activeIndex" [attr.aria-disabled]="optionDisabled(option)"
+    [class.selected]="compareWith(value, option)" (click)="select(option)">
+    <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: context(option, i)"></ng-container>
+    <ng-template #defaultOption let-item>{{ display(item) }}</ng-template>
+  </div>
+  <div *ngIf="!options.length" class="ar-dropdown-empty">No options</div>
+</div>

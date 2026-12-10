@@ -4,12 +4,12 @@
 
 ## Install (Angular 15.2)
 
-The initial release is planned as 15.0.0. Until publication, build from source and install the generated tarball in a consumer application.
+The service-enabled release is planned as 15.1.0. Until publication, build from source and install the generated tarball in a consumer application.
 
 ```bash
 npm install @angular/cdk@15.2.2
 # After publication:
-npm install @ng-ar/popover@15.0.0
+npm install @ng-ar/popover@15.1.0
 ```
 
 Use compatible Angular 15.2 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
@@ -104,9 +104,39 @@ The target can also be declared with `<ng-ar-popover-target>`. CDK may choose fa
 
 The trigger directive `[arPopoverTriggerFor]` accepts the panel reference and optionally `[arPopoverTargetAt]`. Position, trigger event, delays, overlap, offsets, arrow configuration and close-on-click may also be set on the trigger. `[arPopoverBackdropCloseOnClick]` defaults to true for click triggers. Outputs `(opened)` and `(closed)` notify consumers; the panel emits `(close)` when it requests dismissal. Escape dismisses when focus is inside the panel; tab navigation follows the focus-trap setting.
 
+## Service-based popovers (15.1.0)
+
+Inject ArPopoverService from @ng-ar/popover. The existing component/trigger API is unchanged.
+
+```typescript
+constructor(private popover: ArPopoverService) {}
+
+showText(origin: HTMLElement) {
+  const ref = this.popover.open({ origin, content: 'Plain text' });
+  ref.afterClosed$.subscribe(event => console.log(event));
+}
+```
+
+Templates and dynamic components:
+
+```typescript
+this.popover.open<{ id: number }, string>({
+  origin, content: templateOrComponent, data: { id: 1 }, width: 280
+}).afterClosed$.subscribe(event => console.log(event.type, event.data));
+```
+
+```html
+<ng-template #template let-data="data" let-close="close">
+  <p>{{ data.id }}</p>
+  <button type="button" (click)="close('saved')">Save</button>
+</ng-template>
+```
+
+Dynamic components may inject ArPopoverRef and read its data or call close(result). AR_POPOVER_DATA is also available as an injection token. The service renders string content as plain text, not HTML. Options include origin, content, data, width, height, backdropClass, hasBackdrop, closeOnBackdrop, closeOnEscape, panelClass and CDK positions. The returned ref exposes afterClosed$ (one result, then completion) and close(result). Close event types: close, backdropClick, escape, detach. Default backdrop and Escape dismissal are enabled. Focus trapping is enabled.
+
 ## Workspace demo and verification
 
-Run `npm ci`, `npm start`, then open `/popover` via the Popover navigation link. The demo consumes the built package through its public scoped entry point, not direct source imports. It covers click menus, hover previews, forms, manual positioning and shared targets.
+Run `npm ci`, `npm start`, then open `/popover` via the Popover navigation link. The demo consumes the built package through its public scoped entry point, not direct source imports. It covers click menus, hover previews, forms, manual positioning, shared targets, service text, template and dynamic component examples.
 
 ```bash
 npx ng build popover --configuration production
@@ -119,8 +149,8 @@ The workspace build, test and pack scripts include this library. Production uses
 After successful tests and a consumer build, publish only the new package (the other four libraries are already published):
 
 ```bash
-npm publish ./dist/ng-ar-popover-15.0.0.tgz --access public --tag angular-15
-npm dist-tag add @ng-ar/popover@15.0.0 latest
+npm publish ./dist/ng-ar-popover-15.1.0.tgz --access public --tag angular-15
+npm dist-tag add @ng-ar/popover@15.1.0 latest
 ```
 
 License: MIT (see LICENSE).

@@ -1,0 +1,25 @@
+import { Component, ViewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ReactiveFormsModule, FormControl } from '@angular/forms';
+import { ArDropdownModule } from './dropdown.module';
+import { ArDropdownComponent } from './dropdown.component';
+@Component({template:'<ng-ar-dropdown [options]="options" [formControl]="control" [optionDisabled]="disabled"><ng-template #optionTemplate let-item>Custom {{ item }}</ng-template></ng-ar-dropdown>'})
+class Host {
+  options = ['A','B','C'];
+  control = new FormControl<string | null>(null);
+  disabled = (value:string) => value === 'B';
+  @ViewChild(ArDropdownComponent) dropdown!: ArDropdownComponent<string>;
+}
+describe('ArDropdown', () => {
+  it('renders custom options, skips disabled values and updates the form', () => {
+    TestBed.configureTestingModule({imports:[ArDropdownModule,ReactiveFormsModule],declarations:[Host]});
+    const fixture = TestBed.createComponent(Host); fixture.detectChanges();
+    const host = fixture.componentInstance;
+    host.dropdown.open(); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Custom A');
+    host.dropdown.select('B'); expect(host.control.value).toBeNull();
+    host.dropdown.select('C'); fixture.detectChanges();
+    expect(host.control.value).toBe('C');
+    expect(host.dropdown.isOpen).toBeFalse();
+  });
+});

@@ -7,7 +7,7 @@ import { ArPopoverTrigger } from './popover-trigger';
 
 @Component({
   template: `<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click" #trigger="arPopoverTrigger"
-    (opened)="opened++" (closed)="closed++">Open</button>
+    (opened)="opened = opened + 1" (closed)="closed = closed + 1">Open</button>
     <ng-ar-popover #panel="arPopover" [arPopoverOverlapTrigger]="false">
       <button class="panel-action">Action</button>
     </ng-ar-popover>`

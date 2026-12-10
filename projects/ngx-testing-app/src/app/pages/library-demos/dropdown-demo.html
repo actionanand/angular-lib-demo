@@ -1,0 +1,13 @@
+<main class="library-page"><h1>Dropdown Library</h1><code>@ng-ar/dropdown</code><p>Custom templates for selected values, options and interactive content.</p>
+<div class="library-examples">
+<section class="library-example"><h2>Basic dropdown</h2><ng-ar-dropdown [options]="languages" [(value)]="language"></ng-ar-dropdown><p>Selected: {{ language || 'None' }}</p></section>
+<section class="library-example"><h2>Custom dropdown — sharks</h2>
+<ng-ar-dropdown [options]="sharks" [(value)]="shark" placeholder="Sharks" [selectedTemplate]="selectedShark">
+<ng-template #optionTemplate let-item let-i="index"><div [style.color]="i % 2 === 0 ? '#2563eb' : '#185a43'"><span aria-hidden="true">🐟</span> {{ item.name }}<br><small>{{ item.latin }} · {{ item.status }}</small></div></ng-template>
+</ng-ar-dropdown><ng-template #selectedShark let-item><span aria-hidden="true">🐟</span> {{ item?.name || 'Sharks' }}</ng-template><p>Selected: {{ shark?.name || 'None' }}</p></section>
+<section class="library-example"><h2>Dropdown with images — tractors</h2>
+<ng-ar-dropdown [options]="tractors" [(value)]="tractor" placeholder="Tractors">
+<ng-template #optionTemplate let-item><div class="demo-product"><strong>{{ item.name }}</strong><img [src]="item.img" [alt]="item.name + ' illustration'"><span style="color:#ad7500">{{ '★'.repeat(item.stars) }}{{ '☆'.repeat(5-item.stars) }}</span><button type="button" (click)="$event.stopPropagation(); purchase = item.name">Buy Now!</button></div></ng-template>
+</ng-ar-dropdown><p>Selected: {{ tractor?.name || 'None' }}</p><p aria-live="polite">{{ purchase ? 'Action: ' + purchase : '' }}</p></section>
+<section class="library-example"><h2>Reactive forms and disabled options</h2><ng-ar-dropdown [options]="languages" [formControl]="control" [optionDisabled]="unavailable"></ng-ar-dropdown><p>Value: {{ control.value }}</p><button type="button" (click)="control.disabled ? control.enable() : control.disable()">Toggle disabled</button></section>
+</div><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15/projects/dropdown">Usage and API reference</a></main>

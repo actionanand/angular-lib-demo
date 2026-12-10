@@ -6,6 +6,7 @@ import { OverlayModule } from '@angular/cdk/overlay';
 import { ArPopover } from './popover';
 import { ArPopoverTrigger } from './popover-trigger';
 import { ArPopoverTarget } from './popover-target';
+import { ArPopoverContentComponent } from './popover-service';
 import { A11yModule } from '@angular/cdk/a11y';
 
 @NgModule({
@@ -15,6 +16,6 @@ import { A11yModule } from '@angular/cdk/a11y';
     A11yModule
   ],
   exports: [ArPopover, ArPopoverTrigger, ArPopoverTarget],
-  declarations: [ArPopover, ArPopoverTrigger, ArPopoverTarget],
+  declarations: [ArPopover, ArPopoverTrigger, ArPopoverTarget, ArPopoverContentComponent],
 })
 export class ArPopoverModule {}

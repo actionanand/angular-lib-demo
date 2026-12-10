@@ -1,0 +1,19 @@
+{
+  "name": "@ng-ar/dropdown",
+  "version": "15.0.0",
+  "description": "Custom template dropdown with rich option and selected-value rendering",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/actionanand/angular-lib-demo.git",
+    "directory": "projects/dropdown"
+  },
+  "peerDependencies": {
+    "@angular/core": "~15.2.10",
+    "@angular/common": "~15.2.10",
+    "@angular/forms": "~15.2.10"
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  }
+}

@@ -1,3 +1,4 @@
+import { DropdownDemoComponent, SelectDemoComponent, ToggleDemoComponent, DirectivesDemoComponent } from './pages/library-demos/library-demos';
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 
@@ -9,7 +10,11 @@ const routes: Routes = [
     path: '',
     component: HomeComponent
   },
-  { path: 'popover', component: PopoverDemoComponent }
+  { path: 'popover', component: PopoverDemoComponent },
+  { path: 'dropdown', component: DropdownDemoComponent },
+  { path: 'select', component: SelectDemoComponent },
+  { path: 'toggle', component: ToggleDemoComponent },
+  { path: 'directives', component: DirectivesDemoComponent }
 ];
 
 @NgModule({

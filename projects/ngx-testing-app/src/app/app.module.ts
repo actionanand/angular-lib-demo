@@ -1,3 +1,10 @@
+import { ArDropdownModule } from '@ng-ar/dropdown';
+import { ArSelectModule } from '@ng-ar/select';
+import { ArToggleModule } from '@ng-ar/toggle';
+import { ArDirectivesModule } from '@ng-ar/directives';
+import { FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { DropdownDemoComponent, SelectDemoComponent, ToggleDemoComponent, DirectivesDemoComponent } from './pages/library-demos/library-demos';
+import { DemoPopoverContentComponent } from './pages/popover-demo/popover-demo.component';
 import { NgModule } from '@angular/core';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { ArPopoverModule } from '@ng-ar/popover';
@@ -18,12 +25,23 @@ import { HomeComponent } from './pages/home/home.component';
   declarations: [
     AppComponent,
     HomeComponent,
-    PopoverDemoComponent
+    PopoverDemoComponent,
+    DemoPopoverContentComponent,
+    DropdownDemoComponent,
+    SelectDemoComponent,
+    ToggleDemoComponent,
+    DirectivesDemoComponent
   ],
   imports: [
     BrowserModule,
     BrowserAnimationsModule,
     ArPopoverModule,
+    FormsModule,
+    ReactiveFormsModule,
+    ArDropdownModule,
+    ArSelectModule,
+    ArToggleModule,
+    ArDirectivesModule,
     HttpClientModule,
     AppRoutingModule,
     MdInputModule,

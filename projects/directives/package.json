@@ -1,0 +1,18 @@
+{
+  "name": "@ng-ar/directives",
+  "version": "15.0.0",
+  "description": "Reusable focus, pointer, click-outside and ancestor class directives",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/actionanand/angular-lib-demo.git",
+    "directory": "projects/directives"
+  },
+  "peerDependencies": {
+    "@angular/core": "~15.2.10",
+    "@angular/common": "~15.2.10"
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  }
+}

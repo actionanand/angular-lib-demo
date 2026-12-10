@@ -1,4 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, TemplateRef } from '@angular/core';
+import { ArPopoverService, ArPopoverRef, ArPopoverTemplateContext } from '@ng-ar/popover';
+@Component({selector:'app-demo-popover-content',template:'<strong>Dynamic component</strong><p>Skills: {{ ref.data?.skills?.join(", ") }}</p><button type="button" (click)="ref.close(\'Component saved\')">Close with result</button>'})
+export class DemoPopoverContentComponent {
+  constructor(public ref: ArPopoverRef<{skills:number[]},string>) {}
+}
 
 @Component({
   selector: 'app-popover-demo',
@@ -8,4 +13,12 @@ import { Component } from '@angular/core';
 export class PopoverDemoComponent {
   status = 'Ready';
   selected = 'None';
+  serviceResult = 'None';
+  constructor(private service: ArPopoverService) {}
+  showText(origin: HTMLElement): void { this.open(origin, 'Popover with plain text'); }
+  showTemplate(origin: HTMLElement, template: TemplateRef<ArPopoverTemplateContext<{skills:number[]},string>>): void { this.open(origin, template); }
+  showComponent(origin: HTMLElement): void { this.open(origin, DemoPopoverContentComponent); }
+  private open(origin: HTMLElement, content: string | TemplateRef<ArPopoverTemplateContext<{skills:number[]},string>> | typeof DemoPopoverContentComponent): void {
+    this.service.open<{skills:number[]},string>({origin,content,data:{skills:[1,2,3,4,5]},width:280}).afterClosed$.subscribe(event => this.serviceResult = event.data || event.type);
+  }
 }
