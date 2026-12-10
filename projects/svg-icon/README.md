@@ -1,6 +1,6 @@
 # Angular SVG Icon
 
-The `@ng-ar/svg-icon` is an service for Angular 14 and component that provides a means to inline SVG files to allow for them to be easily styled by CSS and code.
+The `@ng-ar/svg-icon` package provides a service and component for inlining SVG files so CSS and code can style them.
 
 The service provides an icon registery that loads and caches a SVG indexed by its url. The component is responsible for displaying the SVG. After getting the svg from the registry it clones the `SVGElement` and the SVG to the component's inner HTML.
 
@@ -9,16 +9,16 @@ The service provides an icon registery that loads and caches a SVG indexed by it
 This is how to install the components:
 
 ```bash
-npm install @ng-ar/svg-icon@14.0.0
+npm install @ng-ar/svg-icon@15.0.0
 ```
 
 or 
 
 ```bash
-yarn add @ng-ar/svg-icon@14.0.0
+yarn add @ng-ar/svg-icon@15.0.0
 ```
 
-> Version 14.0.0 is a historical compatibility release for Angular 14.2.12 through the end of the 14.2 patch line. Angular 14 is no longer officially supported. Angular builds with Node.js `^14.15.0 || ^16.10.0`. Use Node.js 16.20.2 for local development.
+> Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. The historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. Use Node.js 16.20.2 for local development.
 
 And on your application module:
 
@@ -243,7 +243,8 @@ size the SVG.
 
 ## Workspace development and releases
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-14`.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
+- [Angular 15 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15)

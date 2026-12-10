@@ -1,9 +1,10 @@
 # Angular Library Demo
 
-Version 14.0.0 is a historical compatibility release for Angular 14.2.12 through the end of the 14.2 patch line. Angular 14 is no longer officially supported. Angular builds with Node.js `^14.15.0 || ^16.10.0`. Use Node.js 16.20.2 for local development.
+Version 15.0.0 targets Angular 15.2.10 through the end of the 15.2 patch line. Angular 15 is a historical compatibility release and is out of support. The historical Node.js range is `^14.20.0 || ^16.13.0 || ^18.10.0`. Use Node.js 16.20.2 for local development.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
+- [Angular 15 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15)
 
 ## Available npm libraries
 
@@ -11,7 +12,7 @@ All four packages are maintained in this workspace under the `@ng-ar` npm scope.
 
 **Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) (built from the `main-github` deployment branch).
 
-| npm package | What it does | Angular 14 usage | Documentation |
+| npm package | What it does | NgModule usage | Documentation |
 | --- | --- | --- | --- |
 | [`@ng-ar/svg-icon`](https://www.npmjs.com/package/@ng-ar/svg-icon) | Loads, caches and renders inline SVG icons, with CSS styling, named icons and a configurable registry. | `SvgIconModule.forRoot()`, `<ng-ar-svg-icon>` | [Usage](projects/svg-icon/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/svg-icon?activeTab=versions) |
 | [`@ng-ar/md-input`](https://www.npmjs.com/package/@ng-ar/md-input) | Wraps native HTML inputs with Material Icons and focus styling; supports theme classes. | `MdInputModule`, `<ng-ar-md-input>` | [Usage](projects/md-input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/md-input?activeTab=versions) |
@@ -27,19 +28,21 @@ npm install @ng-ar/svg-icon@angular-14 @ng-ar/input@angular-14
 npm install @ng-ar/bg-svg@angular-14
 ```
 
-The Angular 14 SVG modules need the HTTP setup described in their usage guides. For a complete demo, install all four packages as shown below.
+The SVG modules require the HTTP setup in their usage guides.
 
-## Install in an Angular 14.2 application
+## Install in an Angular 15.2 application
+
+After publication, install the exact release with the following command.
 
 ```bash
-npm install @ng-ar/svg-icon@14.0.0 @ng-ar/md-input@14.0.0 @ng-ar/input@14.0.0 @ng-ar/bg-svg@14.0.0
+npm install @ng-ar/svg-icon@15.0.0 @ng-ar/md-input@15.0.0 @ng-ar/input@15.0.0 @ng-ar/bg-svg@15.0.0
 ```
 
 See the NgModule and template examples for [svg-icon](projects/svg-icon/README.md), [md-input](projects/md-input/README.md), [input](projects/input/README.md), and [bg-svg](projects/bg-svg/README.md).
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-14`.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-15`.
 
 The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, then the demo. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
 
@@ -71,7 +74,7 @@ The production URL is https://actionanand.github.io/angular-lib-demo/ and the ba
 
 ## Release
 
-See the [Angular 14 migration and release steps](documentation/ANGULAR-14-MIGRATION.md) and the [upgrade history](documentation/ANGULAR-UPGRADE-HISTORY.md).
+See the [Angular 15 migration and release steps](documentation/ANGULAR-15-MIGRATION.md) and the [upgrade history](documentation/ANGULAR-UPGRADE-HISTORY.md).
 
 ### Support Docs
 
