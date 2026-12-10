@@ -18,13 +18,13 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | [`@ng-ar/md-input`](https://www.npmjs.com/package/@ng-ar/md-input) | Wraps native HTML inputs with Material Icons and focus styling; supports theme classes. | `MdInputModule`, `<ng-ar-md-input>` | [Usage](projects/md-input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/md-input?activeTab=versions) |
 | [`@ng-ar/input`](https://www.npmjs.com/package/@ng-ar/input) | Wraps native HTML inputs with built-in or custom SVG icons, optional focus color changes and themes. Depends on svg-icon. | `InputModule`, `<ng-ar-input>` | [Usage](projects/input/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/input?activeTab=versions) |
 | [`@ng-ar/bg-svg`](https://www.npmjs.com/package/@ng-ar/bg-svg) | Adds an SVG background to a component or entire page, with controls for repeat, position, sizing and fixed scrolling behavior. | `BgSvgModule`, `<ng-ar-bg-svg>` | [Usage](projects/bg-svg/README.md) · [Versions](https://www.npmjs.com/package/@ng-ar/bg-svg?activeTab=versions) |
-| `@ng-ar/popover` (15.1.2) | CDK-anchored floating panels, triggers and service-based text, template and component rendering. | `ArPopoverModule`, `<ng-ar-popover>` | [Usage and API](projects/popover/README.md) |
+| `@ng-ar/popover` (15.1.3) | CDK-anchored floating panels, triggers and service-based text, template and component rendering. | `ArPopoverModule`, `<ng-ar-popover>` | [Usage and API](projects/popover/README.md) |
 | `@ng-ar/dropdown` (15.0.1) | Custom templates, images and rich option content | `ArDropdownModule` | [Usage](projects/dropdown/README.md) |
 | `@ng-ar/select` (15.0.1) | Search, virtual scrolling and multi-selection | `ArSelectModule` | [Usage](projects/select/README.md) |
 | `@ng-ar/toggle` (15.0.1) | Simple and compound accessible switches | `ArToggleModule` | [Usage](projects/toggle/README.md) |
 | `@ng-ar/directives` (15.0.1) | Click outside, focus, ancestor class and pointer tracking | `ArDirectivesModule` | [Usage](projects/directives/README.md) |
 
-Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. The four original libraries use 15.0.2, and Dropdown, Select, Toggle and Directives use 15.0.1. Popover 15.1.2 is a patch correcting the arrow surface color; publish it after successful validation. `latest` follows the newest promoted release and may change.
+Use an exact version or the corresponding major-specific npm distribution tag. Angular 14 packages remain available as `14.0.0` / `angular-14`. The four original libraries use 15.0.2, and Dropdown, Select, Toggle and Directives use 15.0.1. Popover 15.1.3 is a patch correcting arrow color refresh and overlay change detection; publish it after successful validation. `latest` follows the newest promoted release and may change.
 
 Install using the Angular 15 tags:
 
@@ -53,7 +53,7 @@ From the workspace root, run `npm ci`, then `npm start` to build the libraries a
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
-The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, popover, dropdown, select, toggle, directives, then the demo. The four original packages remain at 15.0.2 and Dropdown, Select, Toggle and Directives remain at 15.0.1; only Popover 15.1.2 needs validation and publication. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
+The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, popover, dropdown, select, toggle, directives, then the demo. The four original packages remain at 15.0.2 and Dropdown, Select, Toggle and Directives remain at 15.0.1; only Popover 15.1.3 needs validation and publication. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
 
 ## Library demos
 

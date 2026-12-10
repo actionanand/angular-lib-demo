@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/popover",
-  "version": "15.1.2",
+  "version": "15.1.3",
   "description": "Angular CDK floating popover panels with configurable triggers, positioning and focus management.",
   "license": "MIT",
   "author": "Anand Raja",

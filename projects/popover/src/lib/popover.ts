@@ -9,6 +9,7 @@ import {
   ViewEncapsulation,
   ElementRef,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   HostBinding,
   NgZone
 } from '@angular/core';
@@ -149,7 +150,10 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   /** Arrow fill; defaults to the shared surface color with a white fallback. */
   @Input('arPopoverArrowColor')
   get arrowColor(): string { return this._arrowColor; }
-  set arrowColor(value: string) { this._arrowColor = value; }
+  set arrowColor(value: string) {
+    this._arrowColor = value;
+    this.setCurrentStyles();
+  }
 
   /**
    * Popover container close on click
@@ -217,7 +221,11 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
 
   @ViewChild(TemplateRef) templateRef!: TemplateRef<any>;
 
-  constructor(private _elementRef: ElementRef, public zone: NgZone) {
+  constructor(
+    private _elementRef: ElementRef,
+    public zone: NgZone,
+    private _changeDetectorRef: ChangeDetectorRef
+  ) {
     this.setPositionClasses();
     this.setCurrentStyles();
   }
@@ -296,6 +304,7 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
       'margin-top': this.overlapTrigger === false && this.positionY === 'below' && this.containerPositioning === false ?
         -(this.arrowWidth * 2) + 'px' : '0px'
     };
+    this._changeDetectorRef.markForCheck();
   }
 
   /**
@@ -307,5 +316,6 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
     this._classList['ng-ar-popover-after'] = posX === 'after';
     this._classList['ng-ar-popover-above'] = posY === 'above';
     this._classList['ng-ar-popover-below'] = posY === 'below';
+    this._changeDetectorRef.markForCheck();
   }
 }

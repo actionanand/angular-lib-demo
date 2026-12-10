@@ -1,5 +1,12 @@
 # Changelog
 
+## Popover 15.1.3 (unreleased)
+
+- Recalculate arrow styles when the color input changes; refresh styles before portal attachment and mark OnPush views when positions change.
+- Preserve the shared surface CSS variable and explicit panel/trigger color overrides.
+- Validate the actual visible arrow border in browser regression tests, including updates to an open panel and reopening.
+- No other library versions or peer dependencies change.
+
 ## Popover 15.1.2 (unreleased)
 
 - Match the default directional arrow to a white surface and support custom themes via `--ar-popover-background`.

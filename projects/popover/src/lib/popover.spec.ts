@@ -46,36 +46,58 @@ describe('Popover', () => {
   }));
   it('uses the shared surface color and preserves explicit arrow overrides', fakeAsync(() => {
     const host = fixture.componentInstance;
-    // Verify the library default independently of any demo styling or input.
     const panelFixture = TestBed.createComponent(ArPopover);
     expect(panelFixture.componentInstance.arrowColor).toBe('var(--ar-popover-background, #fff)');
     panelFixture.destroy();
-    host.trigger.openPopover();
-    fixture.detectChanges();
-    tick();
-    const surface = overlay.getContainerElement().querySelector('.ng-ar-popover-panel') as HTMLElement;
-    const arrow = surface.querySelector('.ng-ar-popover-direction-arrow') as HTMLElement;
-    const color = () => {
-      const computed = getComputedStyle(arrow);
-      return host.panel.positionY === 'below' ? computed.borderTopColor : computed.borderBottomColor;
+
+    // CDK may choose a fallback position after attaching the portal.
+    // Flush positioning, then render the classes and styles together.
+    const render = () => {
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
     };
-    expect(color()).toBe('rgb(255, 255, 255)');
-    surface.style.setProperty('--ar-popover-background', '#243b53');
-    expect(color()).toBe('rgb(36, 59, 83)');
-    host.trigger.closePopover();
-    fixture.detectChanges();
-    tick();
-    host.arrowColor = '#b45309';
-    fixture.detectChanges();
+    const assertArrow = (expected: string) => {
+      const surface = overlay.getContainerElement().querySelector('.ng-ar-popover-panel') as HTMLElement;
+      expect(surface).not.toBeNull();
+      const arrow = surface.querySelector('.ng-ar-popover-direction-arrow') as HTMLElement;
+      expect(arrow).not.toBeNull();
+      const below = surface.classList.contains('ng-ar-popover-below');
+      expect(surface.classList.contains('ng-ar-popover-above')).toBe(!below);
+      const computed = getComputedStyle(arrow);
+      // Assert the actual visible border, rather than a requested CDK position.
+      expect(parseFloat(below ? computed.borderTopWidth : computed.borderBottomWidth)).toBeGreaterThan(0);
+      expect(parseFloat(below ? computed.borderBottomWidth : computed.borderTopWidth)).toBe(0);
+      expect(below ? computed.borderTopColor : computed.borderBottomColor).toBe(expected);
+      return surface;
+    };
+
     host.trigger.openPopover();
-    fixture.detectChanges();
-    tick();
-    const explicitArrow = overlay.getContainerElement().querySelector('.ng-ar-popover-direction-arrow') as HTMLElement;
-    const explicitStyle = getComputedStyle(explicitArrow);
-    expect(host.panel.positionY === 'below' ? explicitStyle.borderTopColor : explicitStyle.borderBottomColor).toBe('rgb(180, 83, 9)');
+    render();
+    const surface = assertArrow('rgb(255, 255, 255)');
+    surface.style.setProperty('--ar-popover-background', '#243b53');
+    assertArrow('rgb(36, 59, 83)');
+
+    // A bound color change must update an already-open portal.
+    host.arrowColor = '#b45309';
+    render();
+    assertArrow('rgb(180, 83, 9)');
+
     host.trigger.closePopover();
-    fixture.detectChanges();
-    tick();
+    render();
+    host.trigger.openPopover();
+    render();
+    assertArrow('rgb(180, 83, 9)');
+
+    // A trigger-level override must also be respected when reopening.
+    host.trigger.closePopover();
+    render();
+    host.trigger.arrowColor = '#185a43';
+    host.trigger.openPopover();
+    render();
+    assertArrow('rgb(24, 90, 67)');
+    host.trigger.closePopover();
+    render();
   }));
   it('closes when panel content is clicked', fakeAsync(() => {
     const host = fixture.componentInstance;

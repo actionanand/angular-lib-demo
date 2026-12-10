@@ -248,6 +248,11 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
   /** Opens the popover. */
   openPopover(): void {
     if (!this._popoverOpen && !this._halt) {
+      // Refresh input-derived styles before attaching or reattaching the portal.
+      if (this.arrowColor) {
+        this.popover.arrowColor = this.arrowColor;
+      }
+      this.popover.setCurrentStyles();
       this._createOverlay().attach(this._portal);
 
       this._subscribeToBackdrop();
@@ -460,15 +465,14 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
           posisionY = posisionY === "below" ? "above" : "below";
         }
 
-        // required for ChangeDetectionStrategy.OnPush
-        this._changeDetectorRef.markForCheck();
-
         this.popover.zone.run(() => {
           this.popover.positionX = posisionX;
           this.popover.positionY = posisionY;
           this.popover.setCurrentStyles();
 
           this.popover.setPositionClasses(posisionX, posisionY);
+          // The portal is attached to the trigger's view container.
+          this._changeDetectorRef.markForCheck();
         });
       }
     );

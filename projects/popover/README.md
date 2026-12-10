@@ -6,11 +6,11 @@
 
 ## Install (Angular 15.2)
 
-Version 15.1.2 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
+Version 15.1.3 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
 
 ```bash
 npm install @angular/cdk@15.2.2
-npm install @ng-ar/popover@15.1.2
+npm install @ng-ar/popover@15.1.3
 ```
 
 Use compatible Angular 15.2 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
@@ -69,7 +69,7 @@ From 15.1.2, non-overlapping directive-based popovers use a white arrow by defau
 }
 ```
 
-The library does not impose a background, border or shadow on projected content. Use the variable on the visible surface yourself; arbitrary projected HTML backgrounds cannot be inferred automatically. Set `arPopoverArrowColor` on the panel or trigger when an explicit independent color is needed. For example, `arPopoverArrowColor="rgba(0, 0, 0, 0.12)"` restores the previous arrow color. Arrow positioning, width and overlap behavior are unchanged. Service-based popovers do not display this directional arrow.
+The library does not impose a background, border or shadow on projected content. Use the variable on the visible surface yourself; arbitrary projected HTML backgrounds cannot be inferred automatically. Set `arPopoverArrowColor` on the panel or trigger when an explicit independent color is needed. For example, `arPopoverArrowColor="rgba(0, 0, 0, 0.12)"` restores the previous arrow color. Version 15.1.3 refreshes arrow styles when the panel color input changes and when a trigger opens the panel again. Arrow positioning, width and overlap behavior are otherwise unchanged. Service-based popovers do not display this directional arrow.
 
 ## Hover preview
 
