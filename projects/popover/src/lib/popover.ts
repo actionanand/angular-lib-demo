@@ -51,7 +51,7 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   private _targetOffsetY = 0;
   private _arrowOffsetX = 20;
   private _arrowWidth = 8;
-  private _arrowColor = 'rgba(0, 0, 0, 0.12)';
+  private _arrowColor = 'var(--ar-popover-background, #fff)';
   private _closeOnClick = true;
   private _focusTrapEnabled = true;
   private _focusTrapAutoCaptureEnabled = true;
@@ -146,7 +146,7 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   get arrowWidth(): number { return this._arrowWidth; }
   set arrowWidth(value: number) { this._arrowWidth = value; }
 
-  /** Popover arrow color */
+  /** Arrow fill; defaults to the shared surface color with a white fallback. */
   @Input('arPopoverArrowColor')
   get arrowColor(): string { return this._arrowColor; }
   set arrowColor(value: string) { this._arrowColor = value; }

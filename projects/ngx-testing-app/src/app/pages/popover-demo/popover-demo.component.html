@@ -3,7 +3,7 @@
   <div class="examples">
     <section><h2>Click to open</h2><p>Menu-style panel with outside-click dismissal and keyboard support.</p>
       <button type="button" [arPopoverTriggerFor]="menu" arPopoverTriggerOn="click" (opened)="status = 'Menu opened'" (closed)="status = 'Menu closed'">Open menu</button>
-      <ng-ar-popover #menu="arPopover" [arPopoverOverlapTrigger]="false" arPopoverArrowColor="#ffffff">
+      <ng-ar-popover #menu="arPopover" [arPopoverOverlapTrigger]="false">
         <div class="popover-card"><strong>Quick actions</strong><button type="button" (click)="selected = 'Settings'">Settings</button><button type="button" (click)="selected = 'Help'">Help</button></div>
       </ng-ar-popover>
       <p aria-live="polite">Selected: {{ selected }} · {{ status }}</p>

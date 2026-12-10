@@ -1,5 +1,12 @@
 # Changelog
 
+## Popover 15.1.2 (unreleased)
+
+- Match the default directional arrow to a white surface and support custom themes via `--ar-popover-background`.
+- Preserve explicit `arPopoverArrowColor` overrides, positioning, overlap and the existing public API.
+- Use the shared color in all directive-based demo panels and add regression coverage for default, themed and explicit arrow colors.
+- No other library versions or peer dependencies change.
+
 ## Angular 15 demo links and build correction (unreleased)
 
 - Fix strict template compilation in the custom toggle demo by passing a boolean to `arToggleAction`; correct the README example as well.

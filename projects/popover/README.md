@@ -6,11 +6,11 @@
 
 ## Install (Angular 15.2)
 
-Version 15.1.1 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
+Version 15.1.2 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
 
 ```bash
 npm install @angular/cdk@15.2.2
-npm install @ng-ar/popover@15.1.1
+npm install @ng-ar/popover@15.1.2
 ```
 
 Use compatible Angular 15.2 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
@@ -43,6 +43,33 @@ Import ArPopoverModule in the feature NgModule owning the consuming component. U
 ```
 
 Style your projected content with background, padding, border and shadow. The library supplies positioning and interaction, not a Material theme. Global CSS can style the overlay panel through a custom class.
+
+## Matching arrow and panel colors
+
+From 15.1.2, non-overlapping directive-based popovers use a white arrow by default instead of a translucent grey one. To theme a custom panel, set the shared CSS custom property on the actual overlay panel via its class, using global styles:
+
+```html
+<ng-ar-popover #panel="arPopover" class="dark-popover"
+  [arPopoverOverlapTrigger]="false">
+  <div class="my-panel">The arrow and panel share the same color.</div>
+</ng-ar-popover>
+```
+
+```scss
+/* Global stylesheet: the overlay is attached outside the component tree. */
+.ng-ar-popover-panel.dark-popover {
+  --ar-popover-background: #243b53;
+}
+
+.my-panel {
+  background: var(--ar-popover-background, #fff);
+  color: white;
+  padding: 1rem;
+  border-radius: 10px;
+}
+```
+
+The library does not impose a background, border or shadow on projected content. Use the variable on the visible surface yourself; arbitrary projected HTML backgrounds cannot be inferred automatically. Set `arPopoverArrowColor` on the panel or trigger when an explicit independent color is needed. For example, `arPopoverArrowColor="rgba(0, 0, 0, 0.12)"` restores the previous arrow color. Arrow positioning, width and overlap behavior are unchanged. Service-based popovers do not display this directional arrow.
 
 ## Hover preview
 
@@ -97,7 +124,7 @@ The target can also be declared with `<ng-ar-popover-target>`. CDK may choose fa
 | `arPopoverOverlapTrigger` | boolean (true) |
 | `arPopoverOffsetX`, `arPopoverOffsetY` | pixels (0) |
 | `arPopoverArrowOffsetX`, `arPopoverArrowWidth` | pixels (20, 8) |
-| `arPopoverArrowColor` | CSS color (rgba(0, 0, 0, 0.12)) |
+| `arPopoverArrowColor` | CSS color; defaults to `var(--ar-popover-background, #fff)` |
 | `arPopoverCloseOnClick` | boolean (true) |
 | `arPopoverDisableAnimation` | boolean (false) |
 | `arFocusTrapEnabled`, `arFocusTrapAutoCaptureEnabled` | boolean (true) |
