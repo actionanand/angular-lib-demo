@@ -6,21 +6,52 @@
 
 ## Compatibility
 
-Version 17.0.0 targets Angular 17.3.12 through the end of the 17.3 patch line, with NgModules and partial Ivy. Angular 17 is a historical, unsupported release. The commands below apply after publication.
+Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
 
 ## Install
 
 ```bash
-npm install @ng-ar/svg-icon@17.0.0 @ng-ar/input@17.0.0
+npm install @ng-ar/svg-icon@18.0.0 @ng-ar/input@18.0.0
 ```
 
-To follow the Angular 17 release line after the tag is available:
+To follow the Angular 18 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/svg-icon@angular-17 @ng-ar/input@angular-17
+npm install @ng-ar/svg-icon@angular-18 @ng-ar/input@angular-18
 ```
 
-This package requires @ng-ar/svg-icon (^17.0.0). Import InputModule at the application root; the current implementation imports BrowserModule and configures SvgIconModule.forRoot() internally.
+## Standalone usage (recommended)
+
+```ts
+import { Component } from '@angular/core';
+import { InputComponent, InputRefDirective } from '@ng-ar/input';
+
+@Component({
+  standalone: true,
+  imports: [InputComponent, InputRefDirective],
+  template: `<ng-ar-input><input type="email"></ng-ar-input>`
+})
+export class ExampleComponent {}
+```
+
+Configure `provideHttpClient()` and `provideSvgIcons()` from the Angular HTTP and svg-icon entry points. Import both input declarations so projected native inputs keep focus tracking.
+
+```ts
+import { ApplicationConfig } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { provideSvgIcons } from '@ng-ar/svg-icon';
+
+export const appConfig: ApplicationConfig = {
+  providers: [provideHttpClient(), provideSvgIcons()]
+};
+```
+
+## NgModule compatibility
+
+Import `InputModule` from `@ng-ar/input` for the original module-based integration.
+
+
+This package requires @ng-ar/svg-icon (^18.0.0). Import InputModule at the application root; the compatibility module configures the HTTP client and SvgIconModule.forRoot() internally.
 
 ```typescript
 import { NgModule } from '@angular/core';
@@ -87,10 +118,10 @@ Place one native input inside the wrapper; use its own type, name, required, dis
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17) for building, testing and release instructions. To run the examples locally, use Node 18.20.8, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-17/projects/input/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/input/LICENSE) included with the package.

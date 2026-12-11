@@ -4,19 +4,40 @@
 
 Accessible switch with simple, compound and nested component usage.
 
-## Install (Angular 17.3)
+## Install (Angular 18.2)
 
-Version 17.0.0 targets Angular 17.3.12 through the end of the 17.3 patch line, with NgModules and partial Ivy. Angular 17 is a historical, unsupported release. The commands below apply after publication.
-
-```bash
-npm install @ng-ar/toggle@17.0.0
-```
-
-To follow the Angular 17 release line after the tag is available:
+Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
 
 ```bash
-npm install @ng-ar/toggle@angular-17
+npm install @ng-ar/toggle@18.0.0
 ```
+
+To follow the Angular 18 release line after the tag is available:
+
+```bash
+npm install @ng-ar/toggle@angular-18
+```
+
+## Standalone usage (recommended)
+
+```ts
+import { Component } from '@angular/core';
+import { ArToggleComponent } from '@ng-ar/toggle';
+
+@Component({
+  standalone: true,
+  imports: [ArToggleComponent],
+  template: `<ng-ar-toggle label="Notifications"></ng-ar-toggle>`
+})
+export class ExampleComponent {}
+```
+
+Import the declarations used by your template. Use `ReactiveFormsModule` for form controls.
+
+## NgModule compatibility
+
+Import `ArToggleModule` from `@ng-ar/toggle` for the original module-based integration.
+
 
 Import `ArToggleModule` from `@ng-ar/toggle` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.
 
@@ -55,10 +76,10 @@ Import ReactiveFormsModule in the consuming NgModule and declare a FormControl<b
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-17/projects/toggle/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/toggle/LICENSE) included with the package.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.0.0
+
+- Upgrade all nine packages and the demo to Angular 18.2.14 and TypeScript 5.5.4.
+- Adopt standalone declarations and built-in control flow while retaining the public compatibility NgModules.
+- Bootstrap the demo with standalone providers and load its six routes on demand using the Angular application builder.
+
 ## 17.0.0
 
 - Upgrade all nine packages and the demo to Angular 17.3.12, CDK 17.3.10 and TypeScript 5.4.5.

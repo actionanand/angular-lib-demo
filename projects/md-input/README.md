@@ -6,19 +6,40 @@
 
 ## Compatibility
 
-Version 17.0.0 targets Angular 17.3.12 through the end of the 17.3 patch line, with NgModules and partial Ivy. Angular 17 is a historical, unsupported release. The commands below apply after publication.
+Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
 
 ## Install
 
 ```bash
-npm install @ng-ar/md-input@17.0.0
+npm install @ng-ar/md-input@18.0.0
 ```
 
-To follow the Angular 17 release line after the tag is available:
+To follow the Angular 18 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/md-input@angular-17
+npm install @ng-ar/md-input@angular-18
 ```
+
+## Standalone usage (recommended)
+
+```ts
+import { Component } from '@angular/core';
+import { MdInputComponent, InputRefDirective } from '@ng-ar/md-input';
+
+@Component({
+  standalone: true,
+  imports: [MdInputComponent, InputRefDirective],
+  template: `<ng-ar-md-input><input type="email"></ng-ar-md-input>`
+})
+export class ExampleComponent {}
+```
+
+Import both declarations so projected native inputs keep focus tracking.
+
+## NgModule compatibility
+
+Import `MdInputModule` from `@ng-ar/md-input` for the original module-based integration.
+
 
 Import MdInputModule into the NgModule that owns your form:
 
@@ -88,10 +109,10 @@ Use the built-in green theme on an ancestor:
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17) for building, testing and release instructions. To run the examples locally, use Node 18.20.8, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-17/projects/md-input/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/md-input/LICENSE) included with the package.

@@ -4,23 +4,44 @@
 
 `@ng-ar/popover` provides anchored floating panels using Angular CDK. It supports click, hover, manual opening, custom positions, shared targets, focus trapping, scroll strategies, and rich projected HTML. Angular Material is optional.
 
-## Install (Angular 17.3)
+## Install (Angular 18.2)
 
-Version 17.0.0 targets Angular 17.3.12 through the end of the 17.3 patch line, with NgModules and partial Ivy. Angular 17 is a historical, unsupported release. The commands below apply after publication.
-
-```bash
-npm install @angular/cdk@17.3.10
-npm install @ng-ar/popover@17.0.0
-```
-
-To follow the Angular 17 release line after the tag is available:
+Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
 
 ```bash
-npm install @angular/cdk@17.3.10
-npm install @ng-ar/popover@angular-17
+npm install @angular/cdk@18.2.14
+npm install @ng-ar/popover@18.0.0
 ```
 
-Use compatible Angular 17.3 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
+To follow the Angular 18 release line after the tag is available:
+
+```bash
+npm install @angular/cdk@18.2.14
+npm install @ng-ar/popover@angular-18
+```
+
+## Standalone usage (recommended)
+
+```ts
+import { Component } from '@angular/core';
+import { ArPopover, ArPopoverTrigger } from '@ng-ar/popover';
+
+@Component({
+  standalone: true,
+  imports: [ArPopover, ArPopoverTrigger],
+  template: `<button [arPopoverTriggerFor]="panel">Open</button><ng-ar-popover #panel="arPopover">Content</ng-ar-popover>`
+})
+export class ExampleComponent {}
+```
+
+Configure `provideAnimations()` and include the CDK overlay CSS. Inject `ArPopoverService` for text, template, and component content.
+
+## NgModule compatibility
+
+Import `ArPopoverModule` from `@ng-ar/popover` for the original module-based integration.
+
+
+Use compatible Angular 18.2 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
 
 ```scss
 @import '@angular/cdk/overlay-prebuilt.css';
@@ -192,10 +213,10 @@ Dynamic components can read their injected reference data and call close(result)
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-17/projects/popover/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/popover/LICENSE) included with the package.
