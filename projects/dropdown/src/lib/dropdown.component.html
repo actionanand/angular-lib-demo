@@ -4,7 +4,7 @@
 </button>
 <ng-template #defaultSelected>{{ display(value) }}</ng-template>
 <div *ngIf="isOpen" #panel class="ar-dropdown-panel" role="group" aria-label="Options">
-  <div *ngFor="let option of options; index as i" class="ar-dropdown-option"
+  <div *ngFor="let option of options; index as i" class="ar-dropdown-option" tabindex="-1"
     [attr.data-active]="i === activeIndex" [attr.aria-disabled]="optionDisabled(option)"
     [class.selected]="compareWith(value, option)" (click)="select(option)">
     <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: context(option, i)"></ng-container>

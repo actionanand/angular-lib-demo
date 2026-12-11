@@ -6,15 +6,21 @@
 
 ## Compatibility
 
-This release (`15.0.2`) targets Angular 15.2.10–15.2.x and uses NgModules and partial Ivy compilation. Angular 15 is a historical, unsupported Angular release. Use the `angular-15` npm tag for this compatibility line rather than assuming `latest` targets Angular 15.
+Version 16.0.0 targets Angular 16.2.12 through the end of the 16.2 patch line, with NgModules and partial Ivy. Angular 16 is a historical, unsupported release. The commands below apply after publication.
 
 ## Install
 
 ```bash
-npm install @ng-ar/svg-icon@15.0.2 @ng-ar/input@15.0.2
+npm install @ng-ar/svg-icon@16.0.0 @ng-ar/input@16.0.0
 ```
 
-This package requires @ng-ar/svg-icon (^15.0.1). Import InputModule at the application root; the current implementation imports BrowserModule and configures SvgIconModule.forRoot() internally.
+To follow the Angular 16 release line after the tag is available:
+
+```bash
+npm install @ng-ar/svg-icon@angular-16 @ng-ar/input@angular-16
+```
+
+This package requires @ng-ar/svg-icon (^16.0.0). Import InputModule at the application root; the current implementation imports BrowserModule and configures SvgIconModule.forRoot() internally.
 
 ```typescript
 import { NgModule } from '@angular/core';
@@ -81,10 +87,10 @@ Place one native input inside the wrapper; use its own type, name, required, dis
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15) for building, testing and release instructions. To run the examples locally, use Node 18.20.8, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-16) for building, testing and release instructions. To run the examples locally, use Node 18.20.8, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-15/projects/input/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-16/projects/input/LICENSE) included with the package.

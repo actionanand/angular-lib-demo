@@ -22,4 +22,24 @@ describe('ArDropdown', () => {
     expect(host.control.value).toBe('C');
     expect(host.dropdown.isOpen).toBeFalse();
   });
+
+  it('keeps the panel open when focus moves from the trigger to an option', () => {
+    TestBed.configureTestingModule({ imports: [ArDropdownModule, ReactiveFormsModule], declarations: [Host] });
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const trigger = element.querySelector<HTMLButtonElement>('.ar-dropdown-trigger')!;
+    trigger.focus();
+    trigger.click();
+    fixture.detectChanges();
+
+    const option = element.querySelector<HTMLElement>('.ar-dropdown-option')!;
+    option.focus();
+    expect(document.activeElement).toBe(option);
+    expect(fixture.componentInstance.dropdown.isOpen).toBeTrue();
+
+    option.click();
+    expect(fixture.componentInstance.control.value).toBe('A');
+    expect(document.activeElement).toBe(trigger);
+  });
 });

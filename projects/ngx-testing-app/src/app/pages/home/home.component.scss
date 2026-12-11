@@ -99,3 +99,20 @@
     }
   }
 }
+
+@media (max-width: 520px) {
+  .wrapper {
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .form-row {
+    width: auto;
+
+    & label {
+      display: block;
+      width: auto;
+      text-align: left;
+    }
+  }
+}

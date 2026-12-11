@@ -4,16 +4,23 @@
 
 `@ng-ar/popover` provides anchored floating panels using Angular CDK. It supports click, hover, manual opening, custom positions, shared targets, focus trapping, scroll strategies, and rich projected HTML. Angular Material is optional.
 
-## Install (Angular 15.2)
+## Install (Angular 16.2)
 
-Version 15.1.3 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
+Version 16.0.0 targets Angular 16.2.12 through the end of the 16.2 patch line, with NgModules and partial Ivy. Angular 16 is a historical, unsupported release. The commands below apply after publication.
 
 ```bash
-npm install @angular/cdk@15.2.2
-npm install @ng-ar/popover@15.1.3
+npm install @angular/cdk@16.2.14
+npm install @ng-ar/popover@16.0.0
 ```
 
-Use compatible Angular 15.2 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
+To follow the Angular 16 release line after the tag is available:
+
+```bash
+npm install @angular/cdk@16.2.14
+npm install @ng-ar/popover@angular-16
+```
+
+Use compatible Angular 16.2 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
 
 ```scss
 @import '@angular/cdk/overlay-prebuilt.css';
@@ -185,10 +192,10 @@ Dynamic components can read their injected reference data and call close(result)
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-16) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-15/projects/popover/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-16/projects/popover/LICENSE) included with the package.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 16.0.0
+
+- Upgrade all nine packages and the demo to Angular 16.2.12, CDK 16.2.14 and TypeScript 5.1.6.
+- Keep NgModules, partial Ivy, demo routes and the Popover arrow regressions.
+- Prepare all nine archives for manual publication under `angular-16`.
+
 ## Popover 15.1.3 (unreleased)
 
 - Recalculate arrow styles when the color input changes; refresh styles before portal attachment and mark OnPush views when positions change.

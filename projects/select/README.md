@@ -4,12 +4,18 @@
 
 Searchable select with CDK overlay, virtual scrolling and customizable templates.
 
-## Install (Angular 15.2)
+## Install (Angular 16.2)
 
-Version 15.0.1 targets Angular 15.2.10–15.2.x with NgModules and partial Ivy. Angular 15 is a historical, unsupported release. Use the `angular-15` tag to stay on this compatibility line.
+Version 16.0.0 targets Angular 16.2.12 through the end of the 16.2 patch line, with NgModules and partial Ivy. Angular 16 is a historical, unsupported release. The commands below apply after publication.
 
 ```bash
-npm install @ng-ar/select@15.0.1 @angular/cdk@15.2.2
+npm install @ng-ar/select@16.0.0 @angular/cdk@16.2.14
+```
+
+To follow the Angular 16 release line after the tag is available:
+
+```bash
+npm install @ng-ar/select@angular-16 @angular/cdk@16.2.14
 ```
 
 Import `ArSelectModule` from `@ng-ar/select` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.
@@ -56,10 +62,10 @@ Outputs: valueChange, selectChange, opened, closed. Methods: open, close, toggle
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-16) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-15/projects/select/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-16/projects/select/LICENSE) included with the package.
