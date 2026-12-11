@@ -1,5 +1,11 @@
 # Changelog
 
+## 19.0.0
+
+- Upgrade all nine packages and the static demo to Angular 19.2.
+- Replace library NgModule wrappers with standalone imports and explicit SVG providers.
+- Adopt stable signals selectively and retain Popover contours, forms, keyboard interactions and virtual scrolling.
+
 ## Popover 18.1.0
 
 - Add an opt-in bordered surface with a continuous arrow contour and shared background, border and shadow.

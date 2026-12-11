@@ -1,6 +1,6 @@
 # Angular Library Demo
 
-All nine libraries target Angular 18.2.14 through the end of the 18.2 patch line. Angular 18 is an unsupported historical release. The workspace uses Node.js 22.24.0 and TypeScript 5.5.4. Standalone imports are recommended and the existing NgModules are available for compatibility.
+All nine libraries target Angular 19.2.25 through the end of the 19.2 patch line. Angular 19 is an unsupported historical release and an intermediate migration milestone. The workspace uses Node.js 22.24.0 and TypeScript 5.8.3. Import standalone declarations directly in both standalone and NgModule applications.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
@@ -8,6 +8,7 @@ All nine libraries target Angular 18.2.14 through the end of the 18.2 patch line
 - [Angular 16 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-16)
 - [Angular 17 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17)
 - [Angular 18 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18)
+- [Angular 19 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19)
 
 ## npm libraries
 
@@ -27,21 +28,25 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | `@ng-ar/toggle` | Simple and compound accessible switches | `ArToggleComponent` | [Usage](projects/toggle/README.md) |
 | `@ng-ar/directives` | Click outside, focus, ancestor class and pointer tracking | `ArClickOutsideDirective` | [Usage](projects/directives/README.md) |
 
-Popover is prepared for version 18.1.0. The other eight packages are prepared for version 18.0.0. After publication, install the exact versions or use the Angular 18 distribution tag. The published Angular 14 through 17 release lines remain available through their major-specific tags.
+All nine packages are prepared for 19.0.0. After publication, install the exact versions or use the `angular-19` distribution tag. Historical versions remain available on their major-specific tags.
 
 ```bash
-npm install @ng-ar/svg-icon@18.0.0 @ng-ar/md-input@18.0.0 @ng-ar/input@18.0.0 @ng-ar/bg-svg@18.0.0 @ng-ar/popover@18.1.0 @ng-ar/dropdown@18.0.0 @ng-ar/select@18.0.0 @ng-ar/toggle@18.0.0 @ng-ar/directives@18.0.0
+npm install @ng-ar/svg-icon@19.0.0 @ng-ar/md-input@19.0.0 @ng-ar/input@19.0.0 @ng-ar/bg-svg@19.0.0 @ng-ar/popover@19.0.0 @ng-ar/dropdown@19.0.0 @ng-ar/select@19.0.0 @ng-ar/toggle@19.0.0 @ng-ar/directives@19.0.0
 ```
 
 ```bash
-npm install @ng-ar/svg-icon@angular-18 @ng-ar/md-input@angular-18 @ng-ar/input@angular-18 @ng-ar/bg-svg@angular-18 @ng-ar/popover@angular-18 @ng-ar/dropdown@angular-18 @ng-ar/select@angular-18 @ng-ar/toggle@angular-18 @ng-ar/directives@angular-18
+npm install @ng-ar/svg-icon@angular-19 @ng-ar/md-input@angular-19 @ng-ar/input@angular-19 @ng-ar/bg-svg@angular-19 @ng-ar/popover@angular-19 @ng-ar/dropdown@angular-19 @ng-ar/select@angular-19 @ng-ar/toggle@angular-19 @ng-ar/directives@angular-19
 ```
 
-Popover and Select require Angular CDK 18.2.14 and its overlay stylesheet. See their READMEs for setup.
+Popover and Select require Angular CDK 19.2.19 and its overlay stylesheet. See their READMEs for setup.
+
+## Upgrade from Angular 18
+
+Import the standalone declarations in place of the previous library NgModules. For example, replace `ArDropdownModule` with `ArDropdownComponent` in the owning component or NgModule imports. Set up `provideHttpClient()` and `provideSvgIcons()` for SVG Icon and Input at the application root or their owning route. See the [migration guide](documentation/ANGULAR-19-MIGRATION.md) and the [public API inventory](documentation/ANGULAR-19-MODERNIZATION.md).
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-18`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-19`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
@@ -53,7 +58,7 @@ The standalone demo loads each route on demand and imports public standalone dec
 
 ## GitHub Pages deployment
 
-The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-18`, `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
+The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-19`, `upgrade/angular-18`, `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
 
 1. In GitHub **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
 2. In **Settings → Environments → github-pages → Deployment branches and tags**, select **Selected branches and tags** and add a **Branch** rule for `main-github`. Do not restrict the deployment to `gh-pages`. The previous deployment failed because GitHub only allowed the legacy `gh-pages` branch.
