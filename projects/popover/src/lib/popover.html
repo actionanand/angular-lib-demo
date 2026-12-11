@@ -3,7 +3,9 @@
        [ngClass]="_classList" [ngStyle]="popoverPanelStyles" (keydown)="_handleKeydown($event)"
        (click)="onClick()" (mouseover)="onMouseOver()" (mouseleave)="onMouseLeave()" [@.disabled]="disableAnimation"
        [@transformPopover]="'enter'">
-    <div class="ng-ar-popover-direction-arrow" [ngStyle]="popoverArrowStyles" *ngIf="!overlapTrigger"></div>
+    @if (!overlapTrigger) {
+<div class="ng-ar-popover-direction-arrow" [ngStyle]="popoverArrowStyles"></div>
+}
     <div class="ng-ar-popover-content" [ngStyle]="popoverContentStyles" [cdkTrapFocus]="focusTrapEnabled" [cdkTrapFocusAutoCapture]="focusTrapAutoCaptureEnabled">
       <ng-content></ng-content>
     </div>

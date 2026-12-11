@@ -23,7 +23,7 @@ import { ArPopoverPositionX, ArPopoverPositionY, ArPopoverTriggerEvent, ArPopove
 import { throwArPopoverInvalidPositionX, throwArPopoverInvalidPositionY } from './popover-errors';
 import { ArPopoverPanel } from './popover-interfaces';
 import { transformPopover } from './popover-animations';
-import { NgClass, NgStyle, NgIf } from '@angular/common';
+import { NgClass, NgStyle } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 
 @Component({
@@ -37,7 +37,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
     ],
     exportAs: 'arPopover',
     standalone: true,
-    imports: [NgClass, NgStyle, NgIf, CdkTrapFocus]
+    imports: [NgClass, NgStyle, CdkTrapFocus]
 })
 export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-line:component-class-suffix
 

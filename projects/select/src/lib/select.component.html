@@ -9,12 +9,15 @@
 <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin" [cdkConnectedOverlayOpen]="isOpen" [cdkConnectedOverlayHasBackdrop]="true" cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop" (backdropClick)="close()" (detach)="close()" (overlayKeydown)="key($event)">
   <div class="ar-select-panel" [style.min-width.px]="origin.elementRef.nativeElement.offsetWidth">
     <input type="search" class="ar-select-search" [placeholder]="searchPlaceholder" [value]="query" (input)="search($any($event.target).value)" aria-label="Search options" />
-    <div *ngIf="!filtered.length" class="ar-select-empty">No results found</div>
-    <cdk-virtual-scroll-viewport *ngIf="filtered.length" [itemSize]="itemSize" [style.height.px]="(filtered.length < visibleOptions ? filtered.length : visibleOptions) * itemSize" role="listbox" [attr.aria-multiselectable]="multiple">
-      <div *cdkVirtualFor="let item of filtered; let i = index; trackBy: trackBy" class="ar-select-option" role="option" [style.height.px]="itemSize" [attr.aria-selected]="isSelected(item)" [attr.aria-disabled]="optionDisabled(item)" [class.active]="i === activeIndex" (click)="select(item)">
-        <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: {$implicit: item, index: i, selected: isSelected(item)}"></ng-container>
-        <ng-template #defaultOption let-option>{{ display(option) }}</ng-template>
-      </div>
-    </cdk-virtual-scroll-viewport>
+    @if (filtered.length) {
+      <cdk-virtual-scroll-viewport [itemSize]="itemSize" [style.height.px]="(filtered.length < visibleOptions ? filtered.length : visibleOptions) * itemSize" role="listbox" [attr.aria-multiselectable]="multiple">
+        <div *cdkVirtualFor="let item of filtered; let i = index; trackBy: trackBy" class="ar-select-option" role="option" [style.height.px]="itemSize" [attr.aria-selected]="isSelected(item)" [attr.aria-disabled]="optionDisabled(item)" [class.active]="i === activeIndex" (click)="select(item)">
+          <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: {$implicit: item, index: i, selected: isSelected(item)}"></ng-container>
+          <ng-template #defaultOption let-option>{{ display(option) }}</ng-template>
+        </div>
+      </cdk-virtual-scroll-viewport>
+    } @else {
+      <div class="ar-select-empty">No results found</div>
+    }
   </div>
 </ng-template>

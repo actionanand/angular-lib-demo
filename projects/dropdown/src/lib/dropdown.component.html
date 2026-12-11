@@ -3,12 +3,17 @@
   <span aria-hidden="true">{{ isOpen ? '▴' : '▾' }}</span>
 </button>
 <ng-template #defaultSelected>{{ display(value) }}</ng-template>
-<div *ngIf="isOpen" #panel class="ar-dropdown-panel" role="group" aria-label="Options">
-  <div *ngFor="let option of options; index as i" class="ar-dropdown-option" tabindex="-1"
-    [attr.data-active]="i === activeIndex" [attr.aria-disabled]="optionDisabled(option)"
-    [class.selected]="compareWith(value, option)" (click)="select(option)">
-    <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: context(option, i)"></ng-container>
-    <ng-template #defaultOption let-item>{{ display(item) }}</ng-template>
+@if (isOpen) {
+  <div #panel class="ar-dropdown-panel" role="group" aria-label="Options">
+    @for (option of options; track option; let i = $index) {
+      <div class="ar-dropdown-option" tabindex="-1"
+        [attr.data-active]="i === activeIndex" [attr.aria-disabled]="optionDisabled(option)"
+        [class.selected]="compareWith(value, option)" (click)="select(option)">
+        <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: context(option, i)"></ng-container>
+        <ng-template #defaultOption let-item>{{ display(item) }}</ng-template>
+      </div>
+    } @empty {
+      <div class="ar-dropdown-empty">No options</div>
+    }
   </div>
-  <div *ngIf="!options.length" class="ar-dropdown-empty">No options</div>
-</div>
+}

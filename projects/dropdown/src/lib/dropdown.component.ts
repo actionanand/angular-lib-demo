@@ -1,6 +1,6 @@
 import { Component, ContentChild, ElementRef, EventEmitter, forwardRef, HostListener, Input, Output, TemplateRef, ViewChild } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
-import { NgTemplateOutlet, NgIf, NgFor } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 
 export interface ArDropdownOptionContext<T> {
   $implicit: T;
@@ -14,7 +14,7 @@ export interface ArDropdownOptionContext<T> {
     styleUrls: ['./dropdown.component.scss'],
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArDropdownComponent), multi: true }],
     standalone: true,
-    imports: [NgTemplateOutlet, NgIf, NgFor]
+    imports: [NgTemplateOutlet]
 })
 export class ArDropdownComponent<T = unknown> implements ControlValueAccessor {
   @Input() options: readonly T[] = [];

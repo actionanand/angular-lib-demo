@@ -3,9 +3,9 @@ import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ArDirectivesModule } from './directives.module';
 import { ArPointerPosition } from './directives';
 @Component({
-    template: '<div class="ancestor"><span *ngIf="show" arAncestorSelector=".ancestor" arAncestorClass="highlight"></span><input arAutofocus [arAutofocus]="true"><div arClickOutside (arClickOutside)="outside = outside + 1" arPointerTracker (arPointerMove)="position = $event" class="region"></div></div>',
+    template: '<div class="ancestor">@if (show) {<span arAncestorSelector=".ancestor" arAncestorClass="highlight"></span>}<input arAutofocus [arAutofocus]="true"><div arClickOutside (arClickOutside)="outside = outside + 1" arPointerTracker (arPointerMove)="position = $event" class="region"></div></div>',
     standalone: true,
-    imports: [ArDirectivesModule, NgIf]
+    imports: [ArDirectivesModule]
 })
 class Host { show = true; outside = 0; position?: ArPointerPosition; }
 describe('ArDirectives', () => {
@@ -22,4 +22,3 @@ describe('ArDirectives', () => {
     expect(element.querySelector('.ancestor')?.classList.contains('highlight')).toBeFalse();
   }));
 });
-import { NgIf } from '@angular/common';

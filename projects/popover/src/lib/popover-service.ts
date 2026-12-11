@@ -3,7 +3,7 @@ import { ConnectedPosition, Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import { ReplaySubject, Subscription } from 'rxjs';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { NgSwitch, NgSwitchCase, NgTemplateOutlet, NgComponentOutlet } from '@angular/common';
+import { NgTemplateOutlet, NgComponentOutlet } from '@angular/common';
 
 export type ArPopoverContent<D = unknown, R = unknown> = string | TemplateRef<ArPopoverTemplateContext<D, R>> | Type<unknown>;
 export interface ArPopoverTemplateContext<D, R> {
@@ -55,10 +55,10 @@ export class ArPopoverRef<D = unknown, R = unknown> {
 
 @Component({
     selector: 'ng-ar-popover-content',
-    template: '<div class="ar-service-popover" role="dialog" aria-label="Popover" cdkTrapFocus [cdkTrapFocusAutoCapture]="true"><ng-container [ngSwitch]="kind"><div *ngSwitchCase="\'text\'">{{ text }}</div><ng-container *ngSwitchCase="\'template\'"><ng-container *ngTemplateOutlet="template; context: context"></ng-container></ng-container><ng-container *ngSwitchCase="\'component\'"><ng-container *ngComponentOutlet="component; injector: injector"></ng-container></ng-container></ng-container></div>',
+    template: '<div class="ar-service-popover" role="dialog" aria-label="Popover" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">@switch (kind) { @case (\'text\') { <div>{{ text }}</div> } @case (\'template\') { <ng-container *ngTemplateOutlet="template; context: context"></ng-container> } @case (\'component\') { <ng-container *ngComponentOutlet="component; injector: injector"></ng-container> }}</div>',
     styles: ['.ar-service-popover{box-sizing:border-box;background:white;color:#16392d;border:1px solid #d2e3d9;border-radius:10px;padding:1rem;max-width:90vw;max-height:80vh;overflow:auto;box-shadow:0 6px 24px #0002}'],
     standalone: true,
-    imports: [CdkTrapFocus, NgSwitch, NgSwitchCase, NgTemplateOutlet, NgComponentOutlet]
+    imports: [CdkTrapFocus, NgTemplateOutlet, NgComponentOutlet]
 })
 export class ArPopoverContentComponent {
   readonly ref = inject(ArPopoverRef);

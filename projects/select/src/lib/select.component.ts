@@ -2,7 +2,7 @@ import { Component, ContentChild, EventEmitter, forwardRef, Input, Output, Templ
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { CdkVirtualScrollViewport, CdkFixedSizeVirtualScroll, CdkVirtualForOf } from '@angular/cdk/scrolling';
 import { CdkOverlayOrigin, CdkConnectedOverlay } from '@angular/cdk/overlay';
-import { NgTemplateOutlet, NgIf } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 
 export interface ArSelectOptionContext<T> { $implicit: T; index: number; selected: boolean; }
 @Component({
@@ -11,7 +11,7 @@ export interface ArSelectOptionContext<T> { $implicit: T; index: number; selecte
     styleUrls: ['./select.component.scss'],
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArSelectComponent), multi: true }],
     standalone: true,
-    imports: [CdkOverlayOrigin, NgTemplateOutlet, CdkConnectedOverlay, NgIf, CdkVirtualScrollViewport, CdkFixedSizeVirtualScroll, CdkVirtualForOf]
+    imports: [CdkOverlayOrigin, NgTemplateOutlet, CdkConnectedOverlay, CdkVirtualScrollViewport, CdkFixedSizeVirtualScroll, CdkVirtualForOf]
 })
 export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   private items: readonly T[] = [];

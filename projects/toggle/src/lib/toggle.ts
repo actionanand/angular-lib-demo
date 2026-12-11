@@ -1,9 +1,9 @@
-import { NgIf } from '@angular/common';
+
 import { Component, ContentChild, Directive, EventEmitter, HostListener, forwardRef, Input, Output } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
-@Component({ standalone: true, imports: [NgIf], selector: 'ng-ar-toggle',
-  template: '<ng-content></ng-content><button *ngIf="!compound && !projectedButton" type="button" class="ar-toggle-switch" role="switch" [attr.aria-checked]="on" [attr.aria-label]="label" [disabled]="disabled" (click)="toggle()" (blur)="touch()"><span></span></button>',
+@Component({ standalone: true, imports: [], selector: 'ng-ar-toggle',
+  template: '<ng-content></ng-content>@if (!compound && !projectedButton) {<button type="button" class="ar-toggle-switch" role="switch" [attr.aria-checked]="on" [attr.aria-label]="label" [disabled]="disabled" (click)="toggle()" (blur)="touch()"><span></span></button>}',
   styles: [':host{display:inline-flex;align-items:center;gap:.5rem}.ar-toggle-switch{display:inline-flex;align-items:center;width:44px;height:24px;border:0;border-radius:999px;background:#9ca3af;padding:3px;cursor:pointer}.ar-toggle-switch span{width:18px;height:18px;border-radius:50%;background:white}.ar-toggle-switch[aria-checked=true]{background:var(--ar-toggle-active,#185a43);justify-content:flex-end}.ar-toggle-switch:disabled{opacity:.5;cursor:not-allowed}'],
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArToggleComponent), multi: true }]
 })
@@ -40,9 +40,9 @@ export class ArToggleComponent implements ControlValueAccessor {
 export class ArToggleButtonComponent {
   constructor(public toggle: ArToggleComponent) {}
 }
-@Component({ standalone: true, imports: [NgIf], selector: 'ng-ar-toggle-on', template: '<ng-content *ngIf="toggle.on"></ng-content>' })
+@Component({ standalone: true, imports: [], selector: 'ng-ar-toggle-on', template: '@if (toggle.on) {<ng-content></ng-content>}' })
 export class ArToggleOnComponent { constructor(public toggle: ArToggleComponent) {} }
-@Component({ standalone: true, imports: [NgIf], selector: 'ng-ar-toggle-off', template: '<ng-content *ngIf="!toggle.on"></ng-content>' })
+@Component({ standalone: true, imports: [], selector: 'ng-ar-toggle-off', template: '@if (!toggle.on) {<ng-content></ng-content>}' })
 export class ArToggleOffComponent { constructor(public toggle: ArToggleComponent) {} }
 @Directive({ standalone: true, selector: '[arToggleAction]' })
 export class ArToggleActionDirective {
