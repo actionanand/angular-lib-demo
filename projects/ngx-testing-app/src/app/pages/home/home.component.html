@@ -78,9 +78,9 @@
 
 <div class="container">
   <button type="button" (click)="onFlipInputs()" class="btn-test">
-    Show {{ showMdInput ? 'Svg ' : 'Material ' }} Inputs
+    Show {{ showMdInput() ? 'Svg ' : 'Material ' }} Inputs
   </button>
-  @if (showMdInput) {
+  @if (showMdInput()) {
 
     <ng-container [ngTemplateOutlet]="defaultProjection"></ng-container>
 

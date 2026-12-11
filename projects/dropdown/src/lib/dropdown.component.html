@@ -5,11 +5,11 @@
 <ng-template #defaultSelected>{{ display(value) }}</ng-template>
 @if (isOpen) {
   <div #panel class="ar-dropdown-panel" role="group" aria-label="Options">
-    @for (option of options; track option; let i = $index) {
+    @for (row of optionRows; track row.key; let i = $index) {
       <div class="ar-dropdown-option" tabindex="-1"
-        [attr.data-active]="i === activeIndex" [attr.aria-disabled]="optionDisabled(option)"
-        [class.selected]="compareWith(value, option)" (click)="select(option)">
-        <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: context(option, i)"></ng-container>
+        [attr.data-active]="i === activeIndex" [attr.aria-disabled]="optionDisabled(row.option)"
+        [class.selected]="compareWith(value, row.option)" (click)="select(row.option)">
+        <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: context(row.option, i)"></ng-container>
         <ng-template #defaultOption let-item>{{ display(item) }}</ng-template>
       </div>
     } @empty {

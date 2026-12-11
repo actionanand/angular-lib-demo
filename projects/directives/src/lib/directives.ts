@@ -1,4 +1,4 @@
-import { AfterViewInit, Directive, ElementRef, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, Renderer2, SimpleChanges } from '@angular/core';
+import { AfterViewInit, Directive, ElementRef, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, Renderer2, SimpleChanges, signal } from '@angular/core';
 
 @Directive({ standalone: true, selector: '[arClickOutside]' })
 export class ArClickOutsideDirective {
@@ -63,7 +63,9 @@ export interface ArPointerPosition {
 
 @Directive({ standalone: true, selector: '[arPointerTracker]', exportAs: 'arPointerTracker' })
 export class ArPointerTrackerDirective {
-  position: ArPointerPosition = { x: 0, y: 0, localX: 0, localY: 0, pointerType: 'mouse' };
+  private readonly positionState = signal<ArPointerPosition>({ x: 0, y: 0, localX: 0, localY: 0, pointerType: 'mouse' });
+  get position(): ArPointerPosition { return this.positionState(); }
+  set position(value: ArPointerPosition) { this.positionState.set(value); }
   @Output() arPointerMove = new EventEmitter<ArPointerPosition>();
   constructor(private host: ElementRef<HTMLElement>) {}
   @HostListener('pointermove', ['$event'])

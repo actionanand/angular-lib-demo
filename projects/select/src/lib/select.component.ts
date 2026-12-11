@@ -1,4 +1,4 @@
-import { Component, ContentChild, EventEmitter, forwardRef, Input, Output, TemplateRef, ViewChild } from '@angular/core';
+import { Component, ContentChild, EventEmitter, forwardRef, Input, Output, TemplateRef, ViewChild, computed, signal } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { CdkVirtualScrollViewport, CdkFixedSizeVirtualScroll, CdkVirtualForOf } from '@angular/cdk/scrolling';
 import { CdkOverlayOrigin, CdkConnectedOverlay } from '@angular/cdk/overlay';
@@ -23,23 +23,39 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   @Input() searchPlaceholder = 'Search...';
   @Input() multiple = false;
   @Input() disabled = false;
-  @Input() itemSize = 36;
-  @Input() visibleOptions = 6;
+  private readonly itemSizeState = signal<number>(36);
+  @Input() get itemSize(): number { return this.itemSizeState(); }
+  set itemSize(value: number) { this.itemSizeState.set(value); }
+  private readonly visibleOptionsState = signal<number>(6);
+  @Input() get visibleOptions(): number { return this.visibleOptionsState(); }
+  set visibleOptions(value: number) { this.visibleOptionsState.set(value); }
   @Input() optionDisabled: (option: T) => boolean = () => false;
   @Input() searchFn?: (option: T, query: string) => boolean;
   @Input() optionTemplate?: TemplateRef<ArSelectOptionContext<T>>;
   @ContentChild('optionTemplate', {read: TemplateRef}) projectedOption?: TemplateRef<ArSelectOptionContext<T>>;
   @Input() selectedTemplate?: TemplateRef<unknown>;
-  @Input() value: unknown = null;
+  private readonly valueState = signal<unknown>(null);
+  @Input() get value(): unknown { return this.valueState(); }
+  set value(value: unknown) { this.valueState.set(value); }
   @Output() valueChange = new EventEmitter<unknown>();
   @Output() selectChange = new EventEmitter<unknown>();
   @Output() opened = new EventEmitter<void>();
   @Output() closed = new EventEmitter<void>();
   @ViewChild(CdkVirtualScrollViewport) viewport?: CdkVirtualScrollViewport;
-  isOpen = false;
-  query = '';
-  filtered: readonly T[] = [];
-  activeIndex = -1;
+  private readonly isOpenState = signal<boolean>(false);
+  get isOpen(): boolean { return this.isOpenState(); }
+  set isOpen(value: boolean) { this.isOpenState.set(value); }
+  private readonly queryState = signal<string>('');
+  get query(): string { return this.queryState(); }
+  set query(value: string) { this.queryState.set(value); }
+  private readonly filteredState = signal<readonly T[]>([]);
+  get filtered(): readonly T[] { return this.filteredState(); }
+  set filtered(value: readonly T[]) { this.filteredState.set(value); }
+  private readonly activeIndexState = signal<number>(-1);
+  get activeIndex(): number { return this.activeIndexState(); }
+  set activeIndex(value: number) { this.activeIndexState.set(value); }
+  protected readonly viewportHeight = computed(() => Math.min(this.filtered.length, this.visibleOptions) * this.itemSize);
+
   private change: (value: unknown) => void = () => {};
   private touched: () => void = () => {};
   id(option: T): unknown {

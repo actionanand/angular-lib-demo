@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ArAncestorClassDirective, ArAutofocusDirective, ArClickOutsideDirective, ArPointerComponent, ArPointerPosition, ArPointerTrackerDirective } from '@ng-ar/directives';
 
 @Component({
@@ -8,8 +8,12 @@ import { ArAncestorClassDirective, ArAutofocusDirective, ArClickOutsideDirective
     imports: [ArAncestorClassDirective, ArAutofocusDirective, ArClickOutsideDirective, ArPointerComponent, ArPointerTrackerDirective, DecimalPipe]
 })
 export class DirectivesDemoComponent {
-  outside = 0;
-  show = false;
-  ancestor = false;
-  position: ArPointerPosition = {x:0,y:0,localX:0,localY:0,pointerType:'mouse'};
+  readonly outside = signal(0);
+  readonly show = signal(false);
+  readonly ancestor = signal(false);
+  readonly position = signal<ArPointerPosition>({ x: 0, y: 0, localX: 0, localY: 0, pointerType: 'mouse' });
+
+  countOutsideClick(): void {
+    this.outside.update(count => count + 1);
+  }
 }

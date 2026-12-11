@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-empty-function */
-import { Directive, HostListener } from '@angular/core';
+import { Directive, HostListener, signal } from '@angular/core';
 
 @Directive({
     selector: 'ng-ar-md-input input',
@@ -9,7 +9,9 @@ export class InputRefDirective {
 
   constructor() { }
 
-  focus = false;
+  private readonly focusState = signal<boolean>(false);
+  get focus(): boolean { return this.focusState(); }
+  set focus(value: boolean) { this.focusState.set(value); }
 
   @HostListener('focus')
   onFocus() {

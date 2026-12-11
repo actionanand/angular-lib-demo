@@ -1,5 +1,5 @@
 
-import { Component, ContentChild, Directive, EventEmitter, HostListener, forwardRef, Input, Output } from '@angular/core';
+import { Component, ContentChild, Directive, EventEmitter, HostListener, forwardRef, Input, Output, signal } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 @Component({ standalone: true, imports: [], selector: 'ng-ar-toggle',
@@ -8,8 +8,12 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArToggleComponent), multi: true }]
 })
 export class ArToggleComponent implements ControlValueAccessor {
-  @Input() on = false;
-  @Input() disabled = false;
+  private readonly onState = signal<boolean>(false);
+  @Input() get on(): boolean { return this.onState(); }
+  set on(value: boolean) { this.onState.set(value); }
+  private readonly disabledState = signal<boolean>(false);
+  @Input() get disabled(): boolean { return this.disabledState(); }
+  set disabled(value: boolean) { this.disabledState.set(value); }
   @Input() label = 'Toggle';
   @Input() compound = false;
   @ContentChild(forwardRef(() => ArToggleButtonComponent)) projectedButton?: ArToggleButtonComponent;

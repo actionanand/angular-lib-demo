@@ -46,4 +46,23 @@ describe('ArDropdown', () => {
     expect(fixture.componentInstance.control.value).toBe('A');
     expect(document.activeElement).toBe(trigger);
   });
+
+  it('retains distinct option elements for duplicate values after reordering', () => {
+    const fixture = TestBed.createComponent(ArDropdownComponent);
+    const dropdown = fixture.componentInstance;
+    const element: HTMLElement = fixture.nativeElement;
+    dropdown.options = ['A', 'A', 'B'];
+    dropdown.open();
+    fixture.detectChanges();
+    const options = () => Array.from(element.querySelectorAll<HTMLElement>('.ar-dropdown-option'));
+    const [first, second] = options();
+    expect(first).not.toBe(second);
+    second.focus();
+
+    dropdown.options = ['B', 'A', 'A'];
+    fixture.detectChanges();
+    expect(options()[1]).toBe(first);
+    expect(options()[2]).toBe(second);
+    expect(document.activeElement).toBe(second);
+  });
 });

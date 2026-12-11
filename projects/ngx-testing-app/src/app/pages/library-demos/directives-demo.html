@@ -1,11 +1,11 @@
 <main class="library-page"><h1>Directives Library</h1><code>&#64;ng-ar/directives</code><p>Reusable pointer, focus and DOM behaviors.</p><div class="library-examples">
-<section class="library-example"><h2>Click outside</h2><div arClickOutside (arClickOutside)="outside = outside + 1" class="demo-pointer">Click outside this region</div><p>Outside clicks: {{ outside }}</p></section>
-<section class="library-example"><h2>Autofocus</h2><div class="demo-control-stack"><button type="button" class="demo-action-button" [attr.aria-expanded]="show" [class.demo-action-active]="show" (click)="show = !show">{{ show ? 'Hide input' : 'Show input' }}</button>@if (show) {
+<section class="library-example"><h2>Click outside</h2><div arClickOutside (arClickOutside)="countOutsideClick()" class="demo-pointer">Click outside this region</div><p>Outside clicks: {{ outside() }}</p></section>
+<section class="library-example"><h2>Autofocus</h2><div class="demo-control-stack"><button type="button" class="demo-action-button" [attr.aria-expanded]="show()" [class.demo-action-active]="show()" (click)="show.set(!show())">{{ show() ? 'Hide input' : 'Show input' }}</button>@if (show()) {
 <input class="demo-text-input" type="text" [arAutofocus]="true" aria-label="Automatically focused input" placeholder="Automatically focused">
 }</div></section>
-<section class="library-example"><h2>Ancestor CSS class</h2><div class="demo-ancestor"><button type="button" class="demo-action-button" [class.demo-action-active]="ancestor" (click)="ancestor = !ancestor">{{ ancestor ? 'Remove highlight' : 'Highlight ancestor' }}</button>@if (ancestor) {
+<section class="library-example"><h2>Ancestor CSS class</h2><div class="demo-ancestor"><button type="button" class="demo-action-button" [class.demo-action-active]="ancestor()" (click)="ancestor.set(!ancestor())">{{ ancestor() ? 'Remove highlight' : 'Highlight ancestor' }}</button>@if (ancestor()) {
 <span class="demo-highlight-status" role="status" arAncestorSelector=".demo-ancestor" arAncestorClass="demo-ancestor-active">Highlight applied</span>
 }</div></section>
-<section class="library-example"><h2>Pointer tracking directive</h2><div class="demo-pointer" arPointerTracker (arPointerMove)="position = $event">Move here: {{ position.localX | number:'1.0-0' }}, {{ position.localY | number:'1.0-0' }} ({{ position.pointerType }})</div></section>
+<section class="library-example"><h2>Pointer tracking directive</h2><div class="demo-pointer" arPointerTracker (arPointerMove)="position.set($event)">Move here: {{ position().localX | number:'1.0-0' }}, {{ position().localY | number:'1.0-0' }} ({{ position().pointerType }})</div></section>
 <section class="library-example"><h2>Mouse template outlet</h2><ng-ar-pointer><ng-template let-x="x" let-y="y"><div class="demo-pointer">X: <strong [style.color]="x % 2 === 0 ? 'green' : 'blue'">{{ x }}</strong>, Y: {{ y }}</div></ng-template></ng-ar-pointer></section>
 </div><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18/projects/directives">Usage and API reference</a></main>

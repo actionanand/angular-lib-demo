@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ArToggleModule } from './toggle.module';
+import { ArToggleComponent } from './toggle';
 @Component({
     template: '<ng-ar-toggle [formControl]="control" [compound]="true"><ng-ar-toggle-button></ng-ar-toggle-button><div><ng-ar-toggle-on>Enabled</ng-ar-toggle-on><ng-ar-toggle-off>Disabled</ng-ar-toggle-off></div></ng-ar-toggle>',
     standalone: true,
@@ -9,6 +10,29 @@ import { ArToggleModule } from './toggle.module';
 })
 class Host { control = new FormControl(false,{nonNullable:true}); }
 describe('ArToggle', () => {
+  it('preserves synchronous public writes and emits only user changes', () => {
+    const fixture = TestBed.createComponent(ArToggleComponent);
+    const toggle = fixture.componentInstance;
+    const changed = jasmine.createSpy('onChange');
+    const formChanged = jasmine.createSpy('formChange');
+    toggle.onChange.subscribe(changed);
+    toggle.registerOnChange(formChanged);
+
+    toggle.on = true;
+    expect(toggle.on).toBeTrue();
+    toggle.writeValue(null);
+    expect(toggle.on).toBeFalse();
+    expect(changed).not.toHaveBeenCalled();
+    expect(formChanged).not.toHaveBeenCalled();
+
+    toggle.setOnState(true);
+    toggle.setOnState(true);
+    toggle.setDisabledState(true);
+    toggle.toggle();
+    expect(toggle.on).toBeTrue();
+    expect(changed).toHaveBeenCalledOnceWith(true);
+    expect(formChanged).toHaveBeenCalledOnceWith(true);
+  });
   it('updates nested content and forms, and disables the switch', () => {
     TestBed.configureTestingModule({ imports: [ArToggleModule, ReactiveFormsModule, Host] });
     const fixture = TestBed.createComponent(Host); fixture.detectChanges();

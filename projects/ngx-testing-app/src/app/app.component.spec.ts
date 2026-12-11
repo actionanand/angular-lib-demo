@@ -1,8 +1,9 @@
 import { Component } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { RouterTestingModule } from '@angular/router/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness, RouterTestingModule } from '@angular/router/testing';
 import { AppComponent } from './app.component';
+import { routes } from './app.routes';
 
 @Component({
     template: '<p>Home route</p>',
@@ -42,5 +43,14 @@ describe('AppComponent', () => {
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('router-outlet')).not.toBeNull();
+  });
+});
+
+describe('lazy demo routes', () => {
+  it('activates the standalone Select page through the real router', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+    const harness = await RouterTestingHarness.create('/select');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Select Library');
+    expect(harness.routeNativeElement?.textContent).toContain('Select item #42');
   });
 });

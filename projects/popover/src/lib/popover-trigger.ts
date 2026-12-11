@@ -1,5 +1,4 @@
-import {
-  AfterViewInit,
+import { AfterViewInit,
   Directive,
   ElementRef,
   EventEmitter,
@@ -11,6 +10,7 @@ import {
   HostListener,
   HostBinding,
   ChangeDetectorRef,
+  signal,
 } from "@angular/core";
 
 import { isFakeMousedownFromScreenReader } from "@angular/cdk/a11y";
@@ -59,7 +59,7 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
 
   private _portal!: TemplatePortal<any>;
   private _overlayRef: OverlayRef | null = null;
-  private _popoverOpen = false;
+  private readonly _popoverOpen = signal(false);
   private _halt = false;
   private _backdropSubscription?: Subscription;
   private _positionSubscription?: Subscription;
@@ -197,7 +197,7 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
 
   /** Whether the popover is open. */
   get popoverOpen(): boolean {
-    return this._popoverOpen;
+    return this._popoverOpen();
   }
 
   @HostListener("click", ["$event"])
@@ -228,7 +228,7 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
         clearTimeout(this._mouseoverTimer);
         this._mouseoverTimer = null;
       }
-      if (this._popoverOpen) {
+      if (this._popoverOpen()) {
         this._mouseleaveTimer = setTimeout(() => {
           this._mouseleaveTimer = null;
           if (!this.popover.closeDisabled) {
@@ -243,12 +243,12 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
 
   /** Toggles the popover between the open and closed states. */
   togglePopover(): void {
-    return this._popoverOpen ? this.closePopover() : this.openPopover();
+    return this._popoverOpen() ? this.closePopover() : this.openPopover();
   }
 
   /** Opens the popover. */
   openPopover(): void {
-    if (!this._popoverOpen && !this._halt) {
+    if (!this._popoverOpen() && !this._halt) {
       // Refresh input-derived styles before attaching or reattaching the portal.
       if (this.arrowColor) {
         this.popover.arrowColor = this.arrowColor;
@@ -358,8 +358,8 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
 
   /** set state rather than toggle to support triggers sharing a popover */
   private _setPopoverOpened(): void {
-    if (!this._popoverOpen) {
-      this._popoverOpen = true;
+    if (!this._popoverOpen()) {
+      this._popoverOpen.set(true);
 
       this.popoverOpened.next();
       this.opened.emit();
@@ -368,8 +368,8 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
 
   /** set state rather than toggle to support triggers sharing a popover */
   private _setPopoverClosed(): void {
-    if (this._popoverOpen) {
-      this._popoverOpen = false;
+    if (this._popoverOpen()) {
+      this._popoverOpen.set(false);
 
       this.popoverClosed.next();
       this.closed.emit();

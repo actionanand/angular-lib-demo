@@ -1,4 +1,4 @@
-import { Component, ContentChild, ElementRef, EventEmitter, forwardRef, HostListener, Input, Output, TemplateRef, ViewChild } from '@angular/core';
+import { Component, ContentChild, ElementRef, EventEmitter, forwardRef, HostListener, Input, Output, TemplateRef, ViewChild, DoCheck, signal } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
 
@@ -16,13 +16,15 @@ export interface ArDropdownOptionContext<T> {
     standalone: true,
     imports: [NgTemplateOutlet]
 })
-export class ArDropdownComponent<T = unknown> implements ControlValueAccessor {
+export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, DoCheck {
   @Input() options: readonly T[] = [];
   @Input() placeholder = 'Select an option';
   @Input() label = '';
   @Input() labelKey = 'name';
   @Input() disabled = false;
-  @Input() value: T | null = null;
+  private readonly valueState = signal<T | null>(null);
+  @Input() get value(): T | null { return this.valueState(); }
+  set value(value: T | null) { this.valueState.set(value); }
   @Input() compareWith: (a: T | null, b: T | null) => boolean = Object.is;
   @Input() optionDisabled: (option: T) => boolean = () => false;
   @Input() closeOnSelect = true;
@@ -36,8 +38,33 @@ export class ArDropdownComponent<T = unknown> implements ControlValueAccessor {
   @Output() closed = new EventEmitter<void>();
   @ViewChild('trigger', { read: ElementRef }) trigger?: ElementRef<HTMLButtonElement>;
   @ViewChild('panel', { read: ElementRef }) panel?: ElementRef<HTMLElement>;
-  isOpen = false;
-  activeIndex = -1;
+  private readonly isOpenState = signal<boolean>(false);
+  get isOpen(): boolean { return this.isOpenState(); }
+  set isOpen(value: boolean) { this.isOpenState.set(value); }
+  private readonly activeIndexState = signal<number>(-1);
+  get activeIndex(): number { return this.activeIndexState(); }
+  set activeIndex(value: number) { this.activeIndexState.set(value); }
+  private keysByOption = new Map<T, object[]>();
+  protected optionRows: { option: T; key: object }[] = [];
+
+  ngDoCheck(): void {
+    if (this.optionRows.length === this.options.length
+        && this.optionRows.every((row, index) => Object.is(row.option, this.options[index]))) {
+      return;
+    }
+
+    // Give each occurrence its own key, including repeated primitive values.
+    const next = new Map<T, object[]>();
+    this.optionRows = Array.from(this.options, option => {
+      const keys = next.get(option) ?? [];
+      const key = this.keysByOption.get(option)?.[keys.length] ?? {};
+      keys.push(key);
+      next.set(option, keys);
+      return { option, key };
+    });
+    this.keysByOption = next;
+  }
+
   private change: (value: T | null) => void = () => {};
   private touched: () => void = () => {};
   constructor(private host: ElementRef<HTMLElement>) {}

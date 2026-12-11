@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-empty-function */
 /* eslint-disable @angular-eslint/no-empty-lifecycle-method */
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 
 import { SvgIconRegistryService, SvgIconComponent } from '@ng-ar/svg-icon';
 import { icons as i, InputComponent, InputRefDirective as SvgInputRefDirective } from '@ng-ar/input'
@@ -20,13 +20,15 @@ export class HomeComponent implements OnInit {
   availableIcons = [i.ADDRESS, i.CALENDAR, i.CREDIT_CARD, i.EMAIL, i.EYE_SLASH, i.IMAGE, i.KEY, i.LINK, i.LOCK, i.MONEY,
     i.NIB, i.PENCIL, i.PHONE, i.POST, i.USER, i.WRITING_HAND];
 
-  constructor(private iconRegServ: SvgIconRegistryService) {
+  private readonly iconRegServ = inject(SvgIconRegistryService);
+
+  constructor() {
     this.availableIcons.forEach(icon => {
       this.iconRegServ.addSvg(icon.icon, icon.svg);
     });
   }
 
-  showMdInput = true;
+  readonly showMdInput = signal(true);
 
   pencil = i.PENCIL.icon;
 
@@ -35,7 +37,7 @@ export class HomeComponent implements OnInit {
   }
 
   onFlipInputs() {
-    this.showMdInput = !this.showMdInput;
+    this.showMdInput.update(visible => !visible);
   }
 
 }
