@@ -1,5 +1,5 @@
 <main class="popover-demo">
-  <header><p class="eyebrow">NG-AR / LIBRARY 05</p><h1>Popover Library</h1><p>Floating content anchored to a trigger or a shared target. Explore the examples below.</p><code>@ng-ar/popover</code></header>
+  <header><p class="eyebrow">NG-AR / LIBRARY 05</p><h1>Popover Library</h1><p>Floating content anchored to a trigger or a shared target. Explore the examples below.</p><code>&#64;ng-ar/popover</code></header>
   <div class="examples">
     <section><h2>Click to open</h2><p>Menu-style panel with outside-click dismissal and keyboard support.</p>
       <button type="button" [arPopoverTriggerFor]="menu" arPopoverTriggerOn="click" (opened)="status = 'Menu opened'" (closed)="status = 'Menu closed'">Open menu</button>
@@ -36,5 +36,5 @@
     <section><h2>Popover with template</h2><button type="button" #templateOrigin (click)="showTemplate(templateOrigin, serviceTemplate)">Popover Template</button></section>
     <section><h2>Popover with component</h2><button type="button" #componentOrigin (click)="showComponent(componentOrigin)">Popover Component</button></section>
   </div><ng-template #serviceTemplate let-data="data" let-close="close"><strong>Template content</strong><p>Skills: {{ data.skills.join(', ') }}</p><button type="button" (click)="close('Template saved')">Close with result</button></ng-template><p aria-live="polite">Last service result: {{ serviceResult }}</p>
-  <p><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-16/projects/popover">Read the usage guide and API reference</a></p>
+  <p><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17/projects/popover">Read the usage guide and API reference</a></p>
 </main>

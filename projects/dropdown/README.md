@@ -4,18 +4,18 @@
 
 A lightweight generic dropdown with consumer-owned option and selected value templates.
 
-## Install (Angular 16.2)
+## Install (Angular 17.3)
 
-Version 16.0.0 targets Angular 16.2.12 through the end of the 16.2 patch line, with NgModules and partial Ivy. Angular 16 is a historical, unsupported release. The commands below apply after publication.
+Version 17.0.0 targets Angular 17.3.12 through the end of the 17.3 patch line, with NgModules and partial Ivy. Angular 17 is a historical, unsupported release. The commands below apply after publication.
 
 ```bash
-npm install @ng-ar/dropdown@16.0.0
+npm install @ng-ar/dropdown@17.0.0
 ```
 
-To follow the Angular 16 release line after the tag is available:
+To follow the Angular 17 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/dropdown@angular-16
+npm install @ng-ar/dropdown@angular-17
 ```
 
 Import `ArDropdownModule` from `@ng-ar/dropdown` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.
@@ -65,10 +65,10 @@ Projected #optionTemplate and #selectedTemplate are accepted. Outputs: valueChan
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-16) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17) for build, test and release instructions. Run the local examples with Node 18.20.8, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-16/projects/dropdown/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-17/projects/dropdown/LICENSE) included with the package.

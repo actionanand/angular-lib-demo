@@ -1,12 +1,12 @@
 {
   "name": "@ng-ar/popover",
-  "version": "16.0.0",
+  "version": "17.0.0",
   "description": "Angular CDK floating popover panels with configurable triggers, positioning and focus management.",
   "license": "MIT",
   "author": "Anand Raja",
   "keywords": [
     "Angular",
-    "Angular16",
+    "Angular17",
     "popover",
     "overlay",
     "CDK"
@@ -17,10 +17,10 @@
     "directory": "projects/popover"
   },
   "peerDependencies": {
-    "@angular/animations": "~16.2.12",
-    "@angular/cdk": "~16.2.14",
-    "@angular/common": "~16.2.12",
-    "@angular/core": "~16.2.12",
+    "@angular/animations": "~17.3.12",
+    "@angular/cdk": "~17.3.10",
+    "@angular/common": "~17.3.12",
+    "@angular/core": "~17.3.12",
     "rxjs": "^7.4.0"
   },
   "dependencies": {

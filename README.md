@@ -1,11 +1,12 @@
 # Angular Library Demo
 
-All nine libraries target Angular 16.2.12 through the end of the 16.2 patch line. Angular 16 is an unsupported historical milestone. Angular accepted Node.js `^16.14.0 || ^18.10.0` and TypeScript `>=4.9.3 <5.2`. This workspace uses Node.js 18.20.8 and TypeScript 5.1.6. The lockfile contains tooling that requires Node.js 18.
+All nine libraries target Angular 17.3.12 through the end of the 17.3 patch line. Angular 17 is an unsupported historical milestone. Angular accepted Node.js `^18.13.0 || ^20.9.0` and TypeScript `>=5.2 <5.5`. This workspace uses Node.js 18.20.8 and TypeScript 5.4.5.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
 - [Angular 15 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-15)
 - [Angular 16 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-16)
+- [Angular 17 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17)
 
 ## npm libraries
 
@@ -25,21 +26,21 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | `@ng-ar/toggle` | Simple and compound accessible switches | `ArToggleModule` | [Usage](projects/toggle/README.md) |
 | `@ng-ar/directives` | Click outside, focus, ancestor class and pointer tracking | `ArDirectivesModule` | [Usage](projects/directives/README.md) |
 
-All nine packages are prepared for version 16.0.0. After publication, install the exact versions or use the Angular 16 distribution tag. The published Angular 14 and 15 release lines remain available through their major-specific tags.
+All nine packages are prepared for version 17.0.0. After publication, install the exact versions or use the Angular 17 distribution tag. The published Angular 14, 15 and 16 release lines remain available through their major-specific tags.
 
 ```bash
-npm install @ng-ar/svg-icon@16.0.0 @ng-ar/md-input@16.0.0 @ng-ar/input@16.0.0 @ng-ar/bg-svg@16.0.0 @ng-ar/popover@16.0.0 @ng-ar/dropdown@16.0.0 @ng-ar/select@16.0.0 @ng-ar/toggle@16.0.0 @ng-ar/directives@16.0.0
+npm install @ng-ar/svg-icon@17.0.0 @ng-ar/md-input@17.0.0 @ng-ar/input@17.0.0 @ng-ar/bg-svg@17.0.0 @ng-ar/popover@17.0.0 @ng-ar/dropdown@17.0.0 @ng-ar/select@17.0.0 @ng-ar/toggle@17.0.0 @ng-ar/directives@17.0.0
 ```
 
 ```bash
-npm install @ng-ar/svg-icon@angular-16 @ng-ar/md-input@angular-16 @ng-ar/input@angular-16 @ng-ar/bg-svg@angular-16 @ng-ar/popover@angular-16 @ng-ar/dropdown@angular-16 @ng-ar/select@angular-16 @ng-ar/toggle@angular-16 @ng-ar/directives@angular-16
+npm install @ng-ar/svg-icon@angular-17 @ng-ar/md-input@angular-17 @ng-ar/input@angular-17 @ng-ar/bg-svg@angular-17 @ng-ar/popover@angular-17 @ng-ar/dropdown@angular-17 @ng-ar/select@angular-17 @ng-ar/toggle@angular-17 @ng-ar/directives@angular-17
 ```
 
-Popover and Select require Angular CDK 16.2.14 and its overlay stylesheet. See their READMEs for setup.
+Popover and Select require Angular CDK 17.3.10 and its overlay stylesheet. See their READMEs for setup.
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-16`, then promote all nine verified releases to `latest` while preserving the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-17`, then promote all nine verified releases to `latest` while preserving the earlier major-specific tags.
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
@@ -51,7 +52,7 @@ The application imports `ArPopoverModule` from the locally built `@ng-ar/popover
 
 ## GitHub Pages deployment
 
-The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
+The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
 
 1. In GitHub **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
 2. In **Settings → Environments → github-pages → Deployment branches and tags**, select **Selected branches and tags** and add a **Branch** rule for `main-github`. Do not restrict the deployment to `gh-pages`. The previous deployment failed because GitHub only allowed the legacy `gh-pages` branch.
@@ -77,7 +78,7 @@ The production URL is https://actionanand.github.io/angular-lib-demo/ and the ba
 
 ## Release
 
-See the [Angular 16 migration and release steps](documentation/ANGULAR-16-MIGRATION.md) and the [upgrade history](documentation/ANGULAR-UPGRADE-HISTORY.md).
+See the [Angular 17 migration and release steps](documentation/ANGULAR-17-MIGRATION.md) and the [upgrade history](documentation/ANGULAR-UPGRADE-HISTORY.md).
 
 ### Support Docs
 

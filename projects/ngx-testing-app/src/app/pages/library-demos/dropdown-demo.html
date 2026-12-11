@@ -1,4 +1,4 @@
-<main class="library-page"><h1>Dropdown Library</h1><code>@ng-ar/dropdown</code><p>Custom templates for selected values, options and interactive content.</p>
+<main class="library-page"><h1>Dropdown Library</h1><code>&#64;ng-ar/dropdown</code><p>Custom templates for selected values, options and interactive content.</p>
 <div class="library-examples">
 <section class="library-example"><h2>Basic dropdown</h2><ng-ar-dropdown [options]="languages" [(value)]="language"></ng-ar-dropdown><p>Selected: {{ language || 'None' }}</p></section>
 <section class="library-example"><h2>Custom dropdown — sharks</h2>
@@ -10,4 +10,4 @@
 <ng-template #optionTemplate let-item><div class="demo-product"><strong>{{ item.name }}</strong><img [src]="item.img" [alt]="item.name + ' illustration'"><span style="color:#ad7500">{{ '★'.repeat(item.stars) }}{{ '☆'.repeat(5-item.stars) }}</span><button type="button" (click)="$event.stopPropagation(); purchase = item.name">Buy Now!</button></div></ng-template>
 </ng-ar-dropdown><p>Selected: {{ tractor?.name || 'None' }}</p><p aria-live="polite">{{ purchase ? 'Action: ' + purchase : '' }}</p></section>
 <section class="library-example"><h2>Reactive forms and disabled options</h2><ng-ar-dropdown [options]="languages" [formControl]="control" [optionDisabled]="unavailable"></ng-ar-dropdown><p>Value: {{ control.value }}</p><button type="button" class="demo-action-button" [attr.aria-pressed]="control.disabled" (click)="control.disabled ? control.enable() : control.disable()">{{ control.disabled ? 'Enable dropdown' : 'Disable dropdown' }}</button></section>
-</div><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-16/projects/dropdown">Usage and API reference</a></main>
+</div><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17/projects/dropdown">Usage and API reference</a></main>

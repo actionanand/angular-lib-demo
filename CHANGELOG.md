@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.0.0
+
+- Upgrade all nine packages and the demo to Angular 17.3.12, CDK 17.3.10 and TypeScript 5.4.5.
+- Keep NgModules, partial Ivy, Zone.js change detection, and the existing Pages browser builder.
+- Prepare the nine archives for manual publication under `angular-17`.
+
 ## 16.0.0
 
 - Upgrade all nine packages and the demo to Angular 16.2.12, CDK 16.2.14 and TypeScript 5.1.6.

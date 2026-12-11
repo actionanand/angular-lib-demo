@@ -5,6 +5,7 @@ on:
     branches:
       - main-github
       - upgrade/angular-16
+      - upgrade/angular-17
   pull_request:
     branches:
       - main-github

@@ -1,18 +1,18 @@
 {
   "name": "@ng-ar/input",
-  "version": "16.0.0",
+  "version": "17.0.0",
   "license": "MIT",
   "keywords": [
     "Angular",
-    "Angular16",
+    "Angular17",
     "angular_input"
   ],
   "author": "Anand Raja",
   "peerDependencies": {
-    "@angular/common": "~16.2.12",
-    "@angular/core": "~16.2.12",
-    "@ng-ar/svg-icon": "^16.0.0",
-    "@angular/platform-browser": "~16.2.12"
+    "@angular/common": "~17.3.12",
+    "@angular/core": "~17.3.12",
+    "@ng-ar/svg-icon": "^17.0.0",
+    "@angular/platform-browser": "~17.3.12"
   },
   "dependencies": {
     "tslib": "^2.3.0"
