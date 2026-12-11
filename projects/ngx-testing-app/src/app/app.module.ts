@@ -10,7 +10,7 @@ import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { ArPopoverModule } from '@ng-ar/popover';
 import { PopoverDemoComponent } from './pages/popover-demo/popover-demo.component';
 import { BrowserModule } from '@angular/platform-browser';
-import { HttpClientModule } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
 import { MdInputModule } from '@ng-ar/md-input';
 import { SvgIconModule } from '@ng-ar/svg-icon';
@@ -21,35 +21,28 @@ import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 import { HomeComponent } from './pages/home/home.component';
 
-@NgModule({
-  declarations: [
-    AppComponent,
-    HomeComponent,
-    PopoverDemoComponent,
-    DemoPopoverContentComponent,
-    DropdownDemoComponent,
-    SelectDemoComponent,
-    ToggleDemoComponent,
-    DirectivesDemoComponent
-  ],
-  imports: [
-    BrowserModule,
-    BrowserAnimationsModule,
-    ArPopoverModule,
-    FormsModule,
-    ReactiveFormsModule,
-    ArDropdownModule,
-    ArSelectModule,
-    ArToggleModule,
-    ArDirectivesModule,
-    HttpClientModule,
-    AppRoutingModule,
-    MdInputModule,
-    SvgIconModule.forRoot(),
-    InputModule,
-    BgSvgModule
-  ],
-  providers: [],
-  bootstrap: [AppComponent]
-})
+@NgModule({ declarations: [
+        AppComponent,
+        HomeComponent,
+        PopoverDemoComponent,
+        DemoPopoverContentComponent,
+        DropdownDemoComponent,
+        SelectDemoComponent,
+        ToggleDemoComponent,
+        DirectivesDemoComponent
+    ],
+    bootstrap: [AppComponent], imports: [BrowserModule,
+        BrowserAnimationsModule,
+        ArPopoverModule,
+        FormsModule,
+        ReactiveFormsModule,
+        ArDropdownModule,
+        ArSelectModule,
+        ArToggleModule,
+        ArDirectivesModule,
+        AppRoutingModule,
+        MdInputModule,
+        SvgIconModule.forRoot(),
+        InputModule,
+        BgSvgModule], providers: [provideHttpClient(withInterceptorsFromDi())] })
 export class AppModule { }

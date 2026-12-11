@@ -1,7 +1,7 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BrowserModule } from '@angular/platform-browser';
-import { HttpClientModule } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
 import { SvgIconModule } from '@ng-ar/svg-icon';
 
@@ -10,20 +10,14 @@ import { InputRefDirective } from './directives/input-ref.directive';
 
 
 
-@NgModule({
-  declarations: [
-    InputComponent,
-    InputRefDirective
-  ],
-  imports: [
-    HttpClientModule,
-    CommonModule,
-    BrowserModule,
-    SvgIconModule.forRoot()
-  ],
-  exports: [
-    InputComponent,
-    InputRefDirective
-  ]
-})
+@NgModule({ declarations: [
+        InputComponent,
+        InputRefDirective
+    ],
+    exports: [
+        InputComponent,
+        InputRefDirective
+    ], imports: [CommonModule,
+        BrowserModule,
+        SvgIconModule.forRoot()], providers: [provideHttpClient(withInterceptorsFromDi())] })
 export class InputModule { }
