@@ -1,5 +1,11 @@
 # Changelog
 
+## Popover 18.1.0
+
+- Add an opt-in bordered surface with a continuous arrow contour and shared background, border and shadow.
+- Add live arrow visibility to panels and triggers, with scoped overrides for shared panels.
+- Add optional arrows to service overlays in all four resolved directions and retain the existing width, offset and color controls.
+
 ## 18.0.0
 
 - Upgrade all nine packages and the demo to Angular 18.2.14 and TypeScript 5.5.4.

@@ -3,6 +3,7 @@ import { AfterViewInit,
   ElementRef,
   EventEmitter,
   Input,
+  OnChanges,
   OnDestroy,
   Optional,
   Output,
@@ -11,6 +12,8 @@ import { AfterViewInit,
   HostBinding,
   ChangeDetectorRef,
   signal,
+  EmbeddedViewRef,
+  booleanAttribute,
 } from "@angular/core";
 
 import { isFakeMousedownFromScreenReader } from "@angular/cdk/a11y";
@@ -29,6 +32,7 @@ import { TemplatePortal } from "@angular/cdk/portal";
 import { Subscription, Subject } from "rxjs";
 
 import { ArPopoverPanel, ArTarget } from "./popover-interfaces";
+import { getPopoverArrowEdge } from "./popover-arrow";
 import {
   ArPopoverPositionX,
   ArPopoverPositionY,
@@ -37,6 +41,12 @@ import {
 } from "./popover-types";
 import { throwArPopoverMissingError } from "./popover-errors";
 import { takeUntil } from "rxjs/operators";
+
+const activeTriggers = new WeakMap<ArPopoverPanel, ArPopoverTrigger>();
+
+function optionalBoolean(value: unknown): boolean | undefined {
+  return value == null ? undefined : booleanAttribute(value);
+}
 
 /**
  * This directive is intended to be used in conjunction with an ng-ar-popover tag. It is
@@ -48,7 +58,7 @@ import { takeUntil } from "rxjs/operators";
     exportAs: "arPopoverTrigger",
     standalone: true,
 })
-export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
+export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
   // tslint:disable-line:directive-class-suffix
 
   @HostBinding("attr.aria-haspopup") ariaHaspopup = "dialog";
@@ -58,6 +68,8 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
   popoverClosed = new Subject<void>();
 
   private _portal!: TemplatePortal<any>;
+  private _view?: EmbeddedViewRef<unknown>;
+  private _refreshQueued = false;
   private _overlayRef: OverlayRef | null = null;
   private readonly _popoverOpen = signal(false);
   private _halt = false;
@@ -104,6 +116,15 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
   /** Popover target offset y */
   @Input("arPopoverOffsetY") targetOffsetY?: number;
 
+  /** Overrides the panel's arrow visibility for this trigger. */
+  @Input({alias: "arPopoverShowArrow", transform: optionalBoolean})
+  get showArrow(): boolean | undefined { return this._showArrow; }
+  set showArrow(value: boolean | undefined) {
+    this._showArrow = value;
+    if (activeTriggers.get(this.popover) === this) this._applyArrowConfig();
+  }
+  private _showArrow?: boolean;
+
   /** Popover arrow offset x */
   @Input("arPopoverArrowOffsetX") arrowOffsetX?: number;
 
@@ -137,6 +158,10 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
     this._checkPopover();
     this._setCurrentConfig();
     this.popover.close.pipe(takeUntil(this._onDestroy)).subscribe(() => this.closePopover());
+  }
+
+  ngOnChanges(): void {
+    if (activeTriggers.get(this.popover) === this) this._applyArrowConfig();
   }
 
   ngOnDestroy() {
@@ -176,16 +201,10 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
       this.popover.targetOffsetY = this.targetOffsetY;
     }
 
-    if (this.arrowOffsetX !== undefined) {
-      this.popover.arrowOffsetX = this.arrowOffsetX;
-    }
 
-    if (this.arrowWidth !== undefined) {
-      this.popover.arrowWidth = this.arrowWidth;
-    }
-
-    if (this.arrowColor) {
-      this.popover.arrowColor = this.arrowColor;
+    if (!this.popover._setActiveArrow) {
+      this.popover.arrowOffsetX = this.arrowOffsetX ?? this.popover.arrowOffsetX;
+      this.popover.arrowWidth = this.arrowWidth ?? this.popover.arrowWidth;
     }
 
     if (this.closeOnClick === true || this.closeOnClick === false) {
@@ -249,12 +268,21 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
   /** Opens the popover. */
   openPopover(): void {
     if (!this._popoverOpen() && !this._halt) {
-      // Refresh input-derived styles before attaching or reattaching the portal.
-      if (this.arrowColor) {
-        this.popover.arrowColor = this.arrowColor;
+      activeTriggers.get(this.popover)?._overlayRef?.detach();
+      activeTriggers.set(this.popover, this);
+      this._applyArrowConfig();
+      this.popover._setResolvedArrow?.(
+        this.popover.positionY === "above" ? "bottom" : "top",
+        this.popover.positionX === "before" ? "end" : "start"
+      );
+      this.popover.setPositionClasses(this.popover.positionX, this.popover.positionY);
+      try {
+        this._view = this._createOverlay().attach(this._portal);
+      } catch (error) {
+        this._overlayRef?.detach();
+        this._setPopoverClosed();
+        throw error;
       }
-      this.popover.setCurrentStyles();
-      this._createOverlay().attach(this._portal);
 
       this._subscribeToBackdrop();
       this._subscribeToDetachments();
@@ -263,9 +291,35 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
     }
   }
 
+  private _applyArrowConfig(): void {
+    if (!this.popover._setActiveArrow) {
+      if (this.arrowColor) this.popover.arrowColor = this.arrowColor;
+      this.popover.setCurrentStyles();
+      return;
+    }
+    this.popover._setActiveArrow({
+      show: this.showArrow,
+      width: this.arrowWidth,
+      offset: this.arrowOffsetX,
+      color: this.arrowColor,
+      refresh: () => this._refreshPosition(),
+    });
+  }
+
+  private _refreshPosition(): void {
+    if (this._refreshQueued) return;
+    this._refreshQueued = true;
+    queueMicrotask(() => {
+      this._refreshQueued = false;
+      if (!this._view || this._view.destroyed) return;
+      this._view.detectChanges();
+      this._overlayRef?.updatePosition();
+    });
+  }
+
   /** Closes the popover. */
   closePopover(): void {
-    if (this._overlayRef) {
+    if (this._overlayRef?.hasAttached()) {
       this._overlayRef.detach();
       this._resetPopover();
     }
@@ -368,6 +422,11 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
 
   /** set state rather than toggle to support triggers sharing a popover */
   private _setPopoverClosed(): void {
+    this._view = undefined;
+    if (activeTriggers.get(this.popover) === this) {
+      activeTriggers.delete(this.popover);
+      this.popover._setActiveArrow?.();
+    }
     if (this._popoverOpen()) {
       this._popoverOpen.set(false);
 
@@ -457,22 +516,12 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
   ): void {
     this._positionSubscription = position.positionChanges.subscribe(
       (change) => {
-        const posisionX: ArPopoverPositionX =
-          change.connectionPair.overlayX === "start" ? "after" : "before";
-        let posisionY: ArPopoverPositionY =
-          change.connectionPair.overlayY === "top" ? "below" : "above";
-
-        if (!this.popover.overlapTrigger) {
-          posisionY = posisionY === "below" ? "above" : "below";
-        }
-
+        const pair = change.connectionPair;
+        const x: ArPopoverPositionX = pair.overlayX === "end" ? "before" : "after";
+        const y: ArPopoverPositionY = pair.overlayY === "bottom" ? "above" : "below";
         this.popover.zone.run(() => {
-          this.popover.positionX = posisionX;
-          this.popover.positionY = posisionY;
-          this.popover.setCurrentStyles();
-
-          this.popover.setPositionClasses(posisionX, posisionY);
-          // The portal is attached to the trigger's view container.
+          this.popover.setPositionClasses(x, y);
+          this.popover._setResolvedArrow?.(getPopoverArrowEdge(pair, this.dir === "rtl"), pair.overlayX === "end" ? "end" : "start");
           this._changeDetectorRef.markForCheck();
         });
       }
@@ -544,7 +593,6 @@ export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
     return this._overlay
       .position()
       .flexibleConnectedTo(element)
-      .withLockedPosition(true)
       .withPositions([
         {
           originX,

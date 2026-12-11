@@ -1,55 +1,33 @@
-
-// @import '@angular/material/theming';
-
 .ng-ar-popover-panel {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   max-height: calc(100vh + 48px);
-  // @include cdk-high-contrast {
-    // outline: solid 1px;
-  // }
 }
 
-.ng-ar-popover-ripple {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  right: 0;
+.ng-ar-popover-contour {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
-.ng-ar-popover-below {
-  .ng-ar-popover-direction-arrow {
-    // order: 0;
-    position: absolute;
-    bottom: 0;
-    width: 0;
-    height: 0;
-    border-bottom-width: 0 !important;
-    z-index: 99999;
-  }
+.ng-ar-popover-contour[data-arrow-edge='top'] { padding-top: var(--ar-arrow-size); }
+.ng-ar-popover-contour[data-arrow-edge='bottom'] { padding-bottom: var(--ar-arrow-size); }
+.ng-ar-popover-contour[data-arrow-edge='left'] { padding-left: var(--ar-arrow-size); }
+.ng-ar-popover-contour[data-arrow-edge='right'] { padding-right: var(--ar-arrow-size); }
+
+.ng-ar-popover-face {
+  position: relative;
 }
 
-.ng-ar-popover-above {
-  .ng-ar-popover-direction-arrow {
-    // order: 1;
-    position: absolute;
-    top: 0px;
-    width: 0;
-    height: 0;
-    border-top-width: 0 !important;
-    z-index: 99999;
-  }
+.ng-ar-popover-surface {
+  --ar-surface-border-width: var(--ar-popover-border-width, 1px);
+  --ar-surface-radius: var(--ar-popover-border-radius, 10px);
+  filter: var(--ar-popover-shadow, drop-shadow(0 6px 12px #0002));
 }
 
-.ng-ar-popover-after {
-  .ng-ar-popover-direction-arrow {
-    left: 20px;
-  }
-}
-
-.ng-ar-popover-before {
-  .ng-ar-popover-direction-arrow {
-    right: 20px;
-  }
+.ng-ar-popover-surface > .ng-ar-popover-face {
+  background: var(--ar-popover-background, #fff);
+  border: var(--ar-surface-border-width) solid var(--ar-popover-border-color, #d2e3d9);
+  border-radius: var(--ar-surface-radius);
 }

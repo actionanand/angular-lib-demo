@@ -1,5 +1,15 @@
 import { ElementRef, EventEmitter, NgZone, TemplateRef } from '@angular/core';
+import { PopoverArrowEdge } from './popover-arrow';
 import { ArPopoverPositionX, ArPopoverPositionY, ArPopoverTriggerEvent, ArPopoverScrollStrategy } from './popover-types';
+
+/** @internal */
+export interface ActivePopoverArrow {
+    show?: boolean;
+    width?: number;
+    offset?: number;
+    color?: string;
+    refresh: () => void;
+}
 
 export interface ArPopoverPanel {
     positionX: ArPopoverPositionX;
@@ -15,9 +25,14 @@ export interface ArPopoverPanel {
     arrowOffsetX: number;
     arrowWidth: number;
     arrowColor: string;
+    showArrow?: boolean;
     closeOnClick: boolean;
     closeDisabled: boolean;
     setCurrentStyles: () => void;
+    /** @internal */
+    _setActiveArrow?(config?: ActivePopoverArrow): void;
+    /** @internal */
+    _setResolvedArrow?(edge: PopoverArrowEdge | undefined, align: 'start' | 'end'): void;
     templateRef: TemplateRef<any>;
     close: EventEmitter<void>;
     zone: NgZone;
@@ -36,6 +51,7 @@ export interface ArPopoverConfig {
     arrowOffsetX: number;
     arrowWidth: number;
     arrowColor: string;
+    showArrow?: boolean;
     closeOnClick: boolean;
 }
 

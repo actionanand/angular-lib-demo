@@ -10,3 +10,4 @@ button { background:#185a43; color:white; border:0; border-radius:6px; padding:.
 button:focus-visible { outline:3px solid #80bea3; outline-offset:3px; }
 .anchor { border:1px dashed #62977d; padding:1rem; }
 a { color:#185a43; }
+.example-actions { display:flex; flex-wrap:wrap; gap:.5rem; }

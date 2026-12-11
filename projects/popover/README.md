@@ -6,11 +6,11 @@
 
 ## Install (Angular 18.2)
 
-Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
+Version 18.1.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
 
 ```bash
 npm install @angular/cdk@18.2.14
-npm install @ng-ar/popover@18.0.0
+npm install @ng-ar/popover@18.1.0
 ```
 
 To follow the Angular 18 release line after the tag is available:
@@ -29,12 +29,17 @@ import { ArPopover, ArPopoverTrigger } from '@ng-ar/popover';
 @Component({
   standalone: true,
   imports: [ArPopover, ArPopoverTrigger],
-  template: `<button [arPopoverTriggerFor]="panel">Open</button><ng-ar-popover #panel="arPopover">Content</ng-ar-popover>`
+  template: `
+    <button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click">Open</button>
+    <ng-ar-popover #panel="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="false">
+      <div style="padding: 1rem">Content</div>
+    </ng-ar-popover>
+  `
 })
 export class ExampleComponent {}
 ```
 
-Configure `provideAnimations()` and include the CDK overlay CSS. Inject `ArPopoverService` for text, template, and component content.
+Configure `provideAnimations()` or `provideNoopAnimations()` in the providers passed to `bootstrapApplication`. Include the CDK overlay CSS from the setup below. Inject `ArPopoverService` for text, template, and component content.
 
 ## NgModule compatibility
 
@@ -59,51 +64,68 @@ imports: [BrowserAnimationsModule, ArPopoverModule]
 
 Import ArPopoverModule in the feature NgModule owning the consuming component. Use NoopAnimationsModule instead of BrowserAnimationsModule when animations are not wanted.
 
-## Click example
+## Arrows and surface styling
+
+A non-overlapping panel displays an arrow by default. Overlap defaults to true and suppresses the arrow. The active trigger's explicit value takes precedence over the panel setting. An unconfigured trigger inherits the panel's value. Arrow visibility can change while the overlay is open.
 
 ```html
-<button type="button" [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click">
-  Open
-</button>
-<ng-ar-popover #panel="arPopover" [arPopoverOverlapTrigger]="false">
-  <div class="my-panel">Any projected HTML or Angular component</div>
+<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click">Open</button>
+<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click"
+        [arPopoverShowArrow]="false">Open without arrow</button>
+
+<ng-ar-popover #panel="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="false">
+  <div class="panel-body">A bordered panel with the default arrow.</div>
 </ng-ar-popover>
 ```
 
-Style your projected content with background, padding, border and shadow. The library supplies positioning and interaction, not a Material theme. Global CSS can style the overlay panel through a custom class.
-
-## Matching arrow and panel colors
-
-From 15.1.2, non-overlapping directive-based popovers use a white arrow by default instead of a translucent grey one. To theme a custom panel, set the shared CSS custom property on the actual overlay panel via its class, using global styles:
+Use `[arPopoverShowArrow]="false"` on the panel to hide its arrow for all inheriting triggers. An explicit `[arPopoverShowArrow]="true"` on a trigger can enable it for that trigger when overlap is false. For a live toggle, bind a component boolean. Allow interactions inside the panel with `[arPopoverCloseOnClick]="false"`.
 
 ```html
-<ng-ar-popover #panel="arPopover" class="dark-popover"
-  [arPopoverOverlapTrigger]="false">
-  <div class="my-panel">The arrow and panel share the same color.</div>
+<button [arPopoverTriggerFor]="themed" arPopoverTriggerOn="click">Customize</button>
+<ng-ar-popover #themed="arPopover" arPopoverSurface class="dark-popover"
+    [arPopoverOverlapTrigger]="false" [arPopoverCloseOnClick]="false"
+    [arPopoverShowArrow]="showArrow" [arPopoverArrowWidth]="12"
+    [arPopoverArrowOffsetX]="32">
+  <label class="panel-body">
+    <input type="checkbox" [checked]="showArrow" (change)="showArrow = !showArrow">
+    Show arrow
+  </label>
 </ng-ar-popover>
 ```
+
+Initialize `showArrow = true` in the consuming component. Set the variables in a **global stylesheet** on the rendered overlay class. The panel and its arrow use these values as a single contour with a shared shadow.
 
 ```scss
-/* Global stylesheet: the overlay is attached outside the component tree. */
 .ng-ar-popover-panel.dark-popover {
   --ar-popover-background: #243b53;
+  --ar-popover-border-color: #486581;
+  --ar-popover-border-width: 2px;
+  --ar-popover-border-radius: 12px;
+  --ar-popover-shadow: drop-shadow(0 6px 14px #102a4355);
+  color: white;
 }
 
-.my-panel {
-  background: var(--ar-popover-background, #fff);
-  color: white;
-  padding: 1rem;
-  border-radius: 10px;
-}
+.panel-body { display: block; padding: 1rem; }
 ```
 
-The library does not impose a background, border or shadow on projected content. Use the variable on the visible surface yourself; arbitrary projected HTML backgrounds cannot be inferred automatically. Set `arPopoverArrowColor` on the panel or trigger when an explicit independent color is needed. For example, `arPopoverArrowColor="rgba(0, 0, 0, 0.12)"` restores the previous arrow color. Version 15.1.3 refreshes arrow styles when the panel color input changes and when a trigger opens the panel again. Arrow positioning, width and overlap behavior are otherwise unchanged. Service-based popovers do not display this directional arrow.
+| CSS property | Default |
+| --- | --- |
+| `--ar-popover-background` | `#fff` |
+| `--ar-popover-border-color` | `#d2e3d9` |
+| `--ar-popover-border-width` | `1px` |
+| `--ar-popover-border-radius` | `10px` |
+| `--ar-popover-shadow` | `drop-shadow(0 6px 12px #0002)`; use `none` to disable |
+
+Enable `arPopoverSurface` and leave background, border and shadow to the shared surface to obtain a continuous contour. Apply spacing and layout to the projected content. Existing panels without this input retain their own surface styles. For those panels the arrow still uses `--ar-popover-background` with a white fallback. Arbitrary styles on a projected element are independent of the arrow. `arPopoverArrowColor="#fef3c7"` overrides the shared arrow fill, including on an open panel. The arrow outline still follows the surface border when the reusable surface is enabled.
+
+Arrow width is the triangle half-width and the arrow height, in pixels. Use zero to remove it. The arrow center offset is measured from the resolved horizontal alignment edge and is constrained by available panel width and rounded corners.
 
 ## Hover preview
 
 ```html
 <button [arPopoverTriggerFor]="preview" arPopoverTriggerOn="hover">Preview</button>
 <ng-ar-popover #preview="arPopover" [arPopoverEnterDelay]="200"
+  arPopoverSurface [arPopoverOverlapTrigger]="false"
   [arPopoverLeaveDelay]="300" [arFocusTrapEnabled]="false"
   [arFocusTrapAutoCaptureEnabled]="false">
   Preview details
@@ -138,7 +160,7 @@ In TypeScript, import ArPopoverTrigger and declare `@ViewChild(ArPopoverTrigger)
   [arPopoverOffsetY]="8">Anchored content</ng-ar-popover>
 ```
 
-The target can also be declared with `<ng-ar-popover-target>`. CDK may choose fallback positions when space is limited.
+The target can also be declared with `<ng-ar-popover-target>`. CDK may choose fallback positions when space is limited. Before and after control horizontal alignment. Above and below control vertical placement. The arrow follows the resolved edge. X and Y target offsets are pixel translations used by the overlay strategy, with Y mirrored for the opposite vertical fallback.
 
 ## API reference
 
@@ -150,6 +172,8 @@ The target can also be declared with `<ng-ar-popover-target>`. CDK may choose fa
 | `arPopoverScrollStrategy` | noop / close / block / reposition (reposition) |
 | `arPopoverEnterDelay`, `arPopoverLeaveDelay` | milliseconds (200 each) |
 | `arPopoverOverlapTrigger` | boolean (true) |
+| `arPopoverShowArrow` | boolean (true); overlap suppresses the arrow |
+| `arPopoverSurface` | boolean (false); enable the shared background, border and shadow |
 | `arPopoverOffsetX`, `arPopoverOffsetY` | pixels (0) |
 | `arPopoverArrowOffsetX`, `arPopoverArrowWidth` | pixels (20, 8) |
 | `arPopoverArrowColor` | CSS color; defaults to `var(--ar-popover-background, #fff)` |
@@ -157,12 +181,23 @@ The target can also be declared with `<ng-ar-popover-target>`. CDK may choose fa
 | `arPopoverDisableAnimation` | boolean (false) |
 | `arFocusTrapEnabled`, `arFocusTrapAutoCaptureEnabled` | boolean (true) |
 | `class` | panel class names applied to overlay |
+| `classList` | deprecated alias for panel classes |
 
-The trigger directive `[arPopoverTriggerFor]` accepts the panel reference and optionally `[arPopoverTargetAt]`. Position, trigger event, delays, overlap, offsets, arrow configuration and close-on-click may also be set on the trigger. `[arPopoverBackdropCloseOnClick]` defaults to true for click triggers. Outputs `(opened)` and `(closed)` notify consumers; the panel emits `(close)` when it requests dismissal. Escape dismisses when focus is inside the panel; tab navigation follows the focus-trap setting.
+| Declaration | Selector | Template export |
+| --- | --- | --- |
+| `ArPopover` | `ng-ar-popover` | `arPopover` |
+| `ArPopoverTrigger` | `[arPopoverTriggerFor]` | `arPopoverTrigger` |
+| `ArPopoverTarget` | `[arPopoverTarget]` or `ng-ar-popover-target` | `arPopoverTarget` |
+
+The trigger takes a panel via `arPopoverTriggerFor` and an optional target via `arPopoverTargetAt`. It also supports the panel's position, trigger event, delays, overlap, target offsets, arrow width, arrow offset, arrow color, arrow visibility and close-on-click inputs. Trigger options are unspecified by default and use panel settings. `arPopoverBackdropCloseOnClick` defaults to true for click triggers. Arrow visibility is scoped to the active trigger. Change it through either bound input while open.
+
+The trigger emits `opened` and `closed`. The panel emits `close` to request dismissal. Trigger methods include `openPopover()`, `closePopover()`, `togglePopover()`, `destroyPopover()` and `focus()`. The `popoverOpen` getter reflects state. The exported trigger also exposes `popoverOpened` and `popoverClosed` streams. Use `destroyPopover()` for teardown.
+
+Click triggers work with keyboard-activated buttons. The trigger exposes `aria-haspopup` and `aria-expanded`. Escape dismisses the overlay when focus is inside the panel. Focus trapping and auto capture are independently configurable. Supply descriptive trigger and content labels and prefer click or manual triggers for interactive content. The focus trap restores focus on teardown when it captured focus.
 
 ## Service-based popovers (introduced in 15.1.0)
 
-Inject ArPopoverService from @ng-ar/popover. The existing component/trigger API is unchanged.
+Inject `ArPopoverService` from `@ng-ar/popover`. The built-in surface includes an arrow by default. It follows CDK's resolved top, bottom, left or right edge. The default positions try below, above, after and before. A custom position that overlaps the anchor without a facing edge suppresses the arrow. Use `panelClass` to apply the same surface variables to the rendered service overlay.
 
 ```typescript
 constructor(private popover: ArPopoverService) {}
@@ -170,6 +205,10 @@ constructor(private popover: ArPopoverService) {}
 showText(origin: HTMLElement) {
   const ref = this.popover.open({ origin, content: 'Plain text' });
   ref.afterClosed$.subscribe(event => console.log(event));
+}
+
+showWithoutArrow(origin: HTMLElement) {
+  this.popover.open({ origin, content: 'Plain text', showArrow: false });
 }
 ```
 
@@ -188,7 +227,7 @@ this.popover.open<{ id: number }, string>({
 </ng-template>
 ```
 
-For dynamic content, declare a component in a consumer NgModule and inject the reference:
+Use a standalone component or a component declared in your NgModule for dynamic content.
 
 ```typescript
 import { Component } from '@angular/core';
@@ -196,6 +235,7 @@ import { ArPopoverRef } from '@ng-ar/popover';
 
 @Component({
   selector: 'app-profile-panel',
+  standalone: true,
   template: '<p>User: {{ ref.data?.id }}</p><button type="button" (click)="ref.close(\'saved\')">Save</button>'
 })
 export class ProfilePanelComponent {
@@ -209,7 +249,20 @@ this.popover.open<{ id: number }, string>({
 }).afterClosed$.subscribe(event => console.log(event.data));
 ```
 
-Dynamic components can read their injected reference data and call close(result). AR_POPOVER_DATA is also available as an injection token. The service renders string content as plain text, not HTML. Options include origin, content, data, width, height, backdropClass, hasBackdrop, closeOnBackdrop, closeOnEscape, panelClass and CDK positions. The returned ref exposes afterClosed$ (one result, then completion) and close(result). Close event types: close, backdropClick, escape, detach. Default backdrop and Escape dismissal are enabled. Focus trapping is enabled.
+Dynamic components can inject the typed reference or the `AR_POPOVER_DATA` token. String content renders as plain text. Template content receives `$implicit`, `data` and `close(result)`.
+
+| Service option | Default or behavior |
+| --- | --- |
+| `origin`, `content` | Required HTMLElement and string, TemplateRef or component type |
+| `data` | Optional consumer data |
+| `width`, `height` | Optional CSS size or numeric pixels on the CDK overlay |
+| `hasBackdrop`, `closeOnBackdrop`, `closeOnEscape` | True |
+| `backdropClass` | `cdk-overlay-transparent-backdrop` |
+| `panelClass` | Optional class or array of classes on the overlay pane |
+| `positions` | Optional ordered CDK connection pairs, including their offsets |
+| `showArrow` | True; set false to omit the arrow |
+
+The service traps focus and repositions on scroll. The reference exposes `overlay`, `content`, `data`, `close(result)` and `afterClosed$`. Close disposes the overlay and its subscriptions. The stream emits one event then completes. The event type is `close`, `backdropClick`, `escape` or `detach`. An explicit close may include the result in `data`.
 
 ## Development and support
 

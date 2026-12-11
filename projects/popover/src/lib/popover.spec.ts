@@ -9,7 +9,10 @@ import { ArPopover } from './popover';
 @Component({
     template: `<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click" #trigger="arPopoverTrigger"
     (opened)="opened = opened + 1" (closed)="closed = closed + 1">Open</button>
-    <ng-ar-popover #panel="arPopover" [arPopoverOverlapTrigger]="false" [arPopoverArrowColor]="arrowColor">
+    <button [arPopoverTriggerFor]="panel" [arPopoverShowArrow]="triggerArrow"
+      #second="arPopoverTrigger">Second</button>
+    <ng-ar-popover #panel="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="overlap"
+      [arPopoverShowArrow]="panelArrow" [arPopoverArrowWidth]="width" [arPopoverArrowColor]="arrowColor">
       <button class="panel-action">Action</button>
     </ng-ar-popover>`,
     standalone: true,
@@ -18,6 +21,11 @@ import { ArPopover } from './popover';
 class HostComponent {
   @ViewChild('trigger') trigger!: ArPopoverTrigger;
   @ViewChild('panel') panel!: ArPopover;
+  @ViewChild('second') second!: ArPopoverTrigger;
+  panelArrow = true;
+  triggerArrow: boolean | undefined = false;
+  overlap = false;
+  width = 8;
   arrowColor = 'var(--ar-popover-background, #fff)';
   opened = 0;
   closed = 0;
@@ -62,15 +70,13 @@ describe('Popover', () => {
     const assertArrow = (expected: string) => {
       const surface = overlay.getContainerElement().querySelector('.ng-ar-popover-panel') as HTMLElement;
       expect(surface).not.toBeNull();
-      const arrow = surface.querySelector('.ng-ar-popover-direction-arrow') as HTMLElement;
-      expect(arrow).not.toBeNull();
-      const below = surface.classList.contains('ng-ar-popover-below');
-      expect(surface.classList.contains('ng-ar-popover-above')).toBe(!below);
-      const computed = getComputedStyle(arrow);
-      // Assert the actual visible border, rather than a requested CDK position.
-      expect(parseFloat(below ? computed.borderTopWidth : computed.borderBottomWidth)).toBeGreaterThan(0);
-      expect(parseFloat(below ? computed.borderBottomWidth : computed.borderTopWidth)).toBe(0);
-      expect(below ? computed.borderTopColor : computed.borderBottomColor).toBe(expected);
+      const arrow = surface.querySelector('ng-ar-popover-arrow');
+      const contour = arrow?.querySelector('polyline') as SVGPolylineElement;
+      expect(contour).not.toBeNull();
+      expect(['top', 'bottom']).toContain(arrow?.getAttribute('data-edge') ?? '');
+      expect(getComputedStyle(contour).fill).toBe(expected);
+      expect(getComputedStyle(contour).stroke).toBe(getComputedStyle(surface.querySelector('.ng-ar-popover-face')!).borderTopColor);
+      expect(contour.tagName.toLowerCase()).toBe('polyline');
       return surface;
     };
 
@@ -101,6 +107,64 @@ describe('Popover', () => {
     host.trigger.closePopover();
     render();
   }));
+  it('updates a focused, open panel and removes arrow geometry', fakeAsync(() => {
+    const host = fixture.componentInstance;
+    const render = () => { fixture.detectChanges(); tick(); fixture.detectChanges(); };
+    const arrow = () => overlay.getContainerElement().querySelector('ng-ar-popover-arrow');
+    host.trigger.openPopover();
+    render();
+    const action = overlay.getContainerElement().querySelector<HTMLButtonElement>('.panel-action')!;
+    action.focus();
+    expect(arrow()).not.toBeNull();
+    host.panelArrow = false;
+    render();
+    expect(arrow()).toBeNull();
+    expect(overlay.getContainerElement().querySelector('[data-arrow-edge]')).toBeNull();
+    expect(document.activeElement).toBe(action);
+    expect(host.opened).toBe(1);
+    expect(host.closed).toBe(0);
+    host.panelArrow = true;
+    render();
+    expect(arrow()).not.toBeNull();
+    host.width = 0;
+    render();
+    expect(arrow()).toBeNull();
+  }));
+
+  it('uses the active trigger override without changing the shared panel default', fakeAsync(() => {
+    const host = fixture.componentInstance;
+    const render = () => { fixture.detectChanges(); tick(); fixture.detectChanges(); };
+    const arrow = () => overlay.getContainerElement().querySelector('ng-ar-popover-arrow');
+    host.second.openPopover();
+    render();
+    expect(arrow()).toBeNull();
+    expect(host.panel.showArrow).toBeTrue();
+    host.triggerArrow = true;
+    host.panelArrow = false;
+    render();
+    expect(arrow()).not.toBeNull();
+    host.trigger.openPopover();
+    render();
+    expect(host.second.popoverOpen).toBeFalse();
+    expect(arrow()).toBeNull();
+    host.panelArrow = true;
+    render();
+    expect(arrow()).not.toBeNull();
+    host.trigger.closePopover();
+    host.triggerArrow = undefined;
+    render();
+    host.second.openPopover();
+    render();
+    expect(arrow()).not.toBeNull();
+    host.second.closePopover();
+    host.overlap = true;
+    host.triggerArrow = true;
+    render();
+    host.second.openPopover();
+    render();
+    expect(arrow()).toBeNull();
+  }));
+
   it('closes when panel content is clicked', fakeAsync(() => {
     const host = fixture.componentInstance;
     host.trigger.openPopover();

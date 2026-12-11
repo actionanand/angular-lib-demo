@@ -20,14 +20,15 @@ export class DemoPopoverContentComponent {
 export class PopoverDemoComponent {
   status = 'Ready';
   selected = 'None';
+  showArrow = true;
   readonly serviceResult = signal('None');
   private readonly service = inject(ArPopoverService);
   private readonly destroyRef = inject(DestroyRef);
-  showText(origin: HTMLElement): void { this.open(origin, 'Popover with plain text'); }
+  showText(origin: HTMLElement, showArrow = true): void { this.open(origin, 'Popover with plain text', showArrow); }
   showTemplate(origin: HTMLElement, template: TemplateRef<ArPopoverTemplateContext<{skills:number[]},string>>): void { this.open(origin, template); }
   showComponent(origin: HTMLElement): void { this.open(origin, DemoPopoverContentComponent); }
-  private open(origin: HTMLElement, content: string | TemplateRef<ArPopoverTemplateContext<{skills:number[]},string>> | typeof DemoPopoverContentComponent): void {
-    const ref = this.service.open<{ skills: number[] }, string>({ origin, content, data: { skills: [1, 2, 3, 4, 5] }, width: 280 });
+  private open(origin: HTMLElement, content: string | TemplateRef<ArPopoverTemplateContext<{skills:number[]},string>> | typeof DemoPopoverContentComponent, showArrow = true): void {
+    const ref = this.service.open<{ skills: number[] }, string>({ origin, content, data: { skills: [1, 2, 3, 4, 5] }, width: 280, showArrow });
     ref.afterClosed$.pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => ref.close())

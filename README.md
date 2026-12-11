@@ -27,10 +27,10 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | `@ng-ar/toggle` | Simple and compound accessible switches | `ArToggleComponent` | [Usage](projects/toggle/README.md) |
 | `@ng-ar/directives` | Click outside, focus, ancestor class and pointer tracking | `ArClickOutsideDirective` | [Usage](projects/directives/README.md) |
 
-All nine packages are prepared for version 18.0.0. After publication, install the exact versions or use the Angular 18 distribution tag. The published Angular 14 through 17 release lines remain available through their major-specific tags.
+Popover is prepared for version 18.1.0. The other eight packages are prepared for version 18.0.0. After publication, install the exact versions or use the Angular 18 distribution tag. The published Angular 14 through 17 release lines remain available through their major-specific tags.
 
 ```bash
-npm install @ng-ar/svg-icon@18.0.0 @ng-ar/md-input@18.0.0 @ng-ar/input@18.0.0 @ng-ar/bg-svg@18.0.0 @ng-ar/popover@18.0.0 @ng-ar/dropdown@18.0.0 @ng-ar/select@18.0.0 @ng-ar/toggle@18.0.0 @ng-ar/directives@18.0.0
+npm install @ng-ar/svg-icon@18.0.0 @ng-ar/md-input@18.0.0 @ng-ar/input@18.0.0 @ng-ar/bg-svg@18.0.0 @ng-ar/popover@18.1.0 @ng-ar/dropdown@18.0.0 @ng-ar/select@18.0.0 @ng-ar/toggle@18.0.0 @ng-ar/directives@18.0.0
 ```
 
 ```bash
@@ -41,7 +41,7 @@ Popover and Select require Angular CDK 18.2.14 and its overlay stylesheet. See t
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-18`, then promote all nine verified releases to `latest` while preserving the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-18`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 

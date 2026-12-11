@@ -1,0 +1,13 @@
+.ar-service-popover {
+  color: #16392d;
+  width: 100%;
+  max-width: 90vw;
+}
+
+.ar-service-popover-content {
+  box-sizing: border-box;
+  padding: 1rem;
+  max-height: calc(80vh - 2 * var(--ar-surface-border-width));
+  overflow: auto;
+  border-radius: inherit;
+}

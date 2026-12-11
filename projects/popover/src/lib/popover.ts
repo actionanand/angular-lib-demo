@@ -11,7 +11,8 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   HostBinding,
-  NgZone
+  NgZone,
+  booleanAttribute
 } from '@angular/core';
 
 import { AnimationEvent } from '@angular/animations';
@@ -25,6 +26,8 @@ import { ArPopoverPanel } from './popover-interfaces';
 import { transformPopover } from './popover-animations';
 import { NgClass, NgStyle } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { PopoverArrow, PopoverArrowEdge } from './popover-arrow';
+import { ActivePopoverArrow } from './popover-interfaces';
 
 @Component({
     selector: 'ng-ar-popover',
@@ -37,7 +40,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
     ],
     exportAs: 'arPopover',
     standalone: true,
-    imports: [NgClass, NgStyle, CdkTrapFocus]
+    imports: [NgClass, NgStyle, CdkTrapFocus, PopoverArrow]
 })
 export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-line:component-class-suffix
 
@@ -74,8 +77,46 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   /** Config object to be passed into the popover's arrow ngStyle */
   public popoverPanelStyles: Record<string, string> = {};
 
-  /** Config object to be passed into the popover's arrow ngStyle */
-  public popoverArrowStyles: Record<string, string> = {};
+  private activeArrow?: ActivePopoverArrow;
+  private resolvedArrowEdge?: PopoverArrowEdge;
+  arrowAlignment: 'start' | 'end' = 'start';
+
+  @Input({alias: 'arPopoverSurface', transform: booleanAttribute}) surface = false;
+
+  private _showArrow = true;
+  @Input({alias: 'arPopoverShowArrow', transform: booleanAttribute})
+  get showArrow(): boolean { return this._showArrow; }
+  set showArrow(value: boolean) {
+    this._showArrow = value;
+    this.setCurrentStyles();
+  }
+
+  get arrowSize(): number {
+    const width = Number(this.activeArrow?.width ?? this.arrowWidth);
+    return Number.isFinite(width) ? Math.max(0, width) : 0;
+  }
+
+  get effectiveArrowOffset(): number { return this.activeArrow?.offset ?? this.arrowOffsetX; }
+  get effectiveArrowColor(): string { return this.activeArrow?.color || this.arrowColor; }
+
+  get visibleArrowEdge(): PopoverArrowEdge | undefined {
+    if (this.overlapTrigger || !(this.activeArrow?.show ?? this.showArrow) || !this.arrowSize) return undefined;
+    return this.resolvedArrowEdge ?? (this.positionY === 'above' ? 'bottom' : 'top');
+  }
+
+  /** @internal */
+  _setActiveArrow(config?: ActivePopoverArrow): void {
+    this.activeArrow = config;
+    if (!config) this.resolvedArrowEdge = undefined;
+    this.setCurrentStyles();
+  }
+
+  /** @internal */
+  _setResolvedArrow(edge: PopoverArrowEdge | undefined, align: 'start' | 'end'): void {
+    this.resolvedArrowEdge = edge;
+    this.arrowAlignment = align;
+    this._changeDetectorRef.markForCheck();
+  }
 
   /** Config object to be passed into the popover's content ngStyle */
   public popoverContentStyles: Record<string, string> = {};
@@ -129,7 +170,7 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   /** Popover overlap trigger */
   @Input('arPopoverOverlapTrigger')
   get overlapTrigger(): boolean { return this._overlapTrigger; }
-  set overlapTrigger(value: boolean) { this._overlapTrigger = value; }
+  set overlapTrigger(value: boolean) { this._overlapTrigger = value; this.setCurrentStyles(); }
 
   /** Popover target offset x */
   @Input('arPopoverOffsetX')
@@ -144,12 +185,12 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   /** Popover arrow offset x */
   @Input('arPopoverArrowOffsetX')
   get arrowOffsetX(): number { return this._arrowOffsetX; }
-  set arrowOffsetX(value: number) { this._arrowOffsetX = value; }
+  set arrowOffsetX(value: number) { this._arrowOffsetX = value; this.setCurrentStyles(); }
 
   /** Popover arrow width */
   @Input('arPopoverArrowWidth')
   get arrowWidth(): number { return this._arrowWidth; }
-  set arrowWidth(value: number) { this._arrowWidth = value; }
+  set arrowWidth(value: number) { this._arrowWidth = value; this.setCurrentStyles(); }
 
   /** Arrow fill; defaults to the shared surface color with a white fallback. */
   @Input('arPopoverArrowColor')
@@ -282,33 +323,10 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
     }
   }
 
-  // TODO: Refactor how styles are set and updated on the component, use best practices.
-  // TODO: If arrow left and right positioning is requested, see if flex direction can be used to work with order.
-  /** Sets the current styles for the popover to allow for dynamically changing settings */
-  setCurrentStyles() {
-
-    // TODO: See if arrow position can be calculated automatically and allow override.
-    // TODO: See if flex order is a better alternative to position arrow top or bottom.
-    this.popoverArrowStyles = {
-      'right': this.positionX === 'before' ? (this.arrowOffsetX - this.arrowWidth) + 'px' : '',
-      'left': this.positionX === 'after' ? (this.arrowOffsetX - this.arrowWidth) + 'px' : '',
-      'border-top': this.positionY === 'below' ?
-        this.arrowWidth + 'px solid ' + this.arrowColor : '0px solid transparent',
-      'border-right': this.arrowWidth + 'px solid transparent',
-      'border-bottom': this.positionY === 'above' ?
-        this.arrowWidth + 'px solid ' + this.arrowColor :
-        this.arrowWidth + 'px solid transparent',
-      'border-left': this.arrowWidth + 'px solid transparent',
-    };
-
-    // TODO: Remove if flex order is added.
-    this.popoverContentStyles = {
-      'padding-top': this.overlapTrigger === true ? '0px' : this.arrowWidth + 'px',
-      'padding-bottom': this.overlapTrigger === true ? '0px' : (this.arrowWidth) + 'px',
-      'margin-top': this.overlapTrigger === false && this.positionY === 'below' && this.containerPositioning === false ?
-        -(this.arrowWidth * 2) + 'px' : '0px'
-    };
+  /** Refreshes the rendered overlay when a panel setting changes. */
+  setCurrentStyles(): void {
     this._changeDetectorRef.markForCheck();
+    this.activeArrow?.refresh();
   }
 
   /**

@@ -3,38 +3,60 @@
   <div class="examples">
     <section><h2>Click to open</h2><p>Menu-style panel with outside-click dismissal and keyboard support.</p>
       <button type="button" [arPopoverTriggerFor]="menu" arPopoverTriggerOn="click" (opened)="status = 'Menu opened'" (closed)="status = 'Menu closed'">Open menu</button>
-      <ng-ar-popover #menu="arPopover" [arPopoverOverlapTrigger]="false">
+      <ng-ar-popover arPopoverSurface #menu="arPopover" [arPopoverOverlapTrigger]="false">
         <div class="popover-card"><strong>Quick actions</strong><button type="button" (click)="selected = 'Settings'">Settings</button><button type="button" (click)="selected = 'Help'">Help</button></div>
       </ng-ar-popover>
       <p aria-live="polite">Selected: {{ selected }} · {{ status }}</p>
     </section>
     <section><h2>Hover</h2><p>Delayed preview without moving keyboard focus.</p>
       <button type="button" [arPopoverTriggerFor]="preview" arPopoverTriggerOn="hover">Hover preview</button>
-      <ng-ar-popover #preview="arPopover" [arPopoverOverlapTrigger]="false" [arPopoverEnterDelay]="200" [arPopoverLeaveDelay]="300" [arFocusTrapEnabled]="false" [arFocusTrapAutoCaptureEnabled]="false">
+      <ng-ar-popover arPopoverSurface #preview="arPopover" [arPopoverOverlapTrigger]="false" [arPopoverEnterDelay]="200" [arPopoverLeaveDelay]="300" [arFocusTrapEnabled]="false" [arFocusTrapAutoCaptureEnabled]="false">
         <div class="popover-card">Preview content</div>
       </ng-ar-popover>
     </section>
     <section><h2>Form / persistent panel</h2><p>Interact with inputs without automatically closing.</p>
       <button type="button" [arPopoverTriggerFor]="form" arPopoverTriggerOn="click" #formTrigger="arPopoverTrigger">Edit note</button>
-      <ng-ar-popover #form="arPopover" [arPopoverOverlapTrigger]="false" [arPopoverCloseOnClick]="false">
+      <ng-ar-popover arPopoverSurface #form="arPopover" [arPopoverOverlapTrigger]="false" [arPopoverCloseOnClick]="false">
         <div class="popover-card"><label>Note <input #note type="text" placeholder="Type a note"></label><button type="button" (click)="selected = note.value; formTrigger.closePopover()">Save</button></div>
       </ng-ar-popover>
     </section>
     <section><h2>Programmatic control and position</h2><p>Open a panel above its trigger using the directive API.</p>
       <button type="button" [arPopoverTriggerFor]="manual" arPopoverTriggerOn="none" #manualTrigger="arPopoverTrigger" (click)="manualTrigger.togglePopover()">Toggle panel</button>
-      <ng-ar-popover #manual="arPopover" arPopoverPositionX="before" arPopoverPositionY="above" [arPopoverOverlapTrigger]="false">
+      <ng-ar-popover arPopoverSurface #manual="arPopover" arPopoverPositionX="before" arPopoverPositionY="above" [arPopoverOverlapTrigger]="false">
         <div class="popover-card"><strong>Manual panel</strong><button type="button" (click)="manualTrigger.closePopover()">Close</button></div>
       </ng-ar-popover>
     </section>
     <section><h2>Shared positioning target</h2><p>Anchor a panel to a container instead of its button.</p>
       <div arPopoverTarget #anchor="arPopoverTarget" class="anchor"><button type="button" [arPopoverTriggerFor]="target" [arPopoverTargetAt]="anchor" arPopoverTriggerOn="click">Open at container</button></div>
-      <ng-ar-popover #target="arPopover" [arPopoverOverlapTrigger]="false"><div class="popover-card">Anchored to the highlighted container.</div></ng-ar-popover>
+      <ng-ar-popover arPopoverSurface #target="arPopover" [arPopoverOverlapTrigger]="false"><div class="popover-card">Anchored to the highlighted container.</div></ng-ar-popover>
+    </section>
+    <section><h2>Shared panel and optional arrow</h2><p>Both buttons open the same panel. The second hides its arrow.</p>
+      <div class="example-actions">
+        <button type="button" [arPopoverTriggerFor]="optional" arPopoverTriggerOn="none"
+                #inherited="arPopoverTrigger" (click)="inherited.togglePopover()">Open with arrow</button>
+        <button type="button" [arPopoverTriggerFor]="optional" arPopoverTriggerOn="none"
+                [arPopoverShowArrow]="false" #hidden="arPopoverTrigger" (click)="hidden.togglePopover()">Open without arrow</button>
+      </div>
+      <ng-ar-popover #optional="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="false">
+        <div class="popover-card"><strong>Shared panel</strong><button type="button">Close</button></div>
+      </ng-ar-popover>
+    </section>
+    <section><h2>Themed panel and live arrow toggle</h2><p>The panel uses a larger arrow with a custom horizontal offset.</p>
+      <button type="button" [arPopoverTriggerFor]="themed" arPopoverTriggerOn="click">Open themed panel</button>
+      <ng-ar-popover #themed="arPopover" arPopoverSurface class="popover-demo-theme" [arPopoverOverlapTrigger]="false"
+                     [arPopoverCloseOnClick]="false" [arPopoverShowArrow]="showArrow"
+                     [arPopoverArrowWidth]="12" [arPopoverArrowOffsetX]="38">
+        <div class="popover-card"><strong>Themed panel</strong>
+          <label><input type="checkbox" [checked]="showArrow" (change)="showArrow = !showArrow"> Show arrow</label>
+        </div>
+      </ng-ar-popover>
     </section>
   </div>
   <h2>Service-based popovers</h2><div class="examples">
     <section><h2>Popover with text</h2><button type="button" #textOrigin (click)="showText(textOrigin)">Popover Text</button></section>
     <section><h2>Popover with template</h2><button type="button" #templateOrigin (click)="showTemplate(templateOrigin, serviceTemplate)">Popover Template</button></section>
     <section><h2>Popover with component</h2><button type="button" #componentOrigin (click)="showComponent(componentOrigin)">Popover Component</button></section>
+    <section><h2>Popover without an arrow</h2><button type="button" #noArrowOrigin (click)="showText(noArrowOrigin, false)">Popover without arrow</button></section>
   </div><ng-template #serviceTemplate let-data="data" let-close="close"><strong>Template content</strong><p>Skills: {{ data.skills.join(', ') }}</p><button type="button" (click)="close('Template saved')">Close with result</button></ng-template><p aria-live="polite">Last service result: {{ serviceResult() }}</p>
   <p><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18/projects/popover">Read the usage guide and API reference</a></p>
 </main>

@@ -1,13 +1,19 @@
 <ng-template>
-  <div class="ng-ar-popover-panel" role="dialog" [class.ng-ar-popover-overlap]="overlapTrigger"
+  <div class="ng-ar-popover-panel ng-ar-popover-contour" role="dialog"
+       [class.ng-ar-popover-overlap]="overlapTrigger" [class.ng-ar-popover-surface]="surface"
+       [attr.data-arrow-edge]="visibleArrowEdge" [style.--ar-arrow-size]="arrowSize + 'px'"
        [ngClass]="_classList" [ngStyle]="popoverPanelStyles" (keydown)="_handleKeydown($event)"
        (click)="onClick()" (mouseover)="onMouseOver()" (mouseleave)="onMouseLeave()" [@.disabled]="disableAnimation"
        [@transformPopover]="'enter'">
-    @if (!overlapTrigger) {
-<div class="ng-ar-popover-direction-arrow" [ngStyle]="popoverArrowStyles"></div>
-}
-    <div class="ng-ar-popover-content" [ngStyle]="popoverContentStyles" [cdkTrapFocus]="focusTrapEnabled" [cdkTrapFocusAutoCapture]="focusTrapAutoCaptureEnabled">
-      <ng-content></ng-content>
+    <div class="ng-ar-popover-face">
+      @if (visibleArrowEdge; as edge) {
+        <ng-ar-popover-arrow [edge]="edge" [align]="arrowAlignment" [offset]="effectiveArrowOffset"
+                             [color]="effectiveArrowColor" />
+      }
+      <div class="ng-ar-popover-content" [ngStyle]="popoverContentStyles" [cdkTrapFocus]="focusTrapEnabled"
+           [cdkTrapFocusAutoCapture]="focusTrapAutoCaptureEnabled">
+        <ng-content></ng-content>
+      </div>
     </div>
   </div>
 </ng-template>
