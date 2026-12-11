@@ -43,5 +43,9 @@ describe('ArToggle', () => {
     expect(fixture.nativeElement.textContent).toContain('Enabled');
     fixture.componentInstance.control.disable(); fixture.detectChanges();
     expect(button.disabled).toBeTrue();
+    fixture.componentInstance.control.enable();
+    fixture.componentInstance.control.reset();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-checked')).toBe('false');
   });
 });

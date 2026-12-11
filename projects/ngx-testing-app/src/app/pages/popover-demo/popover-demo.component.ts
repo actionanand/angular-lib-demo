@@ -1,4 +1,4 @@
-import { Component, TemplateRef, DestroyRef, inject } from '@angular/core';
+import { Component, TemplateRef, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { ArPopoverService, ArPopoverRef, ArPopoverTemplateContext, ArPopover, ArPopoverTrigger, ArPopoverTarget } from '@ng-ar/popover';
@@ -20,7 +20,7 @@ export class DemoPopoverContentComponent {
 export class PopoverDemoComponent {
   status = 'Ready';
   selected = 'None';
-  serviceResult = 'None';
+  readonly serviceResult = signal('None');
   private readonly service = inject(ArPopoverService);
   private readonly destroyRef = inject(DestroyRef);
   showText(origin: HTMLElement): void { this.open(origin, 'Popover with plain text'); }
@@ -31,6 +31,6 @@ export class PopoverDemoComponent {
     ref.afterClosed$.pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => ref.close())
-    ).subscribe(event => this.serviceResult = event.data || event.type);
+    ).subscribe(event => this.serviceResult.set(event.data || event.type));
   }
 }
