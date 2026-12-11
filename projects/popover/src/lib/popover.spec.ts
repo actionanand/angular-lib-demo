@@ -7,11 +7,13 @@ import { ArPopoverTrigger } from './popover-trigger';
 import { ArPopover } from './popover';
 
 @Component({
-  template: `<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click" #trigger="arPopoverTrigger"
+    template: `<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click" #trigger="arPopoverTrigger"
     (opened)="opened = opened + 1" (closed)="closed = closed + 1">Open</button>
     <ng-ar-popover #panel="arPopover" [arPopoverOverlapTrigger]="false" [arPopoverArrowColor]="arrowColor">
       <button class="panel-action">Action</button>
-    </ng-ar-popover>`
+    </ng-ar-popover>`,
+    standalone: true,
+    imports: [ArPopoverModule]
 })
 class HostComponent {
   @ViewChild('trigger') trigger!: ArPopoverTrigger;
@@ -25,7 +27,7 @@ describe('Popover', () => {
   let fixture: ComponentFixture<HostComponent>;
   let overlay: OverlayContainer;
   beforeEach(async () => {
-    await TestBed.configureTestingModule({imports: [ArPopoverModule, NoopAnimationsModule], declarations: [HostComponent]}).compileComponents();
+    await TestBed.configureTestingModule({ imports: [ArPopoverModule, NoopAnimationsModule, HostComponent] }).compileComponents();
     overlay = TestBed.inject(OverlayContainer);
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();

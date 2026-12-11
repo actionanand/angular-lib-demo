@@ -6,15 +6,13 @@ import { InputRefDirective } from './directives/input-ref.directive';
 
 
 @NgModule({
-  declarations: [
-    MdInputComponent,
-    InputRefDirective
-  ],
-  imports: [
-  ],
-  exports: [
-    MdInputComponent,
-    InputRefDirective
-  ]
+    imports: [
+        MdInputComponent,
+        InputRefDirective
+    ],
+    exports: [
+        MdInputComponent,
+        InputRefDirective
+    ]
 })
 export class MdInputModule { }

@@ -15,8 +15,9 @@ class SvgIconHelper {
 }
 
 @Component({
-	selector: 'ng-ar-svg-icon',
-	template: '<ng-content></ng-content>'
+    selector: 'ng-ar-svg-icon',
+    template: '<ng-content></ng-content>',
+    standalone: true
 })
 export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	@Input() src!: string;

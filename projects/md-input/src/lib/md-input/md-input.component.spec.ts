@@ -5,7 +5,9 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MdInputModule } from '../md-input.module';
 
 @Component({
-  template: '<ng-ar-md-input><input type="email" [formControl]="email"></ng-ar-md-input>'
+    template: '<ng-ar-md-input><input type="email" [formControl]="email"></ng-ar-md-input>',
+    standalone: true,
+    imports: [MdInputModule, ReactiveFormsModule]
 })
 class TestHostComponent {
   email = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] });
@@ -16,9 +18,8 @@ describe('MdInputComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [TestHostComponent],
-      imports: [MdInputModule, ReactiveFormsModule]
-    }).compileComponents();
+    imports: [MdInputModule, ReactiveFormsModule, TestHostComponent]
+}).compileComponents();
 
     fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();

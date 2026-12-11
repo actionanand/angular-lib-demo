@@ -3,7 +3,8 @@
 import { Directive, HostListener } from '@angular/core';
 
 @Directive({
-  selector: 'ng-ar-input input'
+    selector: 'ng-ar-input input',
+    standalone: true
 })
 export class InputRefDirective {
 

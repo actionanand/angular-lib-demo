@@ -1,6 +1,6 @@
 import { AfterViewInit, Directive, ElementRef, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, Renderer2, SimpleChanges } from '@angular/core';
 
-@Directive({ selector: '[arClickOutside]' })
+@Directive({ standalone: true, selector: '[arClickOutside]' })
 export class ArClickOutsideDirective {
   @Input() arClickOutsideEnabled = true;
   @Output() arClickOutside = new EventEmitter<MouseEvent>();
@@ -13,7 +13,7 @@ export class ArClickOutsideDirective {
   }
 }
 
-@Directive({ selector: '[arAutofocus]' })
+@Directive({ standalone: true, selector: '[arAutofocus]' })
 export class ArAutofocusDirective implements AfterViewInit, OnChanges, OnDestroy {
   @Input() arAutofocus = true;
   @Input() arAutofocusDelay = 0;
@@ -29,7 +29,7 @@ export class ArAutofocusDirective implements AfterViewInit, OnChanges, OnDestroy
   ngOnDestroy(): void { clearTimeout(this.timer); }
 }
 
-@Directive({ selector: '[arAncestorClass]' })
+@Directive({ standalone: true, selector: '[arAncestorClass]' })
 export class ArAncestorClassDirective implements AfterViewInit, OnChanges, OnDestroy {
   @Input() arAncestorClass = '';
   @Input() arAncestorSelector = '';
@@ -61,7 +61,7 @@ export interface ArPointerPosition {
   x: number; y: number; localX: number; localY: number; pointerType: string;
 }
 
-@Directive({ selector: '[arPointerTracker]', exportAs: 'arPointerTracker' })
+@Directive({ standalone: true, selector: '[arPointerTracker]', exportAs: 'arPointerTracker' })
 export class ArPointerTrackerDirective {
   position: ArPointerPosition = { x: 0, y: 0, localX: 0, localY: 0, pointerType: 'mouse' };
   @Output() arPointerMove = new EventEmitter<ArPointerPosition>();

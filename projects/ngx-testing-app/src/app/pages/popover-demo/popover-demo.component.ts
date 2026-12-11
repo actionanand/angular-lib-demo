@@ -1,14 +1,19 @@
 import { Component, TemplateRef } from '@angular/core';
-import { ArPopoverService, ArPopoverRef, ArPopoverTemplateContext } from '@ng-ar/popover';
-@Component({selector:'app-demo-popover-content',template:'<strong>Dynamic component</strong><p>Skills: {{ ref.data?.skills?.join(", ") }}</p><button type="button" (click)="ref.close(\'Component saved\')">Close with result</button>'})
+import { ArPopoverService, ArPopoverRef, ArPopoverTemplateContext, ArPopover, ArPopoverTrigger, ArPopoverTarget } from '@ng-ar/popover';
+@Component({
+    selector: 'app-demo-popover-content', template: '<strong>Dynamic component</strong><p>Skills: {{ ref.data?.skills?.join(", ") }}</p><button type="button" (click)="ref.close(\'Component saved\')">Close with result</button>',
+    standalone: true
+})
 export class DemoPopoverContentComponent {
   constructor(public ref: ArPopoverRef<{skills:number[]},string>) {}
 }
 
 @Component({
-  selector: 'app-popover-demo',
-  templateUrl: './popover-demo.component.html',
-  styleUrls: ['./popover-demo.component.scss']
+    selector: 'app-popover-demo',
+    templateUrl: './popover-demo.component.html',
+    styleUrls: ['./popover-demo.component.scss'],
+    standalone: true,
+    imports: [ArPopover, ArPopoverTrigger, ArPopoverTarget]
 })
 export class PopoverDemoComponent {
   status = 'Ready';

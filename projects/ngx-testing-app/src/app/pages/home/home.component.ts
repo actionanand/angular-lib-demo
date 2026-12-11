@@ -2,13 +2,18 @@
 /* eslint-disable @angular-eslint/no-empty-lifecycle-method */
 import { Component, OnInit } from '@angular/core';
 
-import { SvgIconRegistryService } from '@ng-ar/svg-icon';
-import { icons as i} from '@ng-ar/input'
+import { SvgIconRegistryService, SvgIconComponent } from '@ng-ar/svg-icon';
+import { icons as i, InputComponent, InputRefDirective as SvgInputRefDirective } from '@ng-ar/input'
+import { BgSvgComponent } from '@ng-ar/bg-svg';
+import { MdInputComponent, InputRefDirective as MdInputRefDirective } from '@ng-ar/md-input';
+import { NgIf, NgTemplateOutlet, NgFor } from '@angular/common';
 
 @Component({
-  selector: 'app-home',
-  templateUrl: './home.component.html',
-  styleUrls: ['./home.component.scss']
+    selector: 'app-home',
+    templateUrl: './home.component.html',
+    styleUrls: ['./home.component.scss'],
+    standalone: true,
+    imports: [BgSvgComponent, MdInputComponent, MdInputRefDirective, InputComponent, SvgInputRefDirective, SvgIconComponent, NgIf, NgTemplateOutlet, NgFor]
 })
 export class HomeComponent implements OnInit {
 

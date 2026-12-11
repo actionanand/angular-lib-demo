@@ -8,8 +8,8 @@ describe('BgSvgComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [ BgSvgComponent ]
-    })
+    imports: [BgSvgComponent]
+})
     .compileComponents();
   });
 

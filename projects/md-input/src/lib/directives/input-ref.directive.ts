@@ -2,7 +2,8 @@
 import { Directive, HostListener } from '@angular/core';
 
 @Directive({
-  selector: 'ng-ar-md-input input'
+    selector: 'ng-ar-md-input input',
+    standalone: true
 })
 export class InputRefDirective {
 

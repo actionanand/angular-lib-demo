@@ -4,20 +4,21 @@ import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { AppComponent } from './app.component';
 
-@Component({ template: '<p>Home route</p>' })
+@Component({
+    template: '<p>Home route</p>',
+    standalone: true
+})
 class TestHomeComponent {}
 
 describe('AppComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        RouterTestingModule.withRoutes([{ path: '', component: TestHomeComponent }])
-      ],
-      declarations: [
-        AppComponent,
-        TestHomeComponent
-      ],
-    }).compileComponents();
+    imports: [
+        RouterTestingModule.withRoutes([{ path: '', component: TestHomeComponent }]),
+        TestHomeComponent,
+        AppComponent
+    ],
+}).compileComponents();
   });
 
   it('should create the app', () => {

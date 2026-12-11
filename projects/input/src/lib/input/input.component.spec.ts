@@ -7,7 +7,9 @@ import { InputModule } from '../input.module';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
 @Component({
-  template: '<ng-ar-input><input type="email" [formControl]="email"></ng-ar-input>'
+    template: '<ng-ar-input><input type="email" [formControl]="email"></ng-ar-input>',
+    standalone: true,
+    imports: [InputModule, ReactiveFormsModule]
 })
 class TestHostComponent {
   email = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] });
@@ -18,8 +20,7 @@ describe('InputComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-    declarations: [TestHostComponent],
-    imports: [InputModule, ReactiveFormsModule],
+    imports: [InputModule, ReactiveFormsModule, TestHostComponent],
     providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
 }).compileComponents();
 

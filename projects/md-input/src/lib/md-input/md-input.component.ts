@@ -5,9 +5,10 @@ import { AfterContentInit, Component, ContentChild, HostBinding, Input, OnInit }
 import { InputRefDirective } from '../directives/input-ref.directive';
 
 @Component({
-  selector: 'ng-ar-md-input',
-  templateUrl: './md-input.component.html',
-  styleUrls: ['./md-input.component.scss']
+    selector: 'ng-ar-md-input',
+    templateUrl: './md-input.component.html',
+    styleUrls: ['./md-input.component.scss'],
+    standalone: true
 })
 export class MdInputComponent implements OnInit, AfterContentInit {
   @Input() icon  = 'edit';

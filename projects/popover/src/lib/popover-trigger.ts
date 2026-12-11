@@ -44,8 +44,9 @@ import { takeUntil } from "rxjs/operators";
  */
 
 @Directive({
-  selector: "[arPopoverTriggerFor]",
-  exportAs: "arPopoverTrigger",
+    selector: "[arPopoverTriggerFor]",
+    exportAs: "arPopoverTrigger",
+    standalone: true,
 })
 export class ArPopoverTrigger implements AfterViewInit, OnDestroy {
   // tslint:disable-line:directive-class-suffix

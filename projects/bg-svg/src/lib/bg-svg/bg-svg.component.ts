@@ -2,11 +2,14 @@ import { Component, Input, OnInit } from '@angular/core';
 import { DomSanitizer, SafeStyle } from '@angular/platform-browser';
 
 import { SvgImage } from '../model/svg-image';
+import { NgStyle } from '@angular/common';
 
 @Component({
-  selector: 'ng-ar-bg-svg',
-  templateUrl: './bg-svg.component.html',
-  styleUrls: ['./bg-svg.component.scss']
+    selector: 'ng-ar-bg-svg',
+    templateUrl: './bg-svg.component.html',
+    styleUrls: ['./bg-svg.component.scss'],
+    standalone: true,
+    imports: [NgStyle]
 })
 export class BgSvgComponent implements OnInit {
 

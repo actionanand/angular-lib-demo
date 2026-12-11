@@ -1,5 +1,6 @@
 import { Component, ContentChild, ElementRef, EventEmitter, forwardRef, HostListener, Input, Output, TemplateRef, ViewChild } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { NgTemplateOutlet, NgIf, NgFor } from '@angular/common';
 
 export interface ArDropdownOptionContext<T> {
   $implicit: T;
@@ -8,10 +9,12 @@ export interface ArDropdownOptionContext<T> {
   select: () => void;
 }
 @Component({
-  selector: 'ng-ar-dropdown',
-  templateUrl: './dropdown.component.html',
-  styleUrls: ['./dropdown.component.scss'],
-  providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArDropdownComponent), multi: true }]
+    selector: 'ng-ar-dropdown',
+    templateUrl: './dropdown.component.html',
+    styleUrls: ['./dropdown.component.scss'],
+    providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArDropdownComponent), multi: true }],
+    standalone: true,
+    imports: [NgTemplateOutlet, NgIf, NgFor]
 })
 export class ArDropdownComponent<T = unknown> implements ControlValueAccessor {
   @Input() options: readonly T[] = [];
