@@ -47,7 +47,7 @@
                      [arPopoverCloseOnClick]="false" [arPopoverShowArrow]="showArrow"
                      [arPopoverArrowWidth]="12" [arPopoverArrowOffsetX]="38">
         <div class="popover-card"><strong>Themed panel</strong>
-          <label><input type="checkbox" [checked]="showArrow" (change)="showArrow = !showArrow"> Show arrow</label>
+          <app-demo-arrow-visibility [(visible)]="showArrow" />
         </div>
       </ng-ar-popover>
     </section>
@@ -58,5 +58,5 @@
     <section><h2>Popover with component</h2><button type="button" #componentOrigin (click)="showComponent(componentOrigin)">Popover Component</button></section>
     <section><h2>Popover without an arrow</h2><button type="button" #noArrowOrigin (click)="showText(noArrowOrigin, false)">Popover without arrow</button></section>
   </div><ng-template #serviceTemplate let-data="data" let-close="close"><strong>Template content</strong><p>Skills: {{ data.skills.join(', ') }}</p><button type="button" (click)="close('Template saved')">Close with result</button></ng-template><p aria-live="polite">Last service result: {{ serviceResult() }}</p>
-  <p><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18/projects/popover">Read the usage guide and API reference</a></p>
+  <p><a href="https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19/projects/popover">Read the usage guide and API reference</a></p>
 </main>

@@ -1,4 +1,3 @@
-export * from './lib/popover-module';
 export * from './lib/popover';
 export * from './lib/popover-animations';
 export * from './lib/popover-interfaces';

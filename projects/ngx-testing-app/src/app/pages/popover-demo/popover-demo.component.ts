@@ -1,21 +1,27 @@
-import { Component, TemplateRef, DestroyRef, inject, signal } from '@angular/core';
+import { Component, TemplateRef, DestroyRef, inject, model, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { ArPopoverService, ArPopoverRef, ArPopoverTemplateContext, ArPopover, ArPopoverTrigger, ArPopoverTarget } from '@ng-ar/popover';
 @Component({
-    selector: 'app-demo-popover-content', template: '<strong>Dynamic component</strong><p>Skills: {{ ref.data?.skills?.join(", ") }}</p><button type="button" (click)="ref.close(\'Component saved\')">Close with result</button>',
-    standalone: true
+    selector: 'app-demo-popover-content', template: '<strong>Dynamic component</strong><p>Skills: {{ ref.data?.skills?.join(", ") }}</p><button type="button" (click)="ref.close(\'Component saved\')">Close with result</button>'
 })
 export class DemoPopoverContentComponent {
-  constructor(public ref: ArPopoverRef<{skills:number[]},string>) {}
+  readonly ref = inject<ArPopoverRef<{skills: number[]}, string>>(ArPopoverRef);
+}
+
+@Component({
+  selector: 'app-demo-arrow-visibility',
+  template: '<label><input #checkbox type="checkbox" [checked]="visible()" (change)="visible.set(checkbox.checked)"> Show arrow</label>',
+})
+export class DemoArrowVisibilityComponent {
+  readonly visible = model(true);
 }
 
 @Component({
     selector: 'app-popover-demo',
     templateUrl: './popover-demo.component.html',
     styleUrls: ['./popover-demo.component.scss'],
-    standalone: true,
-    imports: [ArPopover, ArPopoverTrigger, ArPopoverTarget]
+    imports: [ArPopover, ArPopoverTrigger, ArPopoverTarget, DemoArrowVisibilityComponent]
 })
 export class PopoverDemoComponent {
   status = 'Ready';

@@ -5,7 +5,6 @@ import { ArSelectComponent } from '@ng-ar/select';
 
 @Component({
     selector: 'app-select-demo', templateUrl: './select-demo.html',
-    standalone: true,
     imports: [ArSelectComponent, ReactiveFormsModule, JsonPipe]
 })
 export class SelectDemoComponent {

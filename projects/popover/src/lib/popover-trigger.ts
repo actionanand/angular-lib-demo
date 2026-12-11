@@ -56,7 +56,7 @@ function optionalBoolean(value: unknown): boolean | undefined {
 @Directive({
     selector: "[arPopoverTriggerFor]",
     exportAs: "arPopoverTrigger",
-    standalone: true,
+
 })
 export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
   // tslint:disable-line:directive-class-suffix

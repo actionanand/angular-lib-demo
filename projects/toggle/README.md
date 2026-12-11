@@ -4,18 +4,18 @@
 
 Accessible switch with simple, compound and nested component usage.
 
-## Install (Angular 18.2)
+## Install (Angular 19.2)
 
-Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
+Version 19.0.0 targets Angular 19.2.25 through the end of the 19.2 patch line. It ships standalone declarations and partial Ivy. Angular 19 is a historical, unsupported release. The install commands apply after publication.
 
 ```bash
-npm install @ng-ar/toggle@18.0.0
+npm install @ng-ar/toggle@19.0.0
 ```
 
-To follow the Angular 18 release line after the tag is available:
+To follow the Angular 19 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/toggle@angular-18
+npm install @ng-ar/toggle@angular-19
 ```
 
 ## Standalone usage (recommended)
@@ -34,12 +34,17 @@ export class ExampleComponent {}
 
 Import the declarations used by your template. Use `ReactiveFormsModule` for form controls.
 
-## NgModule compatibility
+## Upgrade from Angular 18
 
-Import `ArToggleModule` from `@ng-ar/toggle` for the original module-based integration.
+Replace `ArToggleModule` with direct imports of the standalone declarations used by the consuming feature. Import `FormsModule` or `ReactiveFormsModule` if the feature uses Angular Forms. Existing NgModule applications put the same declarations in their `imports`.
 
+```typescript
+import { NgModule } from '@angular/core';
+import { ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent, ArToggleActionDirective } from '@ng-ar/toggle';
 
-Import `ArToggleModule` from `@ng-ar/toggle` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.
+@NgModule({ imports: [ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent, ArToggleActionDirective] })
+export class FeatureModule {}
+```
 
 ## Simple toggle
 
@@ -76,10 +81,10 @@ Import ReactiveFormsModule in the consuming NgModule and declare a FormControl<b
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/toggle/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-19/projects/toggle/LICENSE) included with the package.

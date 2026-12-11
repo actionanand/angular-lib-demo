@@ -1,9 +1,26 @@
 import { TestBed } from '@angular/core/testing';
 import { ArSelectComponent } from './select.component';
-import { ArSelectModule } from './select.module';
 describe('ArSelect', () => {
+  it('keeps form writes silent and emits programmatic selection synchronously', () => {
+    const fixture = TestBed.createComponent(ArSelectComponent);
+    const select = fixture.componentInstance;
+    const changed = jasmine.createSpy('form change');
+    const selected = jasmine.createSpy('select change');
+    select.options = ['A', 'B'];
+    select.registerOnChange(changed);
+    select.selectChange.subscribe(selected);
+    select.writeValue('A');
+    expect(select.value).toBe('A');
+    expect(changed).not.toHaveBeenCalled();
+    expect(selected).not.toHaveBeenCalled();
+    select.select('B');
+    expect(select.value).toBe('B');
+    expect(changed).toHaveBeenCalledOnceWith('B');
+    expect(selected).toHaveBeenCalledOnceWith('B');
+  });
+
   it('searches 10000 options and supports single and multiple values', () => {
-    TestBed.configureTestingModule({imports:[ArSelectModule]});
+    TestBed.configureTestingModule({imports:[ArSelectComponent]});
     const fixture = TestBed.createComponent(ArSelectComponent);
     const select = fixture.componentInstance as ArSelectComponent<{id:number,label:string}>;
     select.options = Array.from({length:10000},(_,id)=>({id,label:'Item #'+id}));

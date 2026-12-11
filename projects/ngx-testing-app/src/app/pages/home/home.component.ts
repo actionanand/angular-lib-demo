@@ -12,7 +12,6 @@ import { NgTemplateOutlet } from '@angular/common';
     selector: 'app-home',
     templateUrl: './home.component.html',
     styleUrls: ['./home.component.scss'],
-    standalone: true,
     imports: [BgSvgComponent, MdInputComponent, MdInputRefDirective, InputComponent, SvgInputRefDirective, SvgIconComponent, NgTemplateOutlet]
 })
 export class HomeComponent implements OnInit {

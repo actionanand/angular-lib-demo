@@ -6,18 +6,18 @@
 
 ## Compatibility
 
-Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
+Version 19.0.0 targets Angular 19.2.25 through the end of the 19.2 patch line. It ships standalone declarations and partial Ivy. Angular 19 is a historical, unsupported release. The install commands apply after publication.
 
 ## Install
 
 ```bash
-npm install @ng-ar/md-input@18.0.0
+npm install @ng-ar/md-input@19.0.0
 ```
 
-To follow the Angular 18 release line after the tag is available:
+To follow the Angular 19 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/md-input@angular-18
+npm install @ng-ar/md-input@angular-19
 ```
 
 ## Standalone usage (recommended)
@@ -36,28 +36,17 @@ export class ExampleComponent {}
 
 Import both declarations so projected native inputs keep focus tracking.
 
-## NgModule compatibility
+## Upgrade from Angular 18
 
-Import `MdInputModule` from `@ng-ar/md-input` for the original module-based integration.
-
-
-Import MdInputModule into the NgModule that owns your form:
+Replace `MdInputModule` with direct imports of the standalone declarations used by the consuming feature. Import `FormsModule` or `ReactiveFormsModule` if the feature uses Angular Forms. Existing NgModule applications put the same declarations in their `imports`.
 
 ```typescript
 import { NgModule } from '@angular/core';
-import { MdInputModule } from '@ng-ar/md-input';
+import { MdInputComponent, InputRefDirective } from '@ng-ar/md-input';
 
-@NgModule({ imports: [MdInputModule] })
-export class FormFeatureModule {}
+@NgModule({ imports: [MdInputComponent, InputRefDirective] })
+export class FeatureModule {}
 ```
-
-Load the Material Icons font in your application's index.html (or host the font locally):
-
-```html
-<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
-```
-
-This package uses Material Icons, not Angular Material form fields. It does not require @angular/material.
 
 ## Basic usage
 
@@ -87,6 +76,8 @@ email = new FormControl('', { nonNullable: true, validators: [Validators.require
 </ng-ar-md-input>
 ```
 
+For TypeScript use, read the projected directive with `component.inputEl()`. It is available after projection and can be undefined when the native input is absent. Native focus, Angular Forms bindings and template selectors use the same API as Angular 18.
+
 ## Inputs and styling
 
 | Input | Default | Purpose |
@@ -109,10 +100,10 @@ Use the built-in green theme on an ancestor:
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/md-input/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-19/projects/md-input/LICENSE) included with the package.

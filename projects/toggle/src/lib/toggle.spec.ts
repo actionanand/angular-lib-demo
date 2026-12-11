@@ -1,12 +1,10 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ArToggleModule } from './toggle.module';
-import { ArToggleComponent } from './toggle';
+import { ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent } from './toggle';
 @Component({
     template: '<ng-ar-toggle [formControl]="control" [compound]="true"><ng-ar-toggle-button></ng-ar-toggle-button><div><ng-ar-toggle-on>Enabled</ng-ar-toggle-on><ng-ar-toggle-off>Disabled</ng-ar-toggle-off></div></ng-ar-toggle>',
-    standalone: true,
-    imports: [ArToggleModule, ReactiveFormsModule]
+    imports: [ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent, ReactiveFormsModule]
 })
 class Host { control = new FormControl(false,{nonNullable:true}); }
 describe('ArToggle', () => {
@@ -34,7 +32,7 @@ describe('ArToggle', () => {
     expect(formChanged).toHaveBeenCalledOnceWith(true);
   });
   it('updates nested content and forms, and disables the switch', () => {
-    TestBed.configureTestingModule({ imports: [ArToggleModule, ReactiveFormsModule, Host] });
+    TestBed.configureTestingModule({ imports: [ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent, ReactiveFormsModule, Host] });
     const fixture = TestBed.createComponent(Host); fixture.detectChanges();
     const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
     expect(fixture.nativeElement.textContent).toContain('Disabled');

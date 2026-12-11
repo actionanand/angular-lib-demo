@@ -4,7 +4,6 @@ import { ArAncestorClassDirective, ArAutofocusDirective, ArClickOutsideDirective
 
 @Component({
     selector: 'app-directives-demo', templateUrl: './directives-demo.html',
-    standalone: true,
     imports: [ArAncestorClassDirective, ArAutofocusDirective, ArClickOutsideDirective, ArPointerComponent, ArPointerTrackerDirective, DecimalPipe]
 })
 export class DirectivesDemoComponent {

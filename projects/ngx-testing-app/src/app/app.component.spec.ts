@@ -1,3 +1,4 @@
+import { DemoArrowVisibilityComponent } from './pages/popover-demo/popover-demo.component';
 import { Component } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -6,8 +7,7 @@ import { AppComponent } from './app.component';
 import { routes } from './app.routes';
 
 @Component({
-    template: '<p>Home route</p>',
-    standalone: true
+    template: '<p>Home route</p>'
 })
 class TestHomeComponent {}
 
@@ -52,5 +52,21 @@ describe('lazy demo routes', () => {
     const harness = await RouterTestingHarness.create('/select');
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Select Library');
     expect(harness.routeNativeElement?.textContent).toContain('Select item #42');
+  });
+});
+
+describe('Popover demo arrow model', () => {
+  it('accepts an input update and emits one synchronous change from its checkbox', () => {
+    const fixture = TestBed.createComponent(DemoArrowVisibilityComponent);
+    const emitted = jasmine.createSpy('visibleChange');
+    fixture.componentInstance.visible.subscribe(emitted);
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+    const checkbox = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(checkbox.checked).toBeFalse();
+    expect(emitted).not.toHaveBeenCalled();
+    checkbox.click();
+    expect(fixture.componentInstance.visible()).toBeTrue();
+    expect(emitted).toHaveBeenCalledOnceWith(true);
   });
 });

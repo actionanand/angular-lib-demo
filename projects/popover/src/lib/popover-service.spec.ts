@@ -2,11 +2,10 @@ import { ApplicationRef, Component, inject } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ConnectedPosition, OverlayContainer } from '@angular/cdk/overlay';
 import { NoopAnimationsModule, provideNoopAnimations } from '@angular/platform-browser/animations';
-import { ArPopoverModule } from './popover-module';
 import { AR_POPOVER_DATA, ArPopoverRef, ArPopoverService } from './popover-service';
 
 @Component({
-  standalone: true,
+
   template: '<button (click)="ref.close(data)">Finish {{ data }}</button>'
 })
 class StandalonePopoverContent {
@@ -70,7 +69,7 @@ describe('ArPopoverService', () => {
     }
   });
   it('renders text and returns the explicit close result only once', () => {
-    TestBed.configureTestingModule({imports:[ArPopoverModule, NoopAnimationsModule]});
+    TestBed.configureTestingModule({imports:[NoopAnimationsModule]});
     const origin = document.createElement('button');
     document.body.appendChild(origin);
     const service = TestBed.inject(ArPopoverService);

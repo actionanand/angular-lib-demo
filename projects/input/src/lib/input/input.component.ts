@@ -1,7 +1,5 @@
 /* eslint-disable @angular-eslint/component-selector */
-/* eslint-disable @typescript-eslint/no-empty-function */
-/* eslint-disable @angular-eslint/no-empty-lifecycle-method */
-import { Component, ContentChild, HostBinding, Input, OnInit } from '@angular/core';
+import { AfterContentInit, Component, Input, contentChild } from '@angular/core';
 
 import { SvgIconRegistryService, SvgIconComponent } from '@ng-ar/svg-icon';
 
@@ -18,16 +16,16 @@ const SVG_ICONS = [
     selector: 'ng-ar-input',
     templateUrl: './input.component.html',
     styleUrls: ['./input.component.scss'],
-    standalone: true,
+    host: { '[class.input-focus]': 'isInputFocus' },
     imports: [SvgIconComponent, NgClass]
 })
-export class InputComponent implements OnInit {
+export class InputComponent implements AfterContentInit {
   @Input() icon: string  = i.WRITING_HAND.icon;
   @Input() src!: string;
   @Input() isSrcUrl: boolean = false;
   @Input() isIconColorChange: boolean = true;
- 
-  @ContentChild(InputRefDirective) inputEl!: InputRefDirective;
+
+  readonly inputEl = contentChild(InputRefDirective);
 
   constructor(private iconRegServ: SvgIconRegistryService) {
     SVG_ICONS.forEach(icon => {
@@ -35,18 +33,14 @@ export class InputComponent implements OnInit {
     });
   }
 
-  ngOnInit(): void {}
-
   ngAfterContentInit(): void {
-    // console.log(this.inputEl);
-    if (!this.inputEl) {
+    if (!this.inputEl()) {
       console.error('"ng-ar-input" needed an "input" element inside.');
     }
   }
 
-  @HostBinding('class.input-focus')
   get isInputFocus() {
-    return this.inputEl ? this.inputEl.focus : false;
+    return this.inputEl()?.focus ?? false;
   }
 
 }

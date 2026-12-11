@@ -4,18 +4,18 @@
 
 Reusable click-outside, autofocus, ancestor class and pointer behaviors.
 
-## Install (Angular 18.2)
+## Install (Angular 19.2)
 
-Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
+Version 19.0.0 targets Angular 19.2.25 through the end of the 19.2 patch line. It ships standalone declarations and partial Ivy. Angular 19 is a historical, unsupported release. The install commands apply after publication.
 
 ```bash
-npm install @ng-ar/directives@18.0.0
+npm install @ng-ar/directives@19.0.0
 ```
 
-To follow the Angular 18 release line after the tag is available:
+To follow the Angular 19 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/directives@angular-18
+npm install @ng-ar/directives@angular-19
 ```
 
 ## Standalone usage (recommended)
@@ -34,12 +34,19 @@ export class ExampleComponent {}
 
 Import the directives and pointer component used by your template.
 
-## NgModule compatibility
+## Upgrade from Angular 18
 
-Import `ArDirectivesModule` from `@ng-ar/directives` for the original module-based integration.
+Replace `ArDirectivesModule` with direct imports of the standalone declarations used by the consuming feature. Existing NgModule applications put the same declarations in their `imports`.
 
+```typescript
+import { NgModule } from '@angular/core';
+import { ArAutofocusDirective, ArClickOutsideDirective, ArAncestorClassDirective, ArPointerTrackerDirective, ArPointerComponent } from '@ng-ar/directives';
 
-Import `ArDirectivesModule` from `@ng-ar/directives` into the consuming NgModule. For Angular Forms examples, also import FormsModule or ReactiveFormsModule in the consuming module.
+@NgModule({ imports: [ArAutofocusDirective, ArClickOutsideDirective, ArAncestorClassDirective, ArPointerTrackerDirective, ArPointerComponent] })
+export class FeatureModule {}
+```
+
+Use `directive.arClickOutsideEnabled()`, `arAutofocus()`, `arAutofocusDelay()`, `arAncestorClass()` and `arAncestorSelector()` for TypeScript reads. Update those values by changing the bound expression or with `componentRef.setInput(...)` in a test host, and keep the existing template binding names. The `arClickOutside` and `arPointerMove` emitters support `.subscribe(callback)`, with automatic cleanup when their owner is destroyed. They no longer expose RxJS EventEmitter methods. Read the pointer component’s optional projected template with `pointer.template()`.
 
 ## Usage
 
@@ -79,10 +86,10 @@ Coordinates x/y are viewport-relative; localX/localY are host-relative. The poin
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/directives/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-19/projects/directives/LICENSE) included with the package.

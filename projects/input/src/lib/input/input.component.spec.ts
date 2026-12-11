@@ -1,17 +1,20 @@
+import { provideSvgIcons } from '@ng-ar/svg-icon';
+import { InputComponent } from './input.component';
+import { InputRefDirective } from '../directives/input-ref.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 
-import { InputModule } from '../input.module';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
 @Component({
-    template: '<ng-ar-input><input type="email" [formControl]="email"></ng-ar-input>',
-    standalone: true,
-    imports: [InputModule, ReactiveFormsModule]
+    template: '<ng-ar-input>@if (showInput) { <input type="email" [formControl]="email"> }</ng-ar-input>',
+    imports: [InputComponent, InputRefDirective, ReactiveFormsModule]
 })
 class TestHostComponent {
+  showInput = true;
   email = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] });
 }
 
@@ -20,12 +23,30 @@ describe('InputComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-    imports: [InputModule, ReactiveFormsModule, TestHostComponent],
-    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+    imports: [InputComponent, InputRefDirective, ReactiveFormsModule, TestHostComponent],
+    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting(), provideSvgIcons()]
 }).compileComponents();
 
     fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();
+  });
+
+  it('tracks projected input changes and keeps focus styling in sync', () => {
+    const wrapper = fixture.debugElement.query(By.directive(InputComponent));
+    const component = wrapper.componentInstance as InputComponent;
+    const input = wrapper.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(component.inputEl()).toBeDefined();
+    input.dispatchEvent(new FocusEvent('focus'));
+    fixture.detectChanges();
+    expect(wrapper.nativeElement.classList.contains('input-focus')).toBeTrue();
+
+    fixture.componentInstance.showInput = false;
+    fixture.detectChanges();
+    expect(component.inputEl()).toBeUndefined();
+    expect(wrapper.nativeElement.classList.contains('input-focus')).toBeFalse();
+    fixture.componentInstance.showInput = true;
+    fixture.detectChanges();
+    expect(component.inputEl()).toBeDefined();
   });
 
   it('should project an input and preserve reactive form validation', () => {

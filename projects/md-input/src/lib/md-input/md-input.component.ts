@@ -1,6 +1,4 @@
-/* eslint-disable @typescript-eslint/no-empty-function */
-/* eslint-disable @angular-eslint/no-empty-lifecycle-method */
-import { AfterContentInit, Component, ContentChild, HostBinding, Input, OnInit } from '@angular/core';
+import { AfterContentInit, Component, Input, contentChild } from '@angular/core';
 
 import { InputRefDirective } from '../directives/input-ref.directive';
 
@@ -8,24 +6,19 @@ import { InputRefDirective } from '../directives/input-ref.directive';
     selector: 'ng-ar-md-input',
     templateUrl: './md-input.component.html',
     styleUrls: ['./md-input.component.scss'],
-    standalone: true
+    host: { '[class.input-focus]': 'isInputFocus' }
 })
-export class MdInputComponent implements OnInit, AfterContentInit {
+export class MdInputComponent implements AfterContentInit {
   @Input() icon  = 'edit';
-  @ContentChild(InputRefDirective) inputEl!: InputRefDirective;
-  
-  constructor() {}
-
-  ngOnInit(): void {}
+  readonly inputEl = contentChild(InputRefDirective);
 
   ngAfterContentInit(): void {
-    if (!this.inputEl) {
+    if (!this.inputEl()) {
       console.error('"ng-ar-md-input" needed an "input" element inside.');
     }
   }
 
-  @HostBinding('class.input-focus')
   get isInputFocus() {
-    return this.inputEl ? this.inputEl.focus : false;
+    return this.inputEl()?.focus ?? false;
   }
 }

@@ -1,19 +1,19 @@
 {
   "name": "@ng-ar/bg-svg",
-  "version": "18.0.0",
+  "version": "19.0.0",
   "license": "MIT",
   "keywords": [
     "Angular",
-    "Angular18",
+    "Angular19",
     "angular_svg",
     "svg",
     "svg_background"
   ],
   "author": "Anand Raja",
   "peerDependencies": {
-    "@angular/common": "~18.2.14",
-    "@angular/core": "~18.2.14",
-    "@angular/platform-browser": "~18.2.14"
+    "@angular/common": "~19.2.25",
+    "@angular/core": "~19.2.25",
+    "@angular/platform-browser": "~19.2.25"
   },
   "dependencies": {
     "tslib": "^2.3.0"

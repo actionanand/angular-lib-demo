@@ -8,7 +8,6 @@ import { NgStyle } from '@angular/common';
     selector: 'ng-ar-bg-svg',
     templateUrl: './bg-svg.component.html',
     styleUrls: ['./bg-svg.component.scss'],
-    standalone: true,
     imports: [NgStyle]
 })
 export class BgSvgComponent {

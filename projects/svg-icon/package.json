@@ -1,17 +1,17 @@
 {
   "name": "@ng-ar/svg-icon",
-  "version": "18.0.0",
+  "version": "19.0.0",
   "license": "MIT",
   "keywords": [
     "Angular",
-    "Angular18",
+    "Angular19",
     "angular_svg_icon",
     "svg_icon"
   ],
   "author": "Anand Raja",
   "peerDependencies": {
-    "@angular/common": "~18.2.14",
-    "@angular/core": "~18.2.14",
+    "@angular/common": "~19.2.25",
+    "@angular/core": "~19.2.25",
     "rxjs": "^7.8.2"
   },
   "dependencies": {

@@ -10,7 +10,6 @@ export interface ArSelectOptionContext<T> { $implicit: T; index: number; selecte
     templateUrl: './select.component.html',
     styleUrls: ['./select.component.scss'],
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArSelectComponent), multi: true }],
-    standalone: true,
     imports: [CdkOverlayOrigin, NgTemplateOutlet, CdkConnectedOverlay, CdkVirtualScrollViewport, CdkFixedSizeVirtualScroll, CdkVirtualForOf]
 })
 export class ArSelectComponent<T = unknown> implements ControlValueAccessor {

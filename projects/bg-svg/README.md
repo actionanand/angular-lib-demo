@@ -6,18 +6,18 @@
 
 ## Compatibility
 
-Version 18.0.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
+Version 19.0.0 targets Angular 19.2.25 through the end of the 19.2 patch line. It ships standalone declarations and partial Ivy. Angular 19 is a historical, unsupported release. The install commands apply after publication.
 
 ## Install
 
 ```bash
-npm install @ng-ar/bg-svg@18.0.0
+npm install @ng-ar/bg-svg@19.0.0
 ```
 
-To follow the Angular 18 release line after the tag is available:
+To follow the Angular 19 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/bg-svg@angular-18
+npm install @ng-ar/bg-svg@angular-19
 ```
 
 ## Standalone usage (recommended)
@@ -36,16 +36,15 @@ export class ExampleComponent {}
 
 The background is CSS-based and requires no HTTP provider.
 
-## NgModule compatibility
+## Upgrade from Angular 18
 
-Import `BgSvgModule` from `@ng-ar/bg-svg` for the original module-based integration.
-
+Replace `BgSvgModule` with direct imports of the standalone declarations used by the consuming feature. Existing NgModule applications put the same declarations in their `imports`.
 
 ```typescript
 import { NgModule } from '@angular/core';
-import { BgSvgModule } from '@ng-ar/bg-svg';
+import { BgSvgComponent } from '@ng-ar/bg-svg';
 
-@NgModule({ imports: [BgSvgModule] })
+@NgModule({ imports: [BgSvgComponent] })
 export class FeatureModule {}
 ```
 
@@ -88,10 +87,10 @@ The component computes background styles on initialization. Dynamic changes to t
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/bg-svg/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-19/projects/bg-svg/LICENSE) included with the package.

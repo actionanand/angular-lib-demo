@@ -1,42 +1,47 @@
-import { AfterViewInit, Directive, ElementRef, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, Renderer2, SimpleChanges, signal } from '@angular/core';
+import { AfterViewInit, DestroyRef, Directive, ElementRef, OnChanges, OnDestroy, Renderer2, SimpleChanges, signal, input, output, inject } from '@angular/core';
 
-@Directive({ standalone: true, selector: '[arClickOutside]' })
+@Directive({ selector: '[arClickOutside]', host: { '(document:click)': 'handle($event)' } })
 export class ArClickOutsideDirective {
-  @Input() arClickOutsideEnabled = true;
-  @Output() arClickOutside = new EventEmitter<MouseEvent>();
-  constructor(private host: ElementRef<HTMLElement>) {}
-  @HostListener('document:click', ['$event'])
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  readonly arClickOutsideEnabled = input(true);
+  readonly arClickOutside = output<MouseEvent>();
   handle(event: MouseEvent): void {
-    if (this.arClickOutsideEnabled && !event.composedPath().includes(this.host.nativeElement)) {
+    if (this.arClickOutsideEnabled() && !event.composedPath().includes(this.host.nativeElement)) {
       this.arClickOutside.emit(event);
     }
   }
 }
 
-@Directive({ standalone: true, selector: '[arAutofocus]' })
-export class ArAutofocusDirective implements AfterViewInit, OnChanges, OnDestroy {
-  @Input() arAutofocus = true;
-  @Input() arAutofocusDelay = 0;
+@Directive({ selector: '[arAutofocus]' })
+export class ArAutofocusDirective implements AfterViewInit, OnChanges {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  readonly arAutofocus = input(true);
+  readonly arAutofocusDelay = input(0);
   private ready = false;
   private timer?: ReturnType<typeof setTimeout>;
-  constructor(private host: ElementRef<HTMLElement>) {}
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+  }
   ngAfterViewInit(): void { this.ready = true; this.schedule(); }
   ngOnChanges(): void { if (this.ready) this.schedule(); }
   private schedule(): void {
     clearTimeout(this.timer);
-    if (this.arAutofocus) this.timer = setTimeout(() => this.host.nativeElement.focus(), Math.max(0, this.arAutofocusDelay));
+    if (this.arAutofocus()) this.timer = setTimeout(() => this.host.nativeElement.focus(), Math.max(0, this.arAutofocusDelay()));
   }
-  ngOnDestroy(): void { clearTimeout(this.timer); }
 }
 
-@Directive({ standalone: true, selector: '[arAncestorClass]' })
+@Directive({ selector: '[arAncestorClass]' })
 export class ArAncestorClassDirective implements AfterViewInit, OnChanges, OnDestroy {
-  @Input() arAncestorClass = '';
-  @Input() arAncestorSelector = '';
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly renderer = inject(Renderer2);
+
+  readonly arAncestorClass = input('');
+  readonly arAncestorSelector = input('');
   private target: Element | null = null;
   private added: string[] = [];
   private ready = false;
-  constructor(private host: ElementRef<HTMLElement>, private renderer: Renderer2) {}
   ngAfterViewInit(): void { this.ready = true; this.apply(); }
   ngOnChanges(_changes: SimpleChanges): void { if (this.ready) this.apply(); }
   private cleanup(): void {
@@ -47,11 +52,12 @@ export class ArAncestorClassDirective implements AfterViewInit, OnChanges, OnDes
   private apply(): void {
     this.cleanup();
     const parent = this.host.nativeElement.parentElement;
-    if (!parent || !this.arAncestorSelector) return;
-    try { this.target = parent.closest(this.arAncestorSelector); } catch { return; }
+    const arAncestorSelector = this.arAncestorSelector();
+    if (!parent || !arAncestorSelector) return;
+    try { this.target = parent.closest(arAncestorSelector); } catch { return; }
     if (!this.target) return;
     const target = this.target;
-    this.added = this.arAncestorClass.trim().split(/\s+/).filter(name => name && !target.classList.contains(name));
+    this.added = this.arAncestorClass().trim().split(/\s+/).filter(name => name && !target.classList.contains(name));
     this.added.forEach(name => this.renderer.addClass(target, name));
   }
   ngOnDestroy(): void { this.cleanup(); }
@@ -61,14 +67,18 @@ export interface ArPointerPosition {
   x: number; y: number; localX: number; localY: number; pointerType: string;
 }
 
-@Directive({ standalone: true, selector: '[arPointerTracker]', exportAs: 'arPointerTracker' })
+@Directive({
+  selector: '[arPointerTracker]',
+  exportAs: 'arPointerTracker',
+  host: { '(pointermove)': 'move($event)' },
+})
 export class ArPointerTrackerDirective {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   private readonly positionState = signal<ArPointerPosition>({ x: 0, y: 0, localX: 0, localY: 0, pointerType: 'mouse' });
   get position(): ArPointerPosition { return this.positionState(); }
   set position(value: ArPointerPosition) { this.positionState.set(value); }
-  @Output() arPointerMove = new EventEmitter<ArPointerPosition>();
-  constructor(private host: ElementRef<HTMLElement>) {}
-  @HostListener('pointermove', ['$event'])
+  readonly arPointerMove = output<ArPointerPosition>();
   move(event: PointerEvent): void {
     const rect = this.host.nativeElement.getBoundingClientRect();
     this.position = { x: event.clientX, y: event.clientY, localX: event.clientX - rect.left, localY: event.clientY - rect.top, pointerType: event.pointerType };

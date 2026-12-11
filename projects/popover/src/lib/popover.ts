@@ -39,7 +39,6 @@ import { ActivePopoverArrow } from './popover-interfaces';
         transformPopover
     ],
     exportAs: 'arPopover',
-    standalone: true,
     imports: [NgClass, NgStyle, CdkTrapFocus, PopoverArrow]
 })
 export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-line:component-class-suffix

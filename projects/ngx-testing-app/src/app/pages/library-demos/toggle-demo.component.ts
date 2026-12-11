@@ -4,7 +4,6 @@ import { ArToggleActionDirective, ArToggleButtonComponent, ArToggleComponent, Ar
 
 @Component({
     selector: 'app-toggle-demo', templateUrl: './toggle-demo.html',
-    standalone: true,
     imports: [ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent, ArToggleActionDirective, ReactiveFormsModule]
 })
 export class ToggleDemoComponent {

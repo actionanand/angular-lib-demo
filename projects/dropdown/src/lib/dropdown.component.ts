@@ -13,7 +13,6 @@ export interface ArDropdownOptionContext<T> {
     templateUrl: './dropdown.component.html',
     styleUrls: ['./dropdown.component.scss'],
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArDropdownComponent), multi: true }],
-    standalone: true,
     imports: [NgTemplateOutlet]
 })
 export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, DoCheck {

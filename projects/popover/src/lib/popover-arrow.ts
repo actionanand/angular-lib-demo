@@ -13,7 +13,7 @@ export function getPopoverArrowEdge(pair: ConnectedPosition, rtl: boolean): Popo
 
 @Component({
   selector: 'ng-ar-popover-arrow',
-  standalone: true,
+
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'class': 'ng-ar-popover-direction-arrow',

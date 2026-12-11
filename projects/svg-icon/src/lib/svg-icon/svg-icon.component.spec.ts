@@ -1,7 +1,9 @@
+import { of } from 'rxjs';
+import { SvgLoader } from '../services/svg-loader/svg-loader';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { provideSvgIcons, SvgIconModule } from '../svg-icon.module';
+import { provideSvgIcons } from '../svg-icon.providers';
 import { SvgIconComponent } from './svg-icon.component';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
@@ -11,8 +13,8 @@ describe('SvgIconComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-    imports: [SvgIconModule.forRoot()],
-    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+    imports: [SvgIconComponent],
+    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting(), provideSvgIcons()]
 })
     .compileComponents();
   });
@@ -29,6 +31,26 @@ describe('SvgIconComponent', () => {
 });
 
 describe('standalone SVG icon providers', () => {
+  it('uses the configured loader through a shared registry without configuring HTTP', () => {
+    const getSvg = jasmine.createSpy('getSvg').and.returnValue(
+      of('<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>')
+    );
+    class CustomSvgLoader implements SvgLoader {
+      getSvg(url: string) { return getSvg(url); }
+    }
+    TestBed.configureTestingModule({
+      imports: [SvgIconComponent],
+      providers: [provideSvgIcons({loader: {provide: SvgLoader, useClass: CustomSvgLoader}})]
+    });
+    for (let i = 0; i < 2; i++) {
+      const fixture = TestBed.createComponent(SvgIconComponent);
+      fixture.componentRef.setInput('src', '/custom.svg');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('rect')).not.toBeNull();
+    }
+    expect(getSvg).toHaveBeenCalledOnceWith('/custom.svg');
+  });
+
   it('shares a registry and fetches the same icon once', () => {
     TestBed.configureTestingModule({
       imports: [SvgIconComponent],

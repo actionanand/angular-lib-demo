@@ -1,12 +1,10 @@
 import { Component, ViewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule, FormControl } from '@angular/forms';
-import { ArDropdownModule } from './dropdown.module';
 import { ArDropdownComponent } from './dropdown.component';
 @Component({
     template: '<ng-ar-dropdown [options]="options" [formControl]="control" [optionDisabled]="disabled"><ng-template #optionTemplate let-item>Custom {{ item }}</ng-template></ng-ar-dropdown>',
-    standalone: true,
-    imports: [ArDropdownModule, ReactiveFormsModule]
+    imports: [ArDropdownComponent, ReactiveFormsModule]
 })
 class Host {
   options = ['A','B','C'];
@@ -16,7 +14,7 @@ class Host {
 }
 describe('ArDropdown', () => {
   it('renders custom options, skips disabled values and updates the form', () => {
-    TestBed.configureTestingModule({ imports: [ArDropdownModule, ReactiveFormsModule, Host] });
+    TestBed.configureTestingModule({ imports: [ArDropdownComponent, ReactiveFormsModule, Host] });
     const fixture = TestBed.createComponent(Host); fixture.detectChanges();
     const host = fixture.componentInstance;
     host.dropdown.open(); fixture.detectChanges();
@@ -28,7 +26,7 @@ describe('ArDropdown', () => {
   });
 
   it('keeps the panel open when focus moves from the trigger to an option', () => {
-    TestBed.configureTestingModule({ imports: [ArDropdownModule, ReactiveFormsModule, Host] });
+    TestBed.configureTestingModule({ imports: [ArDropdownComponent, ReactiveFormsModule, Host] });
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;

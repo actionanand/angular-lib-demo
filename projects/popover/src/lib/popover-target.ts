@@ -3,8 +3,7 @@ import { Directive, ElementRef } from '@angular/core';
 
 @Directive({
     selector: 'ng-ar-popover-target, [arPopoverTarget]',
-    exportAs: 'arPopoverTarget',
-    standalone: true
+    exportAs: 'arPopoverTarget'
 })
 export class ArPopoverTarget { // tslint:disable-line:directive-class-suffix
 

@@ -4,20 +4,20 @@
 
 `@ng-ar/popover` provides anchored floating panels using Angular CDK. It supports click, hover, manual opening, custom positions, shared targets, focus trapping, scroll strategies, and rich projected HTML. Angular Material is optional.
 
-## Install (Angular 18.2)
+## Install (Angular 19.2)
 
-Version 18.1.0 targets Angular 18.2.14 through the end of the 18.2 patch line, with standalone declarations, compatibility NgModules and partial Ivy. Angular 18 is a historical, unsupported release. The commands below apply after publication.
+Version 19.0.0 targets Angular 19.2.25 through the end of the 19.2 patch line. It ships standalone declarations and partial Ivy. Angular 19 is a historical, unsupported release. The install commands apply after publication.
 
 ```bash
-npm install @angular/cdk@18.2.14
-npm install @ng-ar/popover@18.1.0
+npm install @angular/cdk@19.2.19
+npm install @ng-ar/popover@19.0.0
 ```
 
-To follow the Angular 18 release line after the tag is available:
+To follow the Angular 19 release line after the tag is available:
 
 ```bash
-npm install @angular/cdk@18.2.14
-npm install @ng-ar/popover@angular-18
+npm install @angular/cdk@19.2.19
+npm install @ng-ar/popover@angular-19
 ```
 
 ## Standalone usage (recommended)
@@ -41,28 +41,23 @@ export class ExampleComponent {}
 
 Configure `provideAnimations()` or `provideNoopAnimations()` in the providers passed to `bootstrapApplication`. Include the CDK overlay CSS from the setup below. Inject `ArPopoverService` for text, template, and component content.
 
-## NgModule compatibility
+## Upgrade from Angular 18
 
-Import `ArPopoverModule` from `@ng-ar/popover` for the original module-based integration.
+Replace `ArPopoverModule` with direct imports of the standalone declarations used by the consuming feature. Existing NgModule applications put the same declarations in their `imports`.
 
+```typescript
+import { NgModule } from '@angular/core';
+import { ArPopover, ArPopoverTrigger, ArPopoverTarget } from '@ng-ar/popover';
 
-Use compatible Angular 18.2 framework packages. Include the CDK overlay stylesheet in the application's global styles (Angular Material themes already supply structural overlay styles):
+@NgModule({ imports: [ArPopover, ArPopoverTrigger, ArPopoverTarget] })
+export class FeatureModule {}
+```
+
+Include the CDK overlay stylesheet in the global styles. Configure browser animations using `provideAnimations()` for a standalone application or `BrowserAnimationsModule` in a root NgModule.
 
 ```scss
 @import '@angular/cdk/overlay-prebuilt.css';
 ```
-
-## Module setup
-
-```typescript
-import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { ArPopoverModule } from '@ng-ar/popover';
-
-// Root NgModule imports:
-imports: [BrowserAnimationsModule, ArPopoverModule]
-```
-
-Import ArPopoverModule in the feature NgModule owning the consuming component. Use NoopAnimationsModule instead of BrowserAnimationsModule when animations are not wanted.
 
 ## Arrows and surface styling
 
@@ -266,10 +261,10 @@ The service traps focus and repositions on scroll. The reference exposes `overla
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-18/projects/popover/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-19/projects/popover/LICENSE) included with the package.

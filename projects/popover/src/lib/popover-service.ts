@@ -83,7 +83,6 @@ export class ArPopoverRef<D = unknown, R = unknown> {
     `,
     styleUrls: ['./popover.scss', './popover-service.scss'],
     encapsulation: ViewEncapsulation.None,
-    standalone: true,
     imports: [CdkTrapFocus, NgTemplateOutlet, NgComponentOutlet, PopoverArrow]
 })
 export class ArPopoverContentComponent {

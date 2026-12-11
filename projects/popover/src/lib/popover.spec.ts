@@ -2,7 +2,6 @@ import { Component, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { OverlayContainer } from '@angular/cdk/overlay';
-import { ArPopoverModule } from './popover-module';
 import { ArPopoverTrigger } from './popover-trigger';
 import { ArPopover } from './popover';
 
@@ -15,8 +14,7 @@ import { ArPopover } from './popover';
       [arPopoverShowArrow]="panelArrow" [arPopoverArrowWidth]="width" [arPopoverArrowColor]="arrowColor">
       <button class="panel-action">Action</button>
     </ng-ar-popover>`,
-    standalone: true,
-    imports: [ArPopoverModule]
+    imports: [ArPopover, ArPopoverTrigger]
 })
 class HostComponent {
   @ViewChild('trigger') trigger!: ArPopoverTrigger;
@@ -35,7 +33,7 @@ describe('Popover', () => {
   let fixture: ComponentFixture<HostComponent>;
   let overlay: OverlayContainer;
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [ArPopoverModule, NoopAnimationsModule, HostComponent] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [ArPopover, ArPopoverTrigger, NoopAnimationsModule, HostComponent] }).compileComponents();
     overlay = TestBed.inject(OverlayContainer);
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();

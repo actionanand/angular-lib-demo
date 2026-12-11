@@ -4,7 +4,6 @@ import { ArDropdownComponent } from '@ng-ar/dropdown';
 
 @Component({
     selector: 'app-dropdown-demo', templateUrl: './dropdown-demo.html',
-    standalone: true,
     imports: [ArDropdownComponent, ReactiveFormsModule]
 })
 export class DropdownDemoComponent {
