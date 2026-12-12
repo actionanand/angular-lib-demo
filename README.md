@@ -1,6 +1,6 @@
 # Angular Library Demo
 
-All nine libraries target Angular 21.2 from 21.2.27. The demo uses Angular 21’s default zoneless change detection. The libraries support both zoneless and Zone.js applications.
+All nine libraries target Angular 22 from 22.0.0. The demo uses Angular 22’s default zoneless and OnPush behavior. Workspace builds support the official Node.js 22, 24 and 26 lines, with Node 24 LTS pinned in `.nvmrc`.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
@@ -11,6 +11,7 @@ All nine libraries target Angular 21.2 from 21.2.27. The demo uses Angular 21’
 - [Angular 19 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19)
 - [Angular 20 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-20)
 - [Angular 21 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21)
+- [Angular 22 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-22)
 
 ## npm libraries
 
@@ -30,17 +31,21 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | `@ng-ar/toggle` | Simple and compound accessible switches | `ArToggleComponent` | [Usage](projects/toggle/README.md) |
 | `@ng-ar/directives` | Click outside, focus, ancestor class and pointer tracking | `ArClickOutsideDirective` | [Usage](projects/directives/README.md) |
 
-All nine packages are prepared for 21.0.0. After publication, install the exact versions or use the `angular-21` distribution tag. Historical versions remain available on their major-specific tags.
+All nine packages are prepared for 22.0.0. After publication, install the exact versions or use the `angular-22` distribution tag. Historical versions remain available on their major-specific tags.
 
 ```bash
-npm install @ng-ar/svg-icon@21.0.0 @ng-ar/md-input@21.0.0 @ng-ar/input@21.0.0 @ng-ar/bg-svg@21.0.0 @ng-ar/popover@21.0.0 @ng-ar/dropdown@21.0.0 @ng-ar/select@21.0.0 @ng-ar/toggle@21.0.0 @ng-ar/directives@21.0.0
+npm install @ng-ar/svg-icon@22.0.0 @ng-ar/md-input@22.0.0 @ng-ar/input@22.0.0 @ng-ar/bg-svg@22.0.0 @ng-ar/popover@22.0.0 @ng-ar/dropdown@22.0.0 @ng-ar/select@22.0.0 @ng-ar/toggle@22.0.0 @ng-ar/directives@22.0.0
 ```
 
 ```bash
-npm install @ng-ar/svg-icon@angular-21 @ng-ar/md-input@angular-21 @ng-ar/input@angular-21 @ng-ar/bg-svg@angular-21 @ng-ar/popover@angular-21 @ng-ar/dropdown@angular-21 @ng-ar/select@angular-21 @ng-ar/toggle@angular-21 @ng-ar/directives@angular-21
+npm install @ng-ar/svg-icon@angular-22 @ng-ar/md-input@angular-22 @ng-ar/input@angular-22 @ng-ar/bg-svg@angular-22 @ng-ar/popover@angular-22 @ng-ar/dropdown@angular-22 @ng-ar/select@angular-22 @ng-ar/toggle@angular-22 @ng-ar/directives@angular-22
 ```
 
-Popover and Select require Angular CDK 21.2.14 and its overlay stylesheet. See their READMEs for setup.
+Popover and Select require Angular CDK 22 and its overlay stylesheet. See their READMEs for setup.
+
+## Upgrade from Angular 21
+
+Use Angular 22 with TypeScript 6.0. The library READMEs cover signal inputs, outputs and Signal Forms. `npm run pack:libs` builds the publishable artifacts with Angular 22.0.0 in a temporary workspace. See the [migration report](documentation/ANGULAR-22-MIGRATION.md).
 
 ## Upgrade from Angular 20
 
@@ -56,7 +61,7 @@ Import the standalone declarations in place of the previous library NgModules. F
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and Vitest browser tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-21`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and Vitest browser tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-22`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
@@ -68,7 +73,7 @@ The standalone demo loads each route on demand and imports public standalone dec
 
 ## GitHub Pages deployment
 
-The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-21`, `upgrade/angular-20`, `upgrade/angular-19`, `upgrade/angular-18`, `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
+The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-22`, `upgrade/angular-21`, `upgrade/angular-20`, `upgrade/angular-19`, `upgrade/angular-18`, `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
 
 1. In GitHub **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
 2. In **Settings → Environments → github-pages → Deployment branches and tags**, select **Selected branches and tags** and add a **Branch** rule for `main-github`. Do not restrict the deployment to `gh-pages`. The previous deployment failed because GitHub only allowed the legacy `gh-pages` branch.

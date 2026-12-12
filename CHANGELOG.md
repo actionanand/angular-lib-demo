@@ -1,5 +1,11 @@
 # Changelog
 
+## 22.0.0
+
+- Upgrade all nine standalone libraries and the demo to Angular 22.
+- Adopt signal-based bindings and queries, functional injection, Service decorators, and Signal Forms.
+- Build release libraries at the Angular 22.0.0 compatibility floor and validate the workspace on Node.js 22, 24, and 26.
+
 ## 21.0.0
 
 - Upgrade all nine standalone libraries and the static demo to Angular 21.2.

@@ -11,3 +11,4 @@
 | 19 | [upgrade/angular-19](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19) | [Standalone-only libraries](ANGULAR-19-MODERNIZATION.md) and [migration validation](ANGULAR-19-MIGRATION.md) |
 | 20 | [upgrade/angular-20](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-20) | [Zoneless demo and native Popover motion](ANGULAR-20-MIGRATION.md) |
 | 21 | [upgrade/angular-21](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21) | [Default zoneless and Vitest browser testing](ANGULAR-21-MIGRATION.md) |
+| 22 | [upgrade/angular-22](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-22) | [Signal-first and supported Node matrix](ANGULAR-22-MIGRATION.md) |
