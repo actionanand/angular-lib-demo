@@ -1,19 +1,19 @@
 {
   "name": "@ng-ar/bg-svg",
-  "version": "19.0.0",
+  "version": "20.0.0",
   "license": "MIT",
   "keywords": [
     "Angular",
-    "Angular19",
+    "Angular20",
     "angular_svg",
     "svg",
     "svg_background"
   ],
   "author": "Anand Raja",
   "peerDependencies": {
-    "@angular/common": "~19.2.25",
-    "@angular/core": "~19.2.25",
-    "@angular/platform-browser": "~19.2.25"
+    "@angular/common": "~20.3.36",
+    "@angular/core": "~20.3.36",
+    "@angular/platform-browser": "~20.3.36"
   },
   "dependencies": {
     "tslib": "^2.3.0"

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { ConnectedPosition } from '@angular/cdk/overlay';
 
 export type PopoverArrowEdge = 'top' | 'bottom' | 'left' | 'right';
@@ -18,10 +18,10 @@ export function getPopoverArrowEdge(pair: ConnectedPosition, rtl: boolean): Popo
   host: {
     'class': 'ng-ar-popover-direction-arrow',
     'aria-hidden': 'true',
-    '[attr.data-edge]': 'edge',
-    '[attr.data-align]': 'align',
-    '[style.--ar-arrow-offset]': 'offset === undefined ? "50%" : offset + "px"',
-    '[style.--ar-arrow-fill]': 'color',
+    '[attr.data-edge]': 'edge()',
+    '[attr.data-align]': 'align()',
+    '[style.--ar-arrow-offset]': 'offset() === undefined ? "50%" : offset() + "px"',
+    '[style.--ar-arrow-fill]': 'color()',
   },
   template: `
     <svg viewBox="0 0 2 1" preserveAspectRatio="none" focusable="false">
@@ -31,8 +31,8 @@ export function getPopoverArrowEdge(pair: ConnectedPosition, rtl: boolean): Popo
   styleUrl: './popover-arrow.scss',
 })
 export class PopoverArrow {
-  @Input({required: true}) edge!: PopoverArrowEdge;
-  @Input() align: 'start' | 'end' = 'start';
-  @Input() offset?: number;
-  @Input() color = 'var(--ar-popover-background, #fff)';
+  readonly edge = input.required<PopoverArrowEdge>();
+  readonly align = input<'start' | 'end'>('start');
+  readonly offset = input<number>();
+  readonly color = input('var(--ar-popover-background, #fff)');
 }

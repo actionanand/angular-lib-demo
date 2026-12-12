@@ -1,8 +1,8 @@
-import { Inject, Injectable, InjectionToken, Optional, PLATFORM_ID, SkipSelf } from '@angular/core';
+import { Inject, Injectable, InjectionToken, Optional, PLATFORM_ID, SkipSelf, DOCUMENT } from '@angular/core';
 
 import { Observable, of as observableOf, throwError as observableThrowError } from 'rxjs';
 import { catchError, finalize, map, share, tap } from 'rxjs/operators';
-import { DOCUMENT } from '@angular/common';
+
 
 import { SvgLoader } from '../svg-loader/svg-loader';
 

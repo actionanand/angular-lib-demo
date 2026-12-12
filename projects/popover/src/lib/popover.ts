@@ -15,7 +15,6 @@ import {
   booleanAttribute
 } from '@angular/core';
 
-import { AnimationEvent } from '@angular/animations';
 
 import { coerceBooleanProperty } from '@angular/cdk/coercion';
 import { ESCAPE } from '@angular/cdk/keycodes';
@@ -23,7 +22,6 @@ import { ESCAPE } from '@angular/cdk/keycodes';
 import { ArPopoverPositionX, ArPopoverPositionY, ArPopoverTriggerEvent, ArPopoverScrollStrategy } from './popover-types';
 import { throwArPopoverInvalidPositionX, throwArPopoverInvalidPositionY } from './popover-errors';
 import { ArPopoverPanel } from './popover-interfaces';
-import { transformPopover } from './popover-animations';
 import { NgClass, NgStyle } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { PopoverArrow, PopoverArrowEdge } from './popover-arrow';
@@ -35,9 +33,6 @@ import { ActivePopoverArrow } from './popover-interfaces';
     styleUrls: ['./popover.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     encapsulation: ViewEncapsulation.None,
-    animations: [
-        transformPopover
-    ],
     exportAs: 'arPopover',
     imports: [NgClass, NgStyle, CdkTrapFocus, PopoverArrow]
 })
@@ -119,10 +114,6 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
 
   /** Config object to be passed into the popover's content ngStyle */
   public popoverContentStyles: Record<string, string> = {};
-
-  /** Emits the current animation state whenever it changes. */
-  _onAnimationStateChange = new EventEmitter<AnimationEvent>();
-
 
   /** Position of the popover in the X axis. */
   @Input('arPopoverPositionX')
@@ -208,7 +199,7 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   set closeOnClick(value: boolean) { this._closeOnClick = coerceBooleanProperty(value); }
 
   /**
-   * Disable animations of popover and all child elements
+   * Disable the panel’s native entry and exit animations
    * default: false
    */
   @Input('arPopoverDisableAnimation')
@@ -267,6 +258,7 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
 
   constructor(
     private _elementRef: ElementRef,
+    /** @deprecated The panel schedules its own change detection. */
     public zone: NgZone,
     private _changeDetectorRef: ChangeDetectorRef
   ) {

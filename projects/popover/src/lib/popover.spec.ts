@@ -1,6 +1,5 @@
-import { Component, ViewChild } from '@angular/core';
+import { Component, ViewChild, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { ArPopoverTrigger } from './popover-trigger';
 import { ArPopover } from './popover';
@@ -33,7 +32,7 @@ describe('Popover', () => {
   let fixture: ComponentFixture<HostComponent>;
   let overlay: OverlayContainer;
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [ArPopover, ArPopoverTrigger, NoopAnimationsModule, HostComponent] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [ArPopover, ArPopoverTrigger, HostComponent] }).compileComponents();
     overlay = TestBed.inject(OverlayContainer);
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
@@ -173,4 +172,25 @@ describe('Popover', () => {
     tick();
     expect(host.trigger.popoverOpen).toBeFalse();
   }));
+});
+
+describe('Popover with zoneless scheduling', () => {
+  it('renders an imperative overlay open and close without manually refreshing the fixture', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(HostComponent);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    const overlay = TestBed.inject(OverlayContainer).getContainerElement();
+
+    host.trigger.openPopover();
+    await fixture.whenStable();
+    expect(overlay.querySelector('.panel-action')).not.toBeNull();
+    expect(overlay.querySelector('ng-ar-popover-arrow')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('button').getAttribute('aria-expanded')).toBe('true');
+
+    host.trigger.closePopover();
+    await fixture.whenStable();
+    expect(overlay.querySelector('.panel-action')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button').getAttribute('aria-expanded')).toBe('false');
+  });
 });

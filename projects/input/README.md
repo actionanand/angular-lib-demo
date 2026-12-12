@@ -6,18 +6,18 @@
 
 ## Compatibility
 
-Version 19.0.0 targets Angular 19.2.25 through the end of the 19.2 patch line. It ships standalone declarations and partial Ivy. Angular 19 is a historical, unsupported release. The install commands apply after publication.
+Version 20.0.0 targets Angular 20.3.36 through the end of the 20.3 patch line. It ships standalone declarations and partial Ivy for zoneless and Zone.js applications. Angular 20 is a historical, unsupported release. The install commands apply after publication.
 
 ## Install
 
 ```bash
-npm install @ng-ar/svg-icon@19.0.0 @ng-ar/input@19.0.0
+npm install @ng-ar/svg-icon@20.0.0 @ng-ar/input@20.0.0
 ```
 
-To follow the Angular 19 release line after the tag is available:
+To follow the Angular 20 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/svg-icon@angular-19 @ng-ar/input@angular-19
+npm install @ng-ar/svg-icon@angular-20 @ng-ar/input@angular-20
 ```
 
 ## Standalone usage (recommended)
@@ -118,10 +118,10 @@ Place one native input inside the wrapper; use its own type, name, required, dis
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-20) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-19/projects/input/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-20/projects/input/LICENSE) included with the package.

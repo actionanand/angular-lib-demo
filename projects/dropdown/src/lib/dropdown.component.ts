@@ -20,7 +20,9 @@ export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, D
   @Input() placeholder = 'Select an option';
   @Input() label = '';
   @Input() labelKey = 'name';
-  @Input() disabled = false;
+  private readonly disabledState = signal(false);
+  @Input() get disabled(): boolean { return this.disabledState(); }
+  set disabled(value: boolean) { this.disabledState.set(value); }
   private readonly valueState = signal<T | null>(null);
   @Input() get value(): T | null { return this.valueState(); }
   set value(value: T | null) { this.valueState.set(value); }

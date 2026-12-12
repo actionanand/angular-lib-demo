@@ -3,8 +3,8 @@
        [class.ng-ar-popover-overlap]="overlapTrigger" [class.ng-ar-popover-surface]="surface"
        [attr.data-arrow-edge]="visibleArrowEdge" [style.--ar-arrow-size]="arrowSize + 'px'"
        [ngClass]="_classList" [ngStyle]="popoverPanelStyles" (keydown)="_handleKeydown($event)"
-       (click)="onClick()" (mouseover)="onMouseOver()" (mouseleave)="onMouseLeave()" [@.disabled]="disableAnimation"
-       [@transformPopover]="'enter'">
+       (click)="onClick()" (mouseover)="onMouseOver()" (mouseleave)="onMouseLeave()" [class.ng-ar-popover-no-motion]="disableAnimation"
+       animate.enter="ng-ar-popover-enter" animate.leave="ng-ar-popover-leave">
     <div class="ng-ar-popover-face">
       @if (visibleArrowEdge; as edge) {
         <ng-ar-popover-arrow [edge]="edge" [align]="arrowAlignment" [offset]="effectiveArrowOffset"

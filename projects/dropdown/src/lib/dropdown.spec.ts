@@ -1,3 +1,4 @@
+import { provideZonelessChangeDetection } from '@angular/core';
 import { Component, ViewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule, FormControl } from '@angular/forms';
@@ -62,5 +63,23 @@ describe('ArDropdown', () => {
     expect(options()[1]).toBe(first);
     expect(options()[2]).toBe(second);
     expect(document.activeElement).toBe(second);
+  });
+});
+
+describe('ArDropdownComponent with zoneless scheduling', () => {
+  it('renders programmatic forms disabled state', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ArDropdownComponent);
+    await fixture.whenStable();
+    const trigger = fixture.nativeElement.querySelector('.ar-dropdown-trigger') as HTMLButtonElement;
+    expect(trigger.disabled).toBeFalse();
+
+    fixture.componentInstance.setDisabledState(true);
+    await fixture.whenStable();
+    expect(trigger.disabled).toBeTrue();
+
+    fixture.componentInstance.setDisabledState(false);
+    await fixture.whenStable();
+    expect(trigger.disabled).toBeFalse();
   });
 });

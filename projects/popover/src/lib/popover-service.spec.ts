@@ -1,7 +1,6 @@
 import { ApplicationRef, Component, inject } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ConnectedPosition, OverlayContainer } from '@angular/cdk/overlay';
-import { NoopAnimationsModule, provideNoopAnimations } from '@angular/platform-browser/animations';
 import { AR_POPOVER_DATA, ArPopoverRef, ArPopoverService } from './popover-service';
 
 @Component({
@@ -15,7 +14,7 @@ class StandalonePopoverContent {
 
 describe('ArPopoverService', () => {
   it('follows each resolved connection edge and supports disabling the arrow', fakeAsync(() => {
-    TestBed.configureTestingModule({ providers: [provideNoopAnimations()] });
+    TestBed.configureTestingModule({});
     const origin = document.createElement('button');
     origin.style.cssText = 'position:fixed;top:45%;left:45%';
     document.body.appendChild(origin);
@@ -51,7 +50,7 @@ describe('ArPopoverService', () => {
   }));
 
   it('injects shared data and closes standalone component content without an NgModule', () => {
-    TestBed.configureTestingModule({ providers: [provideNoopAnimations()] });
+    TestBed.configureTestingModule({});
     const origin = document.createElement('button');
     document.body.appendChild(origin);
     try {
@@ -69,7 +68,7 @@ describe('ArPopoverService', () => {
     }
   });
   it('renders text and returns the explicit close result only once', () => {
-    TestBed.configureTestingModule({imports:[NoopAnimationsModule]});
+    TestBed.configureTestingModule({});
     const origin = document.createElement('button');
     document.body.appendChild(origin);
     const service = TestBed.inject(ArPopoverService);

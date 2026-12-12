@@ -21,26 +21,23 @@
   },
   "private": true,
   "engines": {
-    "node": "^22.0.0"
+    "node": "^22.12.0"
   },
   "dependencies": {
-    "@angular/cdk": "19.2.19",
-    "@angular/animations": "19.2.25",
-    "@angular/common": "19.2.25",
-    "@angular/compiler": "19.2.25",
-    "@angular/core": "19.2.25",
-    "@angular/forms": "19.2.25",
-    "@angular/platform-browser": "19.2.25",
-    "@angular/platform-browser-dynamic": "19.2.25",
-    "@angular/router": "19.2.25",
+    "@angular/cdk": "20.2.14",
+    "@angular/common": "20.3.36",
+    "@angular/compiler": "20.3.36",
+    "@angular/core": "20.3.36",
+    "@angular/forms": "20.3.36",
+    "@angular/platform-browser": "20.3.36",
+    "@angular/router": "20.3.36",
     "rxjs": "7.8.2",
-    "tslib": "2.9.1",
-    "zone.js": "0.15.1"
+    "tslib": "2.9.1"
   },
   "devDependencies": {
-    "@angular-devkit/build-angular": "19.2.27",
-    "@angular/cli": "19.2.27",
-    "@angular/compiler-cli": "19.2.25",
+    "@angular-devkit/build-angular": "20.3.43",
+    "@angular/cli": "20.3.43",
+    "@angular/compiler-cli": "20.3.36",
     "@types/jasmine": "4.6.6",
     "@types/node": "22.20.8",
     "jasmine-core": "4.6.1",
@@ -49,7 +46,8 @@
     "karma-coverage": "2.2.1",
     "karma-jasmine": "5.1.0",
     "karma-jasmine-html-reporter": "2.3.0",
-    "ng-packagr": "19.2.2",
-    "typescript": "5.8.3"
+    "ng-packagr": "20.3.2",
+    "typescript": "5.9.3",
+    "zone.js": "0.15.1"
   }
 }

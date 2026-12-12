@@ -1,3 +1,4 @@
+import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideSvgIcons } from '@ng-ar/svg-icon';
@@ -12,7 +13,7 @@ describe('HomeComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
     imports: [HomeComponent],
-    providers: [provideSvgIcons(), provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+    providers: [provideZonelessChangeDetection(), provideSvgIcons(), provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
 })
     .compileComponents();
   });

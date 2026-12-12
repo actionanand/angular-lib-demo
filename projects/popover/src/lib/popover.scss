@@ -31,3 +31,33 @@
   border: var(--ar-surface-border-width) solid var(--ar-popover-border-color, #d2e3d9);
   border-radius: var(--ar-surface-radius);
 }
+
+.ng-ar-popover-enter {
+  animation: ng-ar-popover-reveal 200ms cubic-bezier(.25, .8, .25, 1) both;
+}
+
+.ng-ar-popover-leave {
+  animation: ng-ar-popover-dismiss 50ms linear 100ms both;
+  pointer-events: none;
+}
+
+.ng-ar-popover-no-motion.ng-ar-popover-enter,
+.ng-ar-popover-no-motion.ng-ar-popover-leave {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ng-ar-popover-enter,
+  .ng-ar-popover-leave {
+    animation: none;
+  }
+}
+
+@keyframes ng-ar-popover-reveal {
+  from { opacity: 0; transform: scale(0); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ng-ar-popover-dismiss {
+  to { opacity: 0; }
+}

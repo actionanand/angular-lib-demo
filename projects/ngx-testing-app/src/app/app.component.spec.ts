@@ -1,6 +1,6 @@
 import { DemoArrowVisibilityComponent } from './pages/popover-demo/popover-demo.component';
-import { Component } from '@angular/core';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness, RouterTestingModule } from '@angular/router/testing';
 import { AppComponent } from './app.component';
@@ -14,6 +14,7 @@ class TestHomeComponent {}
 describe('AppComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
+    providers: [provideZonelessChangeDetection()],
     imports: [
         RouterTestingModule.withRoutes([{ path: '', component: TestHomeComponent }]),
         TestHomeComponent,
@@ -28,15 +29,14 @@ describe('AppComponent', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render the home route after navigation', fakeAsync(() => {
+  it('should render the home route after navigation', async () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
-    void TestBed.inject(Router).navigateByUrl('/');
-    tick();
-    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/');
+    await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Home route');
-  }));
+  });
 
   it('should render the router outlet', () => {
     const fixture = TestBed.createComponent(AppComponent);
@@ -48,7 +48,7 @@ describe('AppComponent', () => {
 
 describe('lazy demo routes', () => {
   it('activates the standalone Select page through the real router', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter(routes)] });
     const harness = await RouterTestingHarness.create('/select');
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Select Library');
     expect(harness.routeNativeElement?.textContent).toContain('Select item #42');
@@ -57,6 +57,7 @@ describe('lazy demo routes', () => {
 
 describe('Popover demo arrow model', () => {
   it('accepts an input update and emits one synchronous change from its checkbox', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(DemoArrowVisibilityComponent);
     const emitted = jasmine.createSpy('visibleChange');
     fixture.componentInstance.visible.subscribe(emitted);

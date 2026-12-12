@@ -21,7 +21,9 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   @Input() placeholder = 'Select...';
   @Input() searchPlaceholder = 'Search...';
   @Input() multiple = false;
-  @Input() disabled = false;
+  private readonly disabledState = signal(false);
+  @Input() get disabled(): boolean { return this.disabledState(); }
+  set disabled(value: boolean) { this.disabledState.set(value); }
   private readonly itemSizeState = signal<number>(36);
   @Input() get itemSize(): number { return this.itemSizeState(); }
   set itemSize(value: number) { this.itemSizeState.set(value); }

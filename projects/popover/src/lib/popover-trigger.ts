@@ -519,11 +519,9 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
         const pair = change.connectionPair;
         const x: ArPopoverPositionX = pair.overlayX === "end" ? "before" : "after";
         const y: ArPopoverPositionY = pair.overlayY === "bottom" ? "above" : "below";
-        this.popover.zone.run(() => {
-          this.popover.setPositionClasses(x, y);
-          this.popover._setResolvedArrow?.(getPopoverArrowEdge(pair, this.dir === "rtl"), pair.overlayX === "end" ? "end" : "start");
-          this._changeDetectorRef.markForCheck();
-        });
+        this.popover.setPositionClasses(x, y);
+        this.popover._setResolvedArrow?.(getPopoverArrowEdge(pair, this.dir === "rtl"), pair.overlayX === "end" ? "end" : "start");
+        this._changeDetectorRef.markForCheck();
       }
     );
   }

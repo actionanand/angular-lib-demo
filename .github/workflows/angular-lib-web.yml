@@ -8,6 +8,7 @@ on:
       - upgrade/angular-17
       - upgrade/angular-18
       - upgrade/angular-19
+      - upgrade/angular-20
   pull_request:
     branches:
       - main-github

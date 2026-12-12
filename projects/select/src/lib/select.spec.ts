@@ -1,3 +1,4 @@
+import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ArSelectComponent } from './select.component';
 describe('ArSelect', () => {
@@ -32,5 +33,23 @@ describe('ArSelect', () => {
     select.select(select.options[1]); select.select(select.options[2]); select.select(select.options[1]);
     expect(select.value).toEqual([2]);
     select.clear(); expect(select.value).toEqual([]);
+  });
+});
+
+describe('ArSelectComponent with zoneless scheduling', () => {
+  it('renders programmatic forms disabled state', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ArSelectComponent);
+    await fixture.whenStable();
+    const trigger = fixture.nativeElement.querySelector('.ar-select-trigger') as HTMLButtonElement;
+    expect(trigger.disabled).toBeFalse();
+
+    fixture.componentInstance.setDisabledState(true);
+    await fixture.whenStable();
+    expect(trigger.disabled).toBeTrue();
+
+    fixture.componentInstance.setDisabledState(false);
+    await fixture.whenStable();
+    expect(trigger.disabled).toBeFalse();
   });
 });
