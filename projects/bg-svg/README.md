@@ -6,18 +6,18 @@
 
 ## Compatibility
 
-Version 21.0.0 supports the Angular 21.2 patch line from 21.2.27. It ships standalone declarations and partial Ivy for zoneless and Zone.js applications. The install commands apply after publication.
+Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
 
 ## Install
 
 ```bash
-npm install @ng-ar/bg-svg@21.0.0
+npm install @ng-ar/bg-svg@22.0.0
 ```
 
-To follow the Angular 21 release line after the tag is available:
+To follow the Angular 22 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/bg-svg@angular-21
+npm install @ng-ar/bg-svg@angular-22
 ```
 
 ## Standalone usage (recommended)
@@ -35,6 +35,10 @@ export class ExampleComponent {}
 ```
 
 The background is CSS-based and requires no HTTP provider.
+
+## Upgrade from Angular 21
+
+Existing programmatic `imgPath` and layout setters remain writable. A later Angular binding update supersedes a programmatic override.
 
 ## Upgrade from Angular 18
 
@@ -87,10 +91,10 @@ The component computes background styles on initialization. Dynamic changes to t
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-22) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-21/projects/bg-svg/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-22/projects/bg-svg/LICENSE) included with the package.

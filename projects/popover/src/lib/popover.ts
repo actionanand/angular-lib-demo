@@ -1,19 +1,4 @@
-import {
-  Component,
-  EventEmitter,
-  Input,
-  OnDestroy,
-  Output,
-  TemplateRef,
-  ViewChild,
-  ViewEncapsulation,
-  ElementRef,
-  ChangeDetectionStrategy,
-  ChangeDetectorRef,
-  HostBinding,
-  NgZone,
-  booleanAttribute
-} from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, Output, TemplateRef, viewChild, ViewEncapsulation, ElementRef, ChangeDetectionStrategy, ChangeDetectorRef, input, linkedSignal, NgZone, booleanAttribute, inject } from '@angular/core';
 
 
 import { coerceBooleanProperty } from '@angular/cdk/coercion';
@@ -34,29 +19,44 @@ import { ActivePopoverArrow } from './popover-interfaces';
     changeDetection: ChangeDetectionStrategy.OnPush,
     encapsulation: ViewEncapsulation.None,
     exportAs: 'arPopover',
+    host: { '[attr.role]': 'role' },
     imports: [NgClass, NgStyle, CdkTrapFocus, PopoverArrow]
 })
-export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-line:component-class-suffix
+export class ArPopover implements ArPopoverPanel, OnDestroy {
+  private _elementRef = inject(ElementRef);
+  zone = inject(NgZone);
+  private _changeDetectorRef = inject(ChangeDetectorRef);
+ // tslint:disable-line:component-class-suffix
 
-  @HostBinding('attr.role') role = 'dialog';
+  role = 'dialog';
 
   /** Settings for popover, view setters and getters for more detail */
   private _positionX: ArPopoverPositionX = 'after';
   private _positionY: ArPopoverPositionY = 'below';
-  private _triggerEvent: ArPopoverTriggerEvent = 'hover';
-  private _scrollStrategy: ArPopoverScrollStrategy = 'reposition';
-  private _enterDelay = 200;
-  private _leaveDelay = 200;
+  readonly triggerEventInput = input<ArPopoverTriggerEvent>('hover', { alias: 'arPopoverTriggerOn' });
+  private readonly _triggerEvent = linkedSignal(() => this.triggerEventInput());
+  readonly scrollStrategyInput = input<ArPopoverScrollStrategy>('reposition', { alias: 'arPopoverScrollStrategy' });
+  private readonly _scrollStrategy = linkedSignal(() => this.scrollStrategyInput());
+  readonly enterDelayInput = input(200, { alias: 'arPopoverEnterDelay' });
+  private readonly _enterDelay = linkedSignal(() => this.enterDelayInput());
+  readonly leaveDelayInput = input(200, { alias: 'arPopoverLeaveDelay' });
+  private readonly _leaveDelay = linkedSignal(() => this.leaveDelayInput());
   private _overlapTrigger = true;
-  private _disableAnimation = false;
-  private _targetOffsetX = 0;
-  private _targetOffsetY = 0;
+  readonly disableAnimationInput = input(false, { alias: 'arPopoverDisableAnimation', transform: booleanAttribute });
+  private readonly _disableAnimation = linkedSignal(() => this.disableAnimationInput());
+  readonly targetOffsetXInput = input(0, { alias: 'arPopoverOffsetX' });
+  private readonly _targetOffsetX = linkedSignal(() => this.targetOffsetXInput());
+  readonly targetOffsetYInput = input(0, { alias: 'arPopoverOffsetY' });
+  private readonly _targetOffsetY = linkedSignal(() => this.targetOffsetYInput());
   private _arrowOffsetX = 20;
   private _arrowWidth = 8;
   private _arrowColor = 'var(--ar-popover-background, #fff)';
-  private _closeOnClick = true;
-  private _focusTrapEnabled = true;
-  private _focusTrapAutoCaptureEnabled = true;
+  readonly closeOnClickInput = input(true, { alias: 'arPopoverCloseOnClick', transform: booleanAttribute });
+  private readonly _closeOnClick = linkedSignal(() => this.closeOnClickInput());
+  readonly focusTrapEnabledInput = input(true, { alias: 'arFocusTrapEnabled', transform: booleanAttribute });
+  private readonly _focusTrapEnabled = linkedSignal(() => this.focusTrapEnabledInput());
+  readonly focusTrapAutoCaptureEnabledInput = input(true, { alias: 'arFocusTrapAutoCaptureEnabled', transform: booleanAttribute });
+  private readonly _focusTrapAutoCaptureEnabled = linkedSignal(() => this.focusTrapAutoCaptureEnabledInput());
 
   /** Config object to be passed into the popover's ngClass */
   _classList: {[key: string]: boolean} = {};
@@ -75,7 +75,7 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   private resolvedArrowEdge?: PopoverArrowEdge;
   arrowAlignment: 'start' | 'end' = 'start';
 
-  @Input({alias: 'arPopoverSurface', transform: booleanAttribute}) surface = false;
+  readonly surface = input(false, {alias: 'arPopoverSurface', transform: booleanAttribute});
 
   private _showArrow = true;
   @Input({alias: 'arPopoverShowArrow', transform: booleanAttribute})
@@ -138,24 +138,20 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   }
 
   /** Popover trigger event */
-  @Input('arPopoverTriggerOn')
-  get triggerEvent(): ArPopoverTriggerEvent { return this._triggerEvent; }
-  set triggerEvent(value: ArPopoverTriggerEvent) { this._triggerEvent = value; }
+  get triggerEvent(): ArPopoverTriggerEvent { return this._triggerEvent(); }
+  set triggerEvent(value: ArPopoverTriggerEvent) { this._triggerEvent.set(value); }
 
   /** Popover scroll strategy */
-  @Input('arPopoverScrollStrategy')
-  get scrollStrategy(): ArPopoverScrollStrategy { return this._scrollStrategy; }
-  set scrollStrategy(value: ArPopoverScrollStrategy) { this._scrollStrategy = value; }
+  get scrollStrategy(): ArPopoverScrollStrategy { return this._scrollStrategy(); }
+  set scrollStrategy(value: ArPopoverScrollStrategy) { this._scrollStrategy.set(value); }
 
   /** Popover enter delay */
-  @Input('arPopoverEnterDelay')
-  get enterDelay(): number { return this._enterDelay; }
-  set enterDelay(value: number) { this._enterDelay = value; }
+  get enterDelay(): number { return this._enterDelay(); }
+  set enterDelay(value: number) { this._enterDelay.set(value); }
 
   /** Popover leave delay */
-  @Input('arPopoverLeaveDelay')
-  get leaveDelay(): number { return this._leaveDelay; }
-  set leaveDelay(value: number) { this._leaveDelay = value; }
+  get leaveDelay(): number { return this._leaveDelay(); }
+  set leaveDelay(value: number) { this._leaveDelay.set(value); }
 
   /** Popover overlap trigger */
   @Input('arPopoverOverlapTrigger')
@@ -163,14 +159,12 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   set overlapTrigger(value: boolean) { this._overlapTrigger = value; this.setCurrentStyles(); }
 
   /** Popover target offset x */
-  @Input('arPopoverOffsetX')
-  get targetOffsetX(): number { return this._targetOffsetX; }
-  set targetOffsetX(value: number) { this._targetOffsetX = value; }
+  get targetOffsetX(): number { return this._targetOffsetX(); }
+  set targetOffsetX(value: number) { this._targetOffsetX.set(value); }
 
   /** Popover target offset y */
-  @Input('arPopoverOffsetY')
-  get targetOffsetY(): number { return this._targetOffsetY; }
-  set targetOffsetY(value: number) { this._targetOffsetY = value; }
+  get targetOffsetY(): number { return this._targetOffsetY(); }
+  set targetOffsetY(value: number) { this._targetOffsetY.set(value); }
 
   /** Popover arrow offset x */
   @Input('arPopoverArrowOffsetX')
@@ -194,33 +188,29 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
    * Popover container close on click
    * default: true
    */
-  @Input('arPopoverCloseOnClick')
-  get closeOnClick(): boolean { return this._closeOnClick; }
-  set closeOnClick(value: boolean) { this._closeOnClick = coerceBooleanProperty(value); }
+  get closeOnClick(): boolean { return this._closeOnClick(); }
+  set closeOnClick(value: boolean) { this._closeOnClick.set(coerceBooleanProperty(value)); }
 
   /**
    * Disable the panel’s native entry and exit animations
    * default: false
    */
-  @Input('arPopoverDisableAnimation')
-  get disableAnimation(): boolean { return this._disableAnimation; }
-  set disableAnimation(value: boolean) { this._disableAnimation = coerceBooleanProperty(value); }
+  get disableAnimation(): boolean { return this._disableAnimation(); }
+  set disableAnimation(value: boolean) { this._disableAnimation.set(coerceBooleanProperty(value)); }
 
   /**
    * Popover focus trap using cdkTrapFocus
    * default: true
    */
-  @Input('arFocusTrapEnabled')
-  get focusTrapEnabled(): boolean { return this._focusTrapEnabled; }
-  set focusTrapEnabled(value: boolean) { this._focusTrapEnabled = coerceBooleanProperty(value); }
+  get focusTrapEnabled(): boolean { return this._focusTrapEnabled(); }
+  set focusTrapEnabled(value: boolean) { this._focusTrapEnabled.set(coerceBooleanProperty(value)); }
 
   /**
    * Popover focus trap auto capture using cdkTrapFocusAutoCapture
    * default: true
    */
-  @Input('arFocusTrapAutoCaptureEnabled')
-  get focusTrapAutoCaptureEnabled(): boolean { return this._focusTrapAutoCaptureEnabled; }
-  set focusTrapAutoCaptureEnabled(value: boolean) { this._focusTrapAutoCaptureEnabled = coerceBooleanProperty(value); }
+  get focusTrapAutoCaptureEnabled(): boolean { return this._focusTrapAutoCaptureEnabled(); }
+  set focusTrapAutoCaptureEnabled(value: boolean) { this._focusTrapAutoCaptureEnabled.set(coerceBooleanProperty(value)); }
 
   /**
    * This method takes classes set on the host ng-ar-popover element and applies them on the
@@ -254,14 +244,10 @@ export class ArPopover implements ArPopoverPanel, OnDestroy { // tslint:disable-
   /** Event emitted when the popover is closed. */
   @Output() close = new EventEmitter<void>();
 
-  @ViewChild(TemplateRef) templateRef!: TemplateRef<any>;
+  private readonly portalTemplate = viewChild.required(TemplateRef);
+  get templateRef(): TemplateRef<any> { return this.portalTemplate(); }
 
-  constructor(
-    private _elementRef: ElementRef,
-    /** @deprecated The panel schedules its own change detection. */
-    public zone: NgZone,
-    private _changeDetectorRef: ChangeDetectorRef
-  ) {
+  constructor() {
     this.setPositionClasses();
     this.setCurrentStyles();
   }

@@ -2,15 +2,16 @@ import { provideSvgIcons } from '@ng-ar/svg-icon';
 import { InputComponent } from './input.component';
 import { InputRefDirective } from '../directives/input-ref.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal } from '@angular/core';
+import { Component, signal, ChangeDetectionStrategy } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 @Component({
     template: '<ng-ar-input>@if (showInput()) { <input type="email" [formControl]="email"> }</ng-ar-input>',
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [InputComponent, InputRefDirective, ReactiveFormsModule]
 })
 class TestHostComponent {
@@ -24,7 +25,7 @@ describe('InputComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
     imports: [InputComponent, InputRefDirective, ReactiveFormsModule, TestHostComponent],
-    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting(), provideSvgIcons()]
+    providers: [provideHttpClient(withXhr(), withInterceptorsFromDi()), provideHttpClientTesting(), provideSvgIcons()]
 }).compileComponents();
 
     fixture = TestBed.createComponent(TestHostComponent);

@@ -1,11 +1,12 @@
 import { vi } from 'vitest';
-import { ApplicationRef, Component, inject } from '@angular/core';
+import { ApplicationRef, Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ConnectedPosition, OverlayContainer } from '@angular/cdk/overlay';
 import { AR_POPOVER_DATA, ArPopoverRef, ArPopoverService } from './popover-service';
 
 @Component({
 
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: '<button (click)="ref.close(data)">Finish {{ data }}</button>'
 })
 class StandalonePopoverContent {

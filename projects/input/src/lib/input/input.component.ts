@@ -1,11 +1,10 @@
 /* eslint-disable @angular-eslint/component-selector */
-import { AfterContentInit, Component, Input, contentChild } from '@angular/core';
+import { AfterContentInit, Component, input, contentChild, inject } from '@angular/core';
 
 import { SvgIconRegistryService, SvgIconComponent } from '@ng-ar/svg-icon';
 
 import { InputRefDirective } from '../directives/input-ref.directive';
 import * as i from '../shared/svg-files';
-import { NgClass } from '@angular/common';
 
 const SVG_ICONS = [
   i.ADDRESS, i.CALENDAR, i.CREDIT_CARD, i.EMAIL, i.EYE_SLASH, i.IMAGE, i.KEY, i.LINK, i.LOCK, i.MONEY, i.NIB,
@@ -17,19 +16,20 @@ const SVG_ICONS = [
     templateUrl: './input.component.html',
     styleUrls: ['./input.component.scss'],
     host: { '[class.input-focus]': 'isInputFocus' },
-    imports: [SvgIconComponent, NgClass]
+    imports: [SvgIconComponent]
 })
 export class InputComponent implements AfterContentInit {
-  @Input() icon: string  = i.WRITING_HAND.icon;
-  @Input() src!: string;
-  @Input() isSrcUrl: boolean = false;
-  @Input() isIconColorChange: boolean = true;
+  readonly icon = input(i.WRITING_HAND.icon);
+  readonly src = input<string>();
+  readonly isSrcUrl = input(false);
+  readonly isIconColorChange = input(true);
 
   readonly inputEl = contentChild(InputRefDirective);
 
-  constructor(private iconRegServ: SvgIconRegistryService) {
+  constructor() {
+    const iconRegistry = inject(SvgIconRegistryService);
     SVG_ICONS.forEach(icon => {
-      this.iconRegServ.addSvg(icon.icon, icon.svg);
+      iconRegistry.addSvg(icon.icon, icon.svg);
     });
   }
 

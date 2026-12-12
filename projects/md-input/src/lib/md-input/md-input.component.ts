@@ -1,4 +1,4 @@
-import { AfterContentInit, Component, Input, contentChild } from '@angular/core';
+import { AfterContentInit, Component, input, contentChild } from '@angular/core';
 
 import { InputRefDirective } from '../directives/input-ref.directive';
 
@@ -9,7 +9,7 @@ import { InputRefDirective } from '../directives/input-ref.directive';
     host: { '[class.input-focus]': 'isInputFocus' }
 })
 export class MdInputComponent implements AfterContentInit {
-  @Input() icon  = 'edit';
+  readonly icon = input('edit');
   readonly inputEl = contentChild(InputRefDirective);
 
   ngAfterContentInit(): void {

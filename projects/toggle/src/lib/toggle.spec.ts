@@ -1,10 +1,12 @@
 import { vi } from 'vitest';
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy, signal } from '@angular/core';
+import { disabled, form, FormField, readonly as readonlyField } from '@angular/forms/signals';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent } from './toggle';
 @Component({
     template: '<ng-ar-toggle [formControl]="control" [compound]="true"><ng-ar-toggle-button></ng-ar-toggle-button><div><ng-ar-toggle-on>Enabled</ng-ar-toggle-on><ng-ar-toggle-off>Disabled</ng-ar-toggle-off></div></ng-ar-toggle>',
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent, ReactiveFormsModule]
 })
 class Host { control = new FormControl(false,{nonNullable:true}); }
@@ -47,4 +49,46 @@ describe('ArToggle', () => {
     fixture.detectChanges();
     expect(button.getAttribute('aria-checked')).toBe('false');
   });
+});
+
+@Component({
+  imports: [ArToggleComponent, FormField],
+  template: '<ng-ar-toggle [formField]="fields.enabled" label="Preference" />',
+})
+class SignalFormHost {
+  readonly state = signal({ enabled: false });
+  readonly locked = signal(false);
+  readonly unavailable = signal(false);
+  readonly fields = form(this.state, path => {
+    disabled(path.enabled, () => this.unavailable());
+    readonlyField(path.enabled, () => this.locked());
+  });
+}
+
+it('binds a native Signal Forms checkbox model and respects reset, touched, readonly and disabled state', async () => {
+  const fixture = TestBed.createComponent(SignalFormHost);
+  await fixture.whenStable();
+  const host = fixture.componentInstance;
+  const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+  button.click();
+  await fixture.whenStable();
+  expect(host.state().enabled).toBe(true);
+  expect(host.fields.enabled().dirty()).toBe(true);
+  button.dispatchEvent(new FocusEvent('blur'));
+  await fixture.whenStable();
+  expect(host.fields.enabled().touched()).toBe(true);
+
+  host.fields.enabled().reset(false);
+  await fixture.whenStable();
+  expect(button.getAttribute('aria-checked')).toBe('false');
+
+  host.locked.set(true);
+  await fixture.whenStable();
+  button.click();
+  expect(host.state().enabled).toBe(false);
+  expect(button.getAttribute('aria-readonly')).toBe('true');
+
+  host.unavailable.set(true);
+  await fixture.whenStable();
+  expect(button.disabled).toBe(true);
 });

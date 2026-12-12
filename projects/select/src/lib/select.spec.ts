@@ -1,3 +1,6 @@
+import { form, FormField } from '@angular/forms/signals';
+import { OverlayContainer } from '@angular/cdk/overlay';
+import { Component, signal } from '@angular/core';
 import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ArSelectComponent } from './select.component';
@@ -51,4 +54,29 @@ describe('ArSelectComponent with zoneless scheduling', () => {
     await fixture.whenStable();
     expect(trigger.disabled).toBe(false);
   });
+});
+
+@Component({
+  imports: [ArSelectComponent, FormField],
+  template: `<ng-ar-select [formField]="fields.selected" [options]="['A', 'B']" />`,
+})
+class SignalFormHost {
+  readonly state = signal({ selected: '' });
+  readonly fields = form(this.state);
+}
+
+it('binds the existing value accessor to Signal Forms and resets the displayed selection', async () => {
+  const fixture = TestBed.createComponent(SignalFormHost);
+  await fixture.whenStable();
+  const trigger = fixture.nativeElement.querySelector('.ar-select-trigger') as HTMLButtonElement;
+  trigger.click();
+  await fixture.whenStable();
+  const content = TestBed.inject(OverlayContainer).getContainerElement();
+  content.querySelector<HTMLElement>('.ar-select-option')!.click();
+  await fixture.whenStable();
+  expect(fixture.componentInstance.state().selected).toBe('A');
+  fixture.componentInstance.fields.selected().reset('');
+  await fixture.whenStable();
+  expect(fixture.componentInstance.state().selected).toBe('');
+  expect(trigger.textContent).not.toContain('A');
 });

@@ -1,4 +1,4 @@
-import { Component, Injectable, InjectionToken, Injector, TemplateRef, Type, ViewEncapsulation, inject, signal } from '@angular/core';
+import { Component, InjectionToken, Injector, TemplateRef, Type, ViewEncapsulation, inject, signal, Service } from '@angular/core';
 import { ConnectedPosition, FlexibleConnectedPositionStrategy, Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import { ReplaySubject, Subscription } from 'rxjs';
@@ -95,9 +95,11 @@ export class ArPopoverContentComponent {
   readonly context = { $implicit: this.ref.data, data: this.ref.data, close: (value?: unknown) => this.ref.close(value) };
 }
 
-@Injectable({providedIn: 'root'})
+@Service()
 export class ArPopoverService {
-  constructor(private overlay: Overlay, private injector: Injector) {}
+  private overlay = inject(Overlay);
+  private injector = inject(Injector);
+
   open<D = unknown, R = unknown>(options: ArPopoverOptions<D, R>): ArPopoverRef<D, R> {
     const positions: ConnectedPosition[] = options.positions || [
       {originX:'center', originY:'bottom', overlayX:'center', overlayY:'top', offsetY:8},

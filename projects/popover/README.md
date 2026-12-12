@@ -4,20 +4,20 @@
 
 `@ng-ar/popover` provides anchored floating panels using Angular CDK. It supports click, hover, manual opening, custom positions, shared targets, focus trapping, scroll strategies, and rich projected HTML. Angular Material is optional.
 
-## Install (Angular 21.2)
+## Install (Angular 22)
 
-Version 21.0.0 supports the Angular 21.2 patch line from 21.2.27. It ships standalone declarations and partial Ivy for zoneless and Zone.js applications. The install commands apply after publication.
+Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
 
 ```bash
-npm install @angular/cdk@21.2.14
-npm install @ng-ar/popover@21.0.0
+npm install @angular/cdk@22.0.0
+npm install @ng-ar/popover@22.0.0
 ```
 
-To follow the Angular 21 release line after the tag is available:
+To follow the Angular 22 release line after the tag is available:
 
 ```bash
-npm install @angular/cdk@21.2.14
-npm install @ng-ar/popover@angular-21
+npm install @angular/cdk@22.0.0
+npm install @ng-ar/popover@angular-22
 ```
 
 ## Standalone usage (recommended)
@@ -41,6 +41,53 @@ export class ExampleComponent {}
 
 Include the CDK overlay CSS from the setup below. Inject `ArPopoverService` for text, template, and component content. Panel motion uses native CSS with Angular’s entry and exit bindings.
 
+## Upgrade from Angular 21
+
+Read the surface setting with `popover.surface()` in TypeScript. Trigger `opened` and `closed` support `.subscribe()` and auto-cleanup. The panel `close` stream and the service `afterClosed# Popover
+
+**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) · [Popover examples](https://actionanand.github.io/angular-lib-demo/popover).
+
+`@ng-ar/popover` provides anchored floating panels using Angular CDK. It supports click, hover, manual opening, custom positions, shared targets, focus trapping, scroll strategies, and rich projected HTML. Angular Material is optional.
+
+## Install (Angular 22)
+
+Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
+
+```bash
+npm install @angular/cdk@22.0.0
+npm install @ng-ar/popover@22.0.0
+```
+
+To follow the Angular 22 release line after the tag is available:
+
+```bash
+npm install @angular/cdk@22.0.0
+npm install @ng-ar/popover@angular-22
+```
+
+## Standalone usage (recommended)
+
+```ts
+import { Component } from '@angular/core';
+import { ArPopover, ArPopoverTrigger } from '@ng-ar/popover';
+
+@Component({
+  standalone: true,
+  imports: [ArPopover, ArPopoverTrigger],
+  template: `
+    <button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click">Open</button>
+    <ng-ar-popover #panel="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="false">
+      <div style="padding: 1rem">Content</div>
+    </ng-ar-popover>
+  `
+})
+export class ExampleComponent {}
+```
+
+Include the CDK overlay CSS from the setup below. Inject `ArPopoverService` for text, template, and component content. Panel motion uses native CSS with Angular’s entry and exit bindings.
+
+ continue to support RxJS operators.
+
 ## Upgrade from Angular 18
 
 Replace `ArPopoverModule` with direct imports of the standalone declarations used by the consuming feature. Existing NgModule applications put the same declarations in their `imports`.
@@ -53,7 +100,7 @@ import { ArPopover, ArPopoverTrigger, ArPopoverTarget } from '@ng-ar/popover';
 export class FeatureModule {}
 ```
 
-Include the CDK overlay stylesheet in the global styles. Angular 21 applications use zoneless change detection by default. Zone.js applications can load the polyfill and configure `provideZoneChangeDetection()` at bootstrap.
+Include the CDK overlay stylesheet in the global styles. Angular 22 applications use zoneless change detection by default. Zone.js applications can load the polyfill and configure `provideZoneChangeDetection()` at bootstrap.
 
 ```scss
 @import '@angular/cdk/overlay-prebuilt.css';
@@ -265,10 +312,10 @@ The service traps focus and repositions on scroll. The reference exposes `overla
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-22) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-21/projects/popover/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-22/projects/popover/LICENSE) included with the package.

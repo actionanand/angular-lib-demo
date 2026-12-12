@@ -1,6 +1,6 @@
 <ng-template>
   <div class="ng-ar-popover-panel ng-ar-popover-contour" role="dialog"
-       [class.ng-ar-popover-overlap]="overlapTrigger" [class.ng-ar-popover-surface]="surface"
+       [class.ng-ar-popover-overlap]="overlapTrigger" [class.ng-ar-popover-surface]="surface()"
        [attr.data-arrow-edge]="visibleArrowEdge" [style.--ar-arrow-size]="arrowSize + 'px'"
        [ngClass]="_classList" [ngStyle]="popoverPanelStyles" (keydown)="_handleKeydown($event)"
        (click)="onClick()" (mouseover)="onMouseOver()" (mouseleave)="onMouseLeave()" [class.ng-ar-popover-no-motion]="disableAnimation"

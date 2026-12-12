@@ -1,4 +1,4 @@
-import { Component, ViewChild, signal } from '@angular/core';
+import { Component, ViewChild, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { ArPopoverTrigger } from './popover-trigger';
@@ -13,6 +13,7 @@ import { ArPopover } from './popover';
       [arPopoverShowArrow]="panelArrow()" [arPopoverArrowWidth]="width()" [arPopoverArrowColor]="arrowColor()">
       <button class="panel-action">Action</button>
     </ng-ar-popover>`,
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [ArPopover, ArPopoverTrigger]
 })
 class HostComponent {

@@ -1,20 +1,4 @@
-import { AfterViewInit,
-  Directive,
-  ElementRef,
-  EventEmitter,
-  Input,
-  OnChanges,
-  OnDestroy,
-  Optional,
-  Output,
-  ViewContainerRef,
-  HostListener,
-  HostBinding,
-  ChangeDetectorRef,
-  signal,
-  EmbeddedViewRef,
-  booleanAttribute,
-} from "@angular/core";
+import { AfterViewInit, Directive, ElementRef, Input, input, linkedSignal, output, OnChanges, OnDestroy, ViewContainerRef, ChangeDetectorRef, signal, EmbeddedViewRef, booleanAttribute, inject } from "@angular/core";
 
 import { isFakeMousedownFromScreenReader } from "@angular/cdk/a11y";
 import { Direction, Directionality } from "@angular/cdk/bidi";
@@ -56,13 +40,27 @@ function optionalBoolean(value: unknown): boolean | undefined {
 @Directive({
     selector: "[arPopoverTriggerFor]",
     exportAs: "arPopoverTrigger",
+    host: {
+      "[attr.aria-haspopup]": "ariaHaspopup",
+      "[attr.aria-expanded]": "ariaExpanded",
+      "(click)": "onClick($event)",
+      "(mouseenter)": "onMouseEnter($event)",
+      "(mouseleave)": "onMouseLeave($event)",
+      "(mousedown)": "_handleMousedown($event)",
+    },
 
 })
 export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
+  private _overlay = inject(Overlay);
+  _elementRef = inject(ElementRef);
+  private _viewContainerRef = inject(ViewContainerRef);
+  private _dir = inject(Directionality, { optional: true });
+  private _changeDetectorRef = inject(ChangeDetectorRef);
+
   // tslint:disable-line:directive-class-suffix
 
-  @HostBinding("attr.aria-haspopup") ariaHaspopup = "dialog";
-  @HostBinding("attr.aria-expanded") get ariaExpanded(): boolean { return this.popoverOpen; }
+  ariaHaspopup = "dialog";
+  get ariaExpanded(): boolean { return this.popoverOpen; }
 
   popoverOpened = new Subject<void>();
   popoverClosed = new Subject<void>();
@@ -90,31 +88,58 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
   @Input("arPopoverTriggerFor") popover!: ArPopoverPanel;
 
   /** References the popover target instance that the trigger is associated with. */
-  @Input("arPopoverTargetAt") targetElement?: ArTarget;
+  readonly targetElementInput = input<ArTarget>(undefined, { alias: "arPopoverTargetAt" });
+  private readonly targetElementState = linkedSignal(() => this.targetElementInput());
+  get targetElement(): ArTarget | undefined { return this.targetElementState(); }
+  set targetElement(value: ArTarget | undefined) { this.targetElementState.set(value); }
 
   /** Position of the popover in the X axis */
-  @Input("arPopoverPositionX") positionX?: ArPopoverPositionX;
+  readonly positionXInput = input<ArPopoverPositionX>(undefined, { alias: "arPopoverPositionX" });
+  private readonly positionXState = linkedSignal(() => this.positionXInput());
+  get positionX(): ArPopoverPositionX | undefined { return this.positionXState(); }
+  set positionX(value: ArPopoverPositionX | undefined) { this.positionXState.set(value); }
 
   /** Position of the popover in the Y axis */
-  @Input("arPopoverPositionY") positionY?: ArPopoverPositionY;
+  readonly positionYInput = input<ArPopoverPositionY>(undefined, { alias: "arPopoverPositionY" });
+  private readonly positionYState = linkedSignal(() => this.positionYInput());
+  get positionY(): ArPopoverPositionY | undefined { return this.positionYState(); }
+  set positionY(value: ArPopoverPositionY | undefined) { this.positionYState.set(value); }
 
   /** Popover trigger event */
-  @Input("arPopoverTriggerOn") triggerEvent?: ArPopoverTriggerEvent;
+  readonly triggerEventInput = input<ArPopoverTriggerEvent>(undefined, { alias: "arPopoverTriggerOn" });
+  private readonly triggerEventState = linkedSignal(() => this.triggerEventInput());
+  get triggerEvent(): ArPopoverTriggerEvent | undefined { return this.triggerEventState(); }
+  set triggerEvent(value: ArPopoverTriggerEvent | undefined) { this.triggerEventState.set(value); }
 
   /** Popover delay */
-  @Input("arPopoverEnterDelay") enterDelay?: number;
+  readonly enterDelayInput = input<number>(undefined, { alias: "arPopoverEnterDelay" });
+  private readonly enterDelayState = linkedSignal(() => this.enterDelayInput());
+  get enterDelay(): number | undefined { return this.enterDelayState(); }
+  set enterDelay(value: number | undefined) { this.enterDelayState.set(value); }
 
   /** Popover delay */
-  @Input("arPopoverLeaveDelay") leaveDelay?: number;
+  readonly leaveDelayInput = input<number>(undefined, { alias: "arPopoverLeaveDelay" });
+  private readonly leaveDelayState = linkedSignal(() => this.leaveDelayInput());
+  get leaveDelay(): number | undefined { return this.leaveDelayState(); }
+  set leaveDelay(value: number | undefined) { this.leaveDelayState.set(value); }
 
   /** Popover overlap trigger */
-  @Input("arPopoverOverlapTrigger") overlapTrigger?: boolean;
+  readonly overlapTriggerInput = input<boolean>(undefined, { alias: "arPopoverOverlapTrigger" });
+  private readonly overlapTriggerState = linkedSignal(() => this.overlapTriggerInput());
+  get overlapTrigger(): boolean | undefined { return this.overlapTriggerState(); }
+  set overlapTrigger(value: boolean | undefined) { this.overlapTriggerState.set(value); }
 
   /** Popover target offset x */
-  @Input("arPopoverOffsetX") targetOffsetX?: number;
+  readonly targetOffsetXInput = input<number>(undefined, { alias: "arPopoverOffsetX" });
+  private readonly targetOffsetXState = linkedSignal(() => this.targetOffsetXInput());
+  get targetOffsetX(): number | undefined { return this.targetOffsetXState(); }
+  set targetOffsetX(value: number | undefined) { this.targetOffsetXState.set(value); }
 
   /** Popover target offset y */
-  @Input("arPopoverOffsetY") targetOffsetY?: number;
+  readonly targetOffsetYInput = input<number>(undefined, { alias: "arPopoverOffsetY" });
+  private readonly targetOffsetYState = linkedSignal(() => this.targetOffsetYInput());
+  get targetOffsetY(): number | undefined { return this.targetOffsetYState(); }
+  set targetOffsetY(value: number | undefined) { this.targetOffsetYState.set(value); }
 
   /** Overrides the panel's arrow visibility for this trigger. */
   @Input({alias: "arPopoverShowArrow", transform: optionalBoolean})
@@ -126,33 +151,37 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
   private _showArrow?: boolean;
 
   /** Popover arrow offset x */
-  @Input("arPopoverArrowOffsetX") arrowOffsetX?: number;
+  readonly arrowOffsetXInput = input<number>(undefined, { alias: "arPopoverArrowOffsetX" });
+  private readonly arrowOffsetXState = linkedSignal(() => this.arrowOffsetXInput());
+  get arrowOffsetX(): number | undefined { return this.arrowOffsetXState(); }
+  set arrowOffsetX(value: number | undefined) { this.arrowOffsetXState.set(value); }
 
   /** Popover arrow width */
-  @Input("arPopoverArrowWidth") arrowWidth?: number;
+  readonly arrowWidthInput = input<number>(undefined, { alias: "arPopoverArrowWidth" });
+  private readonly arrowWidthState = linkedSignal(() => this.arrowWidthInput());
+  get arrowWidth(): number | undefined { return this.arrowWidthState(); }
+  set arrowWidth(value: number | undefined) { this.arrowWidthState.set(value); }
 
   /** Popover arrow color */
-  @Input("arPopoverArrowColor") arrowColor?: string;
+  readonly arrowColorInput = input<string>(undefined, { alias: "arPopoverArrowColor" });
+  private readonly arrowColorState = linkedSignal(() => this.arrowColorInput());
+  get arrowColor(): string | undefined { return this.arrowColorState(); }
+  set arrowColor(value: string | undefined) { this.arrowColorState.set(value); }
 
   /** Popover container close on click */
-  @Input("arPopoverCloseOnClick") closeOnClick?: boolean;
+  readonly closeOnClickInput = input<boolean>(undefined, { alias: "arPopoverCloseOnClick" });
+  private readonly closeOnClickState = linkedSignal(() => this.closeOnClickInput());
+  get closeOnClick(): boolean | undefined { return this.closeOnClickState(); }
+  set closeOnClick(value: boolean | undefined) { this.closeOnClickState.set(value); }
 
   /** Popover backdrop close on click */
   @Input("arPopoverBackdropCloseOnClick") backdropCloseOnClick = true;
 
   /** Event emitted when the associated popover is opened. */
-  @Output() opened = new EventEmitter<void>();
+  readonly opened = output<void>();
 
   /** Event emitted when the associated popover is closed. */
-  @Output() closed = new EventEmitter<void>();
-
-  constructor(
-    private _overlay: Overlay,
-    public _elementRef: ElementRef,
-    private _viewContainerRef: ViewContainerRef,
-    @Optional() private _dir: Directionality | null,
-    private _changeDetectorRef: ChangeDetectorRef
-  ) {}
+  readonly closed = output<void>();
 
   ngAfterViewInit() {
     this._checkPopover();
@@ -219,14 +248,12 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
     return this._popoverOpen();
   }
 
-  @HostListener("click", ["$event"])
   onClick(event: MouseEvent): void {
     if (this.popover.triggerEvent === "click") {
       this.togglePopover();
     }
   }
 
-  @HostListener("mouseenter", ["$event"])
   onMouseEnter(event: MouseEvent): void {
     this._halt = false;
     if (this._mouseleaveTimer !== null) {
@@ -240,7 +267,6 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
-  @HostListener("mouseleave", ["$event"])
   onMouseLeave(event: MouseEvent): void {
     if (this.popover.triggerEvent === "hover") {
       if (this._mouseoverTimer) {
@@ -637,7 +663,7 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
-  @HostListener("mousedown", ["$event"]) _handleMousedown(
+  _handleMousedown(
     event: MouseEvent
   ): void {
     if (event && !isFakeMousedownFromScreenReader(event)) {

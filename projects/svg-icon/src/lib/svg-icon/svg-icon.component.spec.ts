@@ -6,7 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { provideSvgIcons } from '../svg-icon.providers';
 import { SvgIconComponent } from './svg-icon.component';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 describe('SvgIconComponent', () => {
   let component: SvgIconComponent;
@@ -15,7 +15,7 @@ describe('SvgIconComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
     imports: [SvgIconComponent],
-    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting(), provideSvgIcons()]
+    providers: [provideHttpClient(withXhr(), withInterceptorsFromDi()), provideHttpClientTesting(), provideSvgIcons()]
 })
     .compileComponents();
   });
@@ -55,7 +55,7 @@ describe('standalone SVG icon providers', () => {
   it('shares a registry and fetches the same icon once', () => {
     TestBed.configureTestingModule({
       imports: [SvgIconComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideSvgIcons()]
+      providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideSvgIcons()]
     });
     const first = TestBed.createComponent(SvgIconComponent);
     const second = TestBed.createComponent(SvgIconComponent);

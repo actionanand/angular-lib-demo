@@ -1,9 +1,11 @@
-import { Component, ViewChild } from '@angular/core';
+import { form, FormField } from '@angular/forms/signals';
+import { Component, signal, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule, FormControl } from '@angular/forms';
 import { ArDropdownComponent } from './dropdown.component';
 @Component({
     template: '<ng-ar-dropdown [options]="options" [formControl]="control" [optionDisabled]="disabled"><ng-template #optionTemplate let-item>Custom {{ item }}</ng-template></ng-ar-dropdown>',
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [ArDropdownComponent, ReactiveFormsModule]
 })
 class Host {
@@ -81,4 +83,29 @@ describe('ArDropdownComponent with zoneless scheduling', () => {
     await fixture.whenStable();
     expect(trigger.disabled).toBe(false);
   });
+});
+
+@Component({
+  imports: [ArDropdownComponent, FormField],
+  template: `<ng-ar-dropdown [formField]="fields.selected" [options]="['A', 'B']" />`,
+})
+class SignalFormHost {
+  readonly state = signal({ selected: '' });
+  readonly fields = form(this.state);
+}
+
+it('binds the existing value accessor to Signal Forms and resets the displayed selection', async () => {
+  const fixture = TestBed.createComponent(SignalFormHost);
+  await fixture.whenStable();
+  const trigger = fixture.nativeElement.querySelector('.ar-dropdown-trigger') as HTMLButtonElement;
+  trigger.click();
+  await fixture.whenStable();
+  const content = fixture.nativeElement as HTMLElement;
+  content.querySelector<HTMLElement>('.ar-dropdown-option')!.click();
+  await fixture.whenStable();
+  expect(fixture.componentInstance.state().selected).toBe('A');
+  fixture.componentInstance.fields.selected().reset('');
+  await fixture.whenStable();
+  expect(fixture.componentInstance.state().selected).toBe('');
+  expect(trigger.textContent).not.toContain('A');
 });

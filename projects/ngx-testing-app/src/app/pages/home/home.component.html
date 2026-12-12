@@ -56,7 +56,7 @@
     <div class="form-row">
       <label>Email Input:</label>
       <ng-ar-md-input [icon]="'mail'">
-        <input class="normal-input" type="email" name="email" placeholder="Please enter your e-mail">
+        <input class="normal-input" type="email" [formField]="emailFields.material" aria-label="Material email" placeholder="Please enter your e-mail">
       </ng-ar-md-input>
     </div>
 
@@ -106,7 +106,7 @@
     <div class="form-row input-green-theme">
       <label>Green svg input:</label>
       <ng-ar-input src="assets/images/blue-mail.svg" [isSrcUrl]="true" [isIconColorChange]="false">
-        <input type="email" placeholder="Please enter you e-mail">
+        <input type="email" [formField]="emailFields.svg" aria-label="SVG email" placeholder="Please enter your e-mail">
       </ng-ar-input>
     </div>
 

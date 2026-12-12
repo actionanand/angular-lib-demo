@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/toggle",
-  "version": "21.0.0",
+  "version": "22.0.0",
   "description": "Accessible toggle switches and compound toggle controls",
   "license": "MIT",
   "repository": {
@@ -9,9 +9,9 @@
     "directory": "projects/toggle"
   },
   "peerDependencies": {
-    "@angular/core": "~21.2.27",
-    "@angular/common": "~21.2.27",
-    "@angular/forms": "~21.2.27"
+    "@angular/core": "^22.0.0",
+    "@angular/common": "^22.0.0",
+    "@angular/forms": "^22.0.0"
   },
   "dependencies": {
     "tslib": "^2.3.0"
@@ -19,6 +19,6 @@
   "homepage": "https://actionanand.github.io/angular-lib-demo/",
   "keywords": [
     "Angular",
-    "Angular21"
+    "Angular22"
   ]
 }

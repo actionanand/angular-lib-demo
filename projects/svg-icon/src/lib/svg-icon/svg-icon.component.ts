@@ -1,6 +1,9 @@
-import { ChangeDetectorRef, Component, DoCheck, ElementRef, Input,
-	KeyValueChangeRecord, KeyValueChanges, KeyValueDiffer, KeyValueDiffers,
-	OnChanges, OnDestroy, OnInit, Renderer2, SimpleChanges } from '@angular/core';
+import {
+  ChangeDetectorRef, Component, DoCheck, ElementRef, inject, input, Input,
+  KeyValueChangeRecord, KeyValueChanges, KeyValueDiffer, KeyValueDiffers,
+  OnChanges, OnDestroy, OnInit, Renderer2, SimpleChanges,
+  ChangeDetectionStrategy
+} from '@angular/core';
 
 import { Subscription } from 'rxjs';
 
@@ -16,18 +19,27 @@ class SvgIconHelper {
 
 @Component({
     selector: 'ng-ar-svg-icon',
+    changeDetection: ChangeDetectionStrategy.Eager,
     template: '<ng-content></ng-content>'
 })
 export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
-	@Input() src!: string;
-	@Input() name?: string;
-	@Input() stretch = false;
-	@Input() applyClass = false;
-	@Input() svgClass?: any;
+
+	readonly src = input<string>();
+
+	readonly name = input<string>();
+
+	readonly stretch = input(false);
+
+	readonly applyClass = input(false);
+
+	readonly svgClass = input<any>();
 	// tslint:disable-next-line:no-input-rename
-	@Input('class') klass?: any;
-	@Input() viewBox?: string;
-	@Input() svgAriaLabel?: string;
+
+	readonly klass = input<any>(undefined, { alias: 'class' });
+
+	readonly viewBox = input<string>();
+
+	readonly svgAriaLabel = input<string>();
 
 	// Adapted from ngStyle (see:  angular/packages/common/src/directives/ng_style.ts)
 	@Input()
@@ -41,13 +53,11 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	private helper = new SvgIconHelper();
 	private _svgStyle: {[key: string]: any} | null = null;
 
-	constructor(
-		private element: ElementRef,
-		private differs: KeyValueDiffers,
-		private renderer: Renderer2,
-		private iconReg: SvgIconRegistryService,
-		private cdr: ChangeDetectorRef) {
-	}
+	private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+	private readonly differs = inject(KeyValueDiffers);
+	private readonly renderer = inject(Renderer2);
+	private readonly iconReg = inject(SvgIconRegistryService);
+	private readonly cdr = inject(ChangeDetectorRef);
 
 	ngOnInit() {
 		this.init();
@@ -58,7 +68,7 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	}
 
 	ngOnChanges(changeRecord: SimpleChanges) {
-		const elemSvg = this.element.nativeElement.firstChild;
+		const elemSvg = this.element.nativeElement.querySelector('svg');
 
 		if (changeRecord['src'] || changeRecord['name']) {
 			if (this.helper.loaded) {
@@ -71,10 +81,10 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 		}
 
 		if (changeRecord['applyClass']) {
-			if (this.applyClass) {
-				this.setClass(elemSvg, null, this.klass);
+			if (this.applyClass()) {
+				this.setClass(elemSvg, null, this.klass());
 			} else {
-				this.setClass(elemSvg, this.klass, null);
+				this.setClass(elemSvg, this.klass(), null);
 			}
 		}
 
@@ -86,7 +96,7 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 			const elem = this.element.nativeElement;
 			this.setClass(elem, changeRecord['klass'].previousValue, changeRecord['klass'].currentValue);
 
-			if (this.applyClass) {
+			if (this.applyClass()) {
 				this.setClass(elemSvg, changeRecord['klass'].previousValue, changeRecord['klass'].currentValue);
 			} else {
 				this.setClass(elemSvg, changeRecord['klass'].previousValue, null);
@@ -115,13 +125,15 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	}
 
 	private init() {
-		if (this.name) {
-			const svgObs = this.iconReg.getSvgByName(this.name);
+		const name = this.name();
+		const src = this.src();
+		if (name) {
+			const svgObs = this.iconReg.getSvgByName(name);
 			if (svgObs) {
 				this.helper.icnSub = svgObs.subscribe(svg => this.initSvg(svg));
 			}
-		} else if (this.src) {
-			const svgObs = this.iconReg.loadSvg(this.src);
+		} else if (src) {
+			const svgObs = this.iconReg.loadSvg(src);
 			if (svgObs) {
 				this.helper.icnSub = svgObs.subscribe(svg => this.initSvg(svg));
 			}
@@ -164,16 +176,16 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 
 			this.copyNgContentAttribute(elem, icon);
 
-			if (this.klass && this.applyClass) {
-				this.setClass(elem.firstChild, null, this.klass);
+			if (this.klass() && this.applyClass()) {
+				this.setClass(elem.querySelector('svg'), null, this.klass());
 			}
 
-			if (this.svgClass) {
-				this.setClass(elem.firstChild, null, this.svgClass);
+			if (this.svgClass()) {
+				this.setClass(elem.querySelector('svg'), null, this.svgClass());
 			}
 
-			if (this.viewBox) {
-				if (this.viewBox === 'auto') {
+			if (this.viewBox()) {
+				if (this.viewBox() === 'auto') {
 					// Attempt to convert height & width to a viewBox.
 					const w = icon.getAttribute('width');
 					const h = icon.getAttribute('height');
@@ -183,8 +195,8 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 						this.renderer.removeAttribute(icon, 'width');
 						this.renderer.removeAttribute(icon, 'height');
 					}
-				} else if (this.viewBox !== '') {
-					this.renderer.setAttribute(icon, 'viewBox', this.viewBox);
+				} else if (this.viewBox() !== '') {
+					this.renderer.setAttribute(icon, 'viewBox', this.viewBox() ?? '');
 					this.renderer.removeAttribute(icon, 'width');
 					this.renderer.removeAttribute(icon, 'height');
 				}
@@ -194,8 +206,8 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 
 			// If there is not a svgAriaLabel and the SVG has an arial-label, then do not override
 			// the SVG's aria-label.
-			if (!(this.svgAriaLabel === undefined && elem.firstChild.hasAttribute('aria-label'))) {
-				this.doAria(this.svgAriaLabel || '');
+			if (!(this.svgAriaLabel() === undefined && elem.querySelector('svg')?.hasAttribute('aria-label'))) {
+				this.doAria(this.svgAriaLabel() || '');
 			}
 
 			this.cdr.markForCheck();
@@ -227,11 +239,11 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 
 	private stylize() {
 		if (this.helper.svg) {
-			const svg = this.element.nativeElement.firstChild;
+			const svg = this.element.nativeElement.querySelector('svg');
 
-			if (this.stretch === true) {
+			if (this.stretch() === true) {
 				this.renderer.setAttribute(svg, 'preserveAspectRatio', 'none');
-			} else if (this.stretch === false) {
+			} else if (this.stretch() === false) {
 				this.renderer.removeAttribute(svg, 'preserveAspectRatio');
 			}
 		}
@@ -246,7 +258,7 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	private setStyle(nameAndUnit: string, value: string|number|null|undefined) {
 		const [name, unit] = nameAndUnit.split('.');
 		value = value !== null && unit ? `${value}${unit}` : value;
-		const svg = this.element.nativeElement.firstChild;
+		const svg = this.element.nativeElement.querySelector('svg');
 
 		if (value !== null) {
 			this.renderer.setStyle(svg, name, value as string);
@@ -255,7 +267,7 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 		}
 	}
 
-	private setClass(target: HTMLElement|SVGSVGElement, previous: string|string[]|null, current: string|string[]|null) {
+	private setClass(target: Element | null, previous: string|string[]|null, current: string|string[]|null) {
 		if (target) {
 			if (previous) {
 				const klasses = (Array.isArray(previous) ? previous : previous.split(' ')).filter((klass) => klass);
@@ -273,7 +285,7 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	}
 
 	private doAria(label: string) {
-		const svg = this.element.nativeElement.firstChild;
+		const svg = this.element.nativeElement.querySelector('svg');
 		if (svg) {
 			if (label === '') {
 				this.renderer.setAttribute(svg, 'aria-hidden', 'true');

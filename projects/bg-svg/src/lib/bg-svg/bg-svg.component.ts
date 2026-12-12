@@ -1,4 +1,4 @@
-import { Component, Input, computed, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { DomSanitizer, SafeStyle } from '@angular/platform-browser';
 
 import { SvgImage } from '../model/svg-image';
@@ -11,7 +11,8 @@ import { NgStyle } from '@angular/common';
     imports: [NgStyle]
 })
 export class BgSvgComponent {
-  private readonly imagePath = signal<string | undefined>(undefined);
+  readonly imagePathInput = input<string | undefined>(undefined, { alias: 'imgPath' });
+  private readonly imagePath = linkedSignal(() => this.imagePathInput());
   private readonly customBackground = signal<SafeStyle | undefined>(undefined);
   private readonly customImageStyle = signal<SvgImage | undefined>(undefined);
   private readonly imageStyle = computed(() => {
@@ -26,27 +27,32 @@ export class BgSvgComponent {
     'min-height': this.isMinHeightSet ? '100vh' : 'auto'
   }));
 
-  @Input() get imgPath(): string { return this.imagePath()!; }
+  get imgPath(): string { return this.imagePath()!; }
   set imgPath(value: string) { this.imagePath.set(value); }
 
-  private readonly isRepeatState = signal(false);
-  @Input() get isRepeat(): boolean { return this.isRepeatState(); }
+  readonly isRepeatInput = input(false, { alias: 'isRepeat' });
+  private readonly isRepeatState = linkedSignal(() => this.isRepeatInput());
+  get isRepeat(): boolean { return this.isRepeatState(); }
   set isRepeat(value: boolean) { this.isRepeatState.set(value); }
 
-  private readonly isFixedState = signal(true);
-  @Input() get isFixed(): boolean { return this.isFixedState(); }
+  readonly isFixedInput = input(true, { alias: 'isFixed' });
+  private readonly isFixedState = linkedSignal(() => this.isFixedInput());
+  get isFixed(): boolean { return this.isFixedState(); }
   set isFixed(value: boolean) { this.isFixedState.set(value); }
 
-  private readonly isCentreState = signal(true);
-  @Input() get isCentre(): boolean { return this.isCentreState(); }
+  readonly isCentreInput = input(true, { alias: 'isCentre' });
+  private readonly isCentreState = linkedSignal(() => this.isCentreInput());
+  get isCentre(): boolean { return this.isCentreState(); }
   set isCentre(value: boolean) { this.isCentreState.set(value); }
 
-  private readonly isFullState = signal(true);
-  @Input() get isFull(): boolean { return this.isFullState(); }
+  readonly isFullInput = input(true, { alias: 'isFull' });
+  private readonly isFullState = linkedSignal(() => this.isFullInput());
+  get isFull(): boolean { return this.isFullState(); }
   set isFull(value: boolean) { this.isFullState.set(value); }
 
-  private readonly isMinHeightSetState = signal(true);
-  @Input() get isMinHeightSet(): boolean { return this.isMinHeightSetState(); }
+  readonly isMinHeightSetInput = input(true, { alias: 'isMinHeightSet' });
+  private readonly isMinHeightSetState = linkedSignal(() => this.isMinHeightSetInput());
+  get isMinHeightSet(): boolean { return this.isMinHeightSetState(); }
   set isMinHeightSet(value: boolean) { this.isMinHeightSetState.set(value); }
 
   get backgroundImageStyle(): SafeStyle { return this.customBackground() ?? this.imageStyle(); }
@@ -55,5 +61,5 @@ export class BgSvgComponent {
   get bgImg(): SvgImage { return this.customImageStyle() ?? this.layout(); }
   set bgImg(value: SvgImage) { this.customImageStyle.set(value); }
 
-  constructor(private sanitizer: DomSanitizer) {}
+  private readonly sanitizer = inject(DomSanitizer);
 }

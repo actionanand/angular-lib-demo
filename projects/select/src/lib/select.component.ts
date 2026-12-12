@@ -1,4 +1,4 @@
-import { Component, ContentChild, EventEmitter, forwardRef, Input, Output, TemplateRef, ViewChild, computed, signal } from '@angular/core';
+import { Component, contentChild, input, output, viewChild, forwardRef, Input, TemplateRef, computed, linkedSignal, signal } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { CdkVirtualScrollViewport, CdkFixedSizeVirtualScroll, CdkVirtualForOf } from '@angular/cdk/scrolling';
 import { CdkOverlayOrigin, CdkConnectedOverlay } from '@angular/cdk/overlay';
@@ -16,11 +16,14 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   private items: readonly T[] = [];
   @Input() set options(value: readonly T[]) { this.items = value || []; this.refresh(); }
   get options(): readonly T[] { return this.items; }
-  @Input() labelKey = 'label';
-  @Input() idKey = 'id';
-  @Input() placeholder = 'Select...';
-  @Input() searchPlaceholder = 'Search...';
-  @Input() multiple = false;
+  readonly labelKey = input('label');
+  readonly idKey = input('id');
+  readonly placeholder = input('Select...');
+  readonly searchPlaceholder = input('Search...');
+  readonly multipleInput = input(false, { alias: 'multiple' });
+  private readonly multipleState = linkedSignal(() => this.multipleInput());
+  get multiple(): boolean { return this.multipleState(); }
+  set multiple(value: boolean) { this.multipleState.set(value); }
   private readonly disabledState = signal(false);
   @Input() get disabled(): boolean { return this.disabledState(); }
   set disabled(value: boolean) { this.disabledState.set(value); }
@@ -30,19 +33,19 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   private readonly visibleOptionsState = signal<number>(6);
   @Input() get visibleOptions(): number { return this.visibleOptionsState(); }
   set visibleOptions(value: number) { this.visibleOptionsState.set(value); }
-  @Input() optionDisabled: (option: T) => boolean = () => false;
-  @Input() searchFn?: (option: T, query: string) => boolean;
-  @Input() optionTemplate?: TemplateRef<ArSelectOptionContext<T>>;
-  @ContentChild('optionTemplate', {read: TemplateRef}) projectedOption?: TemplateRef<ArSelectOptionContext<T>>;
-  @Input() selectedTemplate?: TemplateRef<unknown>;
+  readonly optionDisabled = input<(option: T) => boolean>(() => false);
+  readonly searchFn = input<(option: T, query: string) => boolean>();
+  readonly optionTemplate = input<TemplateRef<ArSelectOptionContext<T>>>();
+  readonly projectedOption = contentChild<unknown, TemplateRef<ArSelectOptionContext<T>>>('optionTemplate', { read: TemplateRef });
+  readonly selectedTemplate = input<TemplateRef<unknown>>();
   private readonly valueState = signal<unknown>(null);
   @Input() get value(): unknown { return this.valueState(); }
   set value(value: unknown) { this.valueState.set(value); }
-  @Output() valueChange = new EventEmitter<unknown>();
-  @Output() selectChange = new EventEmitter<unknown>();
-  @Output() opened = new EventEmitter<void>();
-  @Output() closed = new EventEmitter<void>();
-  @ViewChild(CdkVirtualScrollViewport) viewport?: CdkVirtualScrollViewport;
+  readonly valueChange = output<unknown>();
+  readonly selectChange = output<unknown>();
+  readonly opened = output<void>();
+  readonly closed = output<void>();
+  readonly viewport = viewChild(CdkVirtualScrollViewport);
   private readonly isOpenState = signal<boolean>(false);
   get isOpen(): boolean { return this.isOpenState(); }
   set isOpen(value: boolean) { this.isOpenState.set(value); }
@@ -60,24 +63,25 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   private change: (value: unknown) => void = () => {};
   private touched: () => void = () => {};
   id(option: T): unknown {
-    if (option !== null && typeof option === 'object') return (option as Record<string, unknown>)[this.idKey] ?? option;
+    if (option !== null && typeof option === 'object') return (option as Record<string, unknown>)[this.idKey()] ?? option;
     return option;
   }
   display(option: T): string {
-    if (option != null && typeof option === 'object') return String((option as Record<string, unknown>)[this.labelKey] ?? option);
+    if (option != null && typeof option === 'object') return String((option as Record<string, unknown>)[this.labelKey()] ?? option);
     return String(option);
   }
   get selectedOptions(): T[] { return this.options.filter(item => this.isSelected(item)); }
-  get label(): string { return this.selectedOptions.map(item => this.display(item)).join(', ') || this.placeholder; }
+  get label(): string { return this.selectedOptions.map(item => this.display(item)).join(', ') || this.placeholder(); }
   isSelected(item: T): boolean {
     const id = this.id(item);
     return this.multiple ? Array.isArray(this.value) && this.value.some(v => Object.is(v, id)) : Object.is(this.value, id);
   }
   refresh(): void {
     const q = this.query.trim().toLocaleLowerCase();
-    this.filtered = q ? this.items.filter(item => this.searchFn ? this.searchFn(item, this.query) : this.display(item).toLocaleLowerCase().includes(q)) : this.items;
-    this.activeIndex = this.filtered.findIndex(item => !this.optionDisabled(item));
-    this.viewport?.scrollToIndex(0);
+    const search = this.searchFn();
+    this.filtered = q ? this.items.filter(item => search ? search(item, this.query) : this.display(item).toLocaleLowerCase().includes(q)) : this.items;
+    this.activeIndex = this.filtered.findIndex(item => !this.optionDisabled()(item));
+    this.viewport()?.scrollToIndex(0);
   }
   search(query: string): void { this.query = query; this.refresh(); }
   open(): void {
@@ -90,7 +94,7 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   }
   toggle(): void { if (this.isOpen) this.close(); else this.open(); }
   select(item: T): void {
-    if (this.disabled || this.optionDisabled(item)) return;
+    if (this.disabled || this.optionDisabled()(item)) return;
     const id = this.id(item);
     if (this.multiple) {
       const current = Array.isArray(this.value) ? this.value : [];
@@ -107,7 +111,7 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
       const delta = event.key === 'ArrowDown' ? 1 : -1;
       for (let i = 1; i <= this.filtered.length; i++) {
         const index = (this.activeIndex + i * delta + this.filtered.length) % this.filtered.length;
-        if (!this.optionDisabled(this.filtered[index])) { this.activeIndex = index; this.viewport?.scrollToIndex(index); break; }
+        if (!this.optionDisabled()(this.filtered[index])) { this.activeIndex = index; this.viewport()?.scrollToIndex(index); break; }
       }
     }
     if (event.key === 'Enter' && this.isOpen) {

@@ -6,18 +6,18 @@
 
 ## Compatibility
 
-Version 21.0.0 supports the Angular 21.2 patch line from 21.2.27. It ships standalone declarations and partial Ivy for zoneless and Zone.js applications. The install commands apply after publication.
+Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
 
 ## Install
 
 ```bash
-npm install @ng-ar/md-input@21.0.0
+npm install @ng-ar/md-input@22.0.0
 ```
 
-To follow the Angular 21 release line after the tag is available:
+To follow the Angular 22 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/md-input@angular-21
+npm install @ng-ar/md-input@angular-22
 ```
 
 ## Standalone usage (recommended)
@@ -35,6 +35,10 @@ export class ExampleComponent {}
 ```
 
 Import both declarations so projected native inputs keep focus tracking.
+
+## Upgrade from Angular 21
+
+Read the icon input with `component.icon()` in TypeScript. Bind `[formField]`, `[formControl]`, or `[(ngModel)]` on the projected native input using the corresponding Angular imports.
 
 ## Upgrade from Angular 18
 
@@ -100,10 +104,10 @@ Use the built-in green theme on an ancestor:
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-22) for building, testing and release instructions. To run the examples locally, use Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-21/projects/md-input/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-22/projects/md-input/LICENSE) included with the package.

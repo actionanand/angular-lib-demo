@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideSvgIcons } from '@ng-ar/svg-icon';
 
 import { HomeComponent } from './home.component';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 describe('HomeComponent', () => {
   let component: HomeComponent;
@@ -12,7 +12,7 @@ describe('HomeComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
     imports: [HomeComponent],
-    providers: [provideSvgIcons(), provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+    providers: [provideSvgIcons(), provideHttpClient(withXhr(), withInterceptorsFromDi()), provideHttpClientTesting()]
 })
     .compileComponents();
   });

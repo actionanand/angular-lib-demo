@@ -1,9 +1,10 @@
 import { vi } from 'vitest';
-import { Component, signal } from '@angular/core';
+import { Component, signal, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ArClickOutsideDirective, ArAutofocusDirective, ArAncestorClassDirective, ArPointerTrackerDirective, ArPointerPosition } from './directives';
 @Component({
     template: '<div class="ancestor">@if (show()) {<span arAncestorSelector=".ancestor" arAncestorClass="highlight"></span>}<input [arAutofocus]="true"><div arClickOutside [arClickOutsideEnabled]="outsideEnabled()" (arClickOutside)="outside = outside + 1" arPointerTracker (arPointerMove)="position = $event" class="region"></div></div>',
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [ArClickOutsideDirective, ArAutofocusDirective, ArAncestorClassDirective, ArPointerTrackerDirective]
 })
 class Host { readonly show = signal(true); readonly outsideEnabled = signal(true); outside = 0; position?: ArPointerPosition; }

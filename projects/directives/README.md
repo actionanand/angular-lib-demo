@@ -4,18 +4,18 @@
 
 Reusable click-outside, autofocus, ancestor class and pointer behaviors.
 
-## Install (Angular 21.2)
+## Install (Angular 22)
 
-Version 21.0.0 supports the Angular 21.2 patch line from 21.2.27. It ships standalone declarations and partial Ivy for zoneless and Zone.js applications. The install commands apply after publication.
+Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
 
 ```bash
-npm install @ng-ar/directives@21.0.0
+npm install @ng-ar/directives@22.0.0
 ```
 
-To follow the Angular 21 release line after the tag is available:
+To follow the Angular 22 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/directives@angular-21
+npm install @ng-ar/directives@angular-22
 ```
 
 ## Standalone usage (recommended)
@@ -33,6 +33,10 @@ export class ExampleComponent {}
 ```
 
 Import the directives and pointer component used by your template.
+
+## Upgrade from Angular 21
+
+The Angular 21 signal inputs and outputs remain available.
 
 ## Upgrade from Angular 18
 
@@ -86,10 +90,10 @@ Coordinates x/y are viewport-relative; localX/localY are host-relative. The poin
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-22) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-21/projects/directives/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-22/projects/directives/LICENSE) included with the package.

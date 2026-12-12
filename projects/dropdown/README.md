@@ -4,18 +4,18 @@
 
 A lightweight generic dropdown with consumer-owned option and selected value templates.
 
-## Install (Angular 21.2)
+## Install (Angular 22)
 
-Version 21.0.0 supports the Angular 21.2 patch line from 21.2.27. It ships standalone declarations and partial Ivy for zoneless and Zone.js applications. The install commands apply after publication.
+Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
 
 ```bash
-npm install @ng-ar/dropdown@21.0.0
+npm install @ng-ar/dropdown@22.0.0
 ```
 
-To follow the Angular 21 release line after the tag is available:
+To follow the Angular 22 release line after the tag is available:
 
 ```bash
-npm install @ng-ar/dropdown@angular-21
+npm install @ng-ar/dropdown@angular-22
 ```
 
 ## Standalone usage (recommended)
@@ -33,6 +33,10 @@ export class ExampleComponent {}
 ```
 
 Import `ReactiveFormsModule` when binding a form control.
+
+## Upgrade from Angular 21
+
+Presentation inputs and projected/view queries now use callable signals. Function inputs such as `compareWith` are read as `component.compareWith()`. Outputs support `.subscribe()`; use `outputToObservable()` for an RxJS stream. The writable value and options APIs and ControlValueAccessor bridge remain available for Reactive, Template-driven, and Signal Forms.
 
 ## Upgrade from Angular 18
 
@@ -91,10 +95,10 @@ Projected #optionTemplate and #selectedTemplate are accepted. Outputs: valueChan
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-22) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-21/projects/dropdown/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-22/projects/dropdown/LICENSE) included with the package.

@@ -1,6 +1,6 @@
 <div class="ar-select-control">
   <button type="button" cdkOverlayOrigin #origin="cdkOverlayOrigin" class="ar-select-trigger" [disabled]="disabled" [attr.aria-expanded]="isOpen" aria-haspopup="listbox" (click)="toggle()" (keydown)="key($event)">
-    <ng-container *ngTemplateOutlet="selectedTemplate || defaultSelected; context: {$implicit: selectedOptions}"></ng-container>
+    <ng-container *ngTemplateOutlet="selectedTemplate() || defaultSelected; context: {$implicit: selectedOptions}"></ng-container>
     <span aria-hidden="true">▾</span>
   </button>
   <ng-template #defaultSelected>{{ label }}</ng-template>
@@ -8,11 +8,11 @@
 </div>
 <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin" [cdkConnectedOverlayOpen]="isOpen" [cdkConnectedOverlayHasBackdrop]="true" cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop" (backdropClick)="close()" (detach)="close()" (overlayKeydown)="key($event)">
   <div class="ar-select-panel" [style.min-width.px]="origin.elementRef.nativeElement.offsetWidth">
-    <input type="search" class="ar-select-search" [placeholder]="searchPlaceholder" [value]="query" (input)="search($any($event.target).value)" aria-label="Search options" />
+    <input type="search" class="ar-select-search" [placeholder]="searchPlaceholder()" [value]="query" (input)="search($any($event.target).value)" aria-label="Search options" />
     @if (filtered.length) {
       <cdk-virtual-scroll-viewport [itemSize]="itemSize" [style.height.px]="viewportHeight()" role="listbox" [attr.aria-multiselectable]="multiple">
-        <div *cdkVirtualFor="let item of filtered; let i = index; trackBy: trackBy" class="ar-select-option" role="option" [style.height.px]="itemSize" [attr.aria-selected]="isSelected(item)" [attr.aria-disabled]="optionDisabled(item)" [class.active]="i === activeIndex" (click)="select(item)">
-          <ng-container *ngTemplateOutlet="optionTemplate || projectedOption || defaultOption; context: {$implicit: item, index: i, selected: isSelected(item)}"></ng-container>
+        <div *cdkVirtualFor="let item of filtered; let i = index; trackBy: trackBy" class="ar-select-option" role="option" [style.height.px]="itemSize" [attr.aria-selected]="isSelected(item)" [attr.aria-disabled]="optionDisabled()(item)" [class.active]="i === activeIndex" (click)="select(item)">
+          <ng-container *ngTemplateOutlet="optionTemplate() || projectedOption() || defaultOption; context: {$implicit: item, index: i, selected: isSelected(item)}"></ng-container>
           <ng-template #defaultOption let-option>{{ display(option) }}</ng-template>
         </div>
       </cdk-virtual-scroll-viewport>

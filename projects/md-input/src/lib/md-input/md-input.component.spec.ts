@@ -1,6 +1,6 @@
 import { MdInputComponent } from './md-input.component';
 import { InputRefDirective } from '../directives/input-ref.directive';
-import { Component, signal } from '@angular/core';
+import { Component, signal, ChangeDetectionStrategy } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -8,6 +8,7 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 
 @Component({
     template: '<ng-ar-md-input>@if (showInput()) { <input type="email" [formControl]="email"> }</ng-ar-md-input>',
+    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [MdInputComponent, InputRefDirective, ReactiveFormsModule]
 })
 class TestHostComponent {

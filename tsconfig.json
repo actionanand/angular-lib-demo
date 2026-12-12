@@ -2,7 +2,6 @@
 {
   "compileOnSave": false,
   "compilerOptions": {
-    "baseUrl": "./",
     "outDir": "./dist/out-tsc",
     "forceConsistentCasingInFileNames": true,
     "esModuleInterop": true,
@@ -14,31 +13,31 @@
     "sourceMap": true,
     "paths": {
       "@ng-ar/dropdown": [
-        "dist/dropdown"
+        "./dist/dropdown"
       ],
       "@ng-ar/select": [
-        "dist/select"
+        "./dist/select"
       ],
       "@ng-ar/toggle": [
-        "dist/toggle"
+        "./dist/toggle"
       ],
       "@ng-ar/directives": [
-        "dist/directives"
+        "./dist/directives"
       ],
       "@ng-ar/popover": [
-        "dist/popover"
+        "./dist/popover"
       ],
       "@ng-ar/svg-icon": [
-        "dist/svg-icon"
+        "./dist/svg-icon"
       ],
       "@ng-ar/md-input": [
-        "dist/md-input"
+        "./dist/md-input"
       ],
       "@ng-ar/input": [
-        "dist/input"
+        "./dist/input"
       ],
       "@ng-ar/bg-svg": [
-        "dist/bg-svg"
+        "./dist/bg-svg"
       ]
     },
     "declaration": false,
@@ -46,7 +45,7 @@
     "moduleResolution": "bundler",
     "importHelpers": true,
     "target": "ES2022",
-    "module": "es2020",
+    "module": "esnext",
     "useDefineForClassFields": false
   },
   "angularCompilerOptions": {

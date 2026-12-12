@@ -1,20 +1,19 @@
-/* eslint-disable @typescript-eslint/no-empty-function */
-/* eslint-disable @angular-eslint/no-empty-lifecycle-method */
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 
 import { SvgIconRegistryService, SvgIconComponent } from '@ng-ar/svg-icon';
 import { icons as i, InputComponent, InputRefDirective as SvgInputRefDirective } from '@ng-ar/input'
 import { BgSvgComponent } from '@ng-ar/bg-svg';
 import { MdInputComponent, InputRefDirective as MdInputRefDirective } from '@ng-ar/md-input';
 import { NgTemplateOutlet } from '@angular/common';
+import { email, form, FormField } from '@angular/forms/signals';
 
 @Component({
     selector: 'app-home',
     templateUrl: './home.component.html',
     styleUrls: ['./home.component.scss'],
-    imports: [BgSvgComponent, MdInputComponent, MdInputRefDirective, InputComponent, SvgInputRefDirective, SvgIconComponent, NgTemplateOutlet]
+    imports: [BgSvgComponent, MdInputComponent, MdInputRefDirective, InputComponent, SvgInputRefDirective, SvgIconComponent, NgTemplateOutlet, FormField]
 })
-export class HomeComponent implements OnInit {
+export class HomeComponent  {
 
   availableIcons = [i.ADDRESS, i.CALENDAR, i.CREDIT_CARD, i.EMAIL, i.EYE_SLASH, i.IMAGE, i.KEY, i.LINK, i.LOCK, i.MONEY,
     i.NIB, i.PENCIL, i.PHONE, i.POST, i.USER, i.WRITING_HAND];
@@ -32,8 +31,11 @@ export class HomeComponent implements OnInit {
   pencil = i.PENCIL.icon;
 
 
-  ngOnInit(): void {
-  }
+  readonly emailModel = signal({ material: '', svg: '' });
+  readonly emailFields = form(this.emailModel, fields => {
+    email(fields.material);
+    email(fields.svg);
+  });
 
   onFlipInputs() {
     this.showMdInput.update(visible => !visible);

@@ -16,33 +16,33 @@
     "test:all": "npm run build:libs && npm run test:built",
     "test:built": "ng test md-input --watch=false && ng test svg-icon --watch=false && ng test input --watch=false && ng test bg-svg --watch=false && ng test popover --watch=false && ng test dropdown --watch=false && ng test select --watch=false && ng test toggle --watch=false && ng test directives --watch=false && ng test ngx-testing-app --watch=false",
     "validate": "npm run build:all && npm run test:built",
-    "pack:libs": "npm pack ./dist/svg-icon ./dist/md-input ./dist/input ./dist/bg-svg ./dist/popover ./dist/dropdown ./dist/select ./dist/toggle ./dist/directives --pack-destination dist",
+    "pack:libs": "node scripts/pack-libraries.mjs",
     "release:prepare": "npm run validate && npm run pack:libs"
   },
   "private": true,
   "engines": {
-    "node": "^22.12.0"
+    "node": "^22.22.3 || ^24.15.0 || ^26.0.0"
   },
   "dependencies": {
-    "@angular/cdk": "21.2.14",
-    "@angular/common": "21.2.27",
-    "@angular/compiler": "21.2.27",
-    "@angular/core": "21.2.27",
-    "@angular/forms": "21.2.27",
-    "@angular/platform-browser": "21.2.27",
-    "@angular/router": "21.2.27",
+    "@angular/cdk": "22.3.3",
+    "@angular/common": "22.3.3",
+    "@angular/compiler": "22.3.3",
+    "@angular/core": "22.3.3",
+    "@angular/forms": "22.3.3",
+    "@angular/platform-browser": "22.3.3",
+    "@angular/router": "22.3.3",
     "rxjs": "7.8.2",
     "tslib": "2.9.1"
   },
   "devDependencies": {
-    "@angular/cli": "21.2.33",
-    "@angular/compiler-cli": "21.2.27",
-    "@types/node": "22.20.8",
-    "ng-packagr": "21.2.7",
-    "typescript": "5.9.3",
-    "@angular/build": "21.2.33",
-    "vitest": "4.1.12",
-    "@vitest/browser-playwright": "4.1.12",
+    "@angular/cli": "22.3.1",
+    "@angular/compiler-cli": "22.3.3",
+    "@types/node": "24.19.5",
+    "ng-packagr": "22.3.0",
+    "typescript": "6.0.3",
+    "@angular/build": "22.3.1",
+    "vitest": "5.1.2",
+    "@vitest/browser-playwright": "5.1.2",
     "playwright": "1.66.0"
   }
 }
