@@ -1,6 +1,6 @@
 # Angular Library Demo
 
-All nine libraries target Angular 19.2.25 through the end of the 19.2 patch line. Angular 19 is an unsupported historical release and an intermediate migration milestone. The workspace uses Node.js 22.24.0 and TypeScript 5.8.3. Import standalone declarations directly in both standalone and NgModule applications.
+All nine libraries target Angular 20.3.36 through the end of the 20.3 patch line. Angular 20 is an unsupported historical release and an intermediate migration milestone. The demo uses stable zoneless change detection. The libraries support both zoneless and Zone.js applications.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
@@ -9,6 +9,7 @@ All nine libraries target Angular 19.2.25 through the end of the 19.2 patch line
 - [Angular 17 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17)
 - [Angular 18 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18)
 - [Angular 19 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19)
+- [Angular 20 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-20)
 
 ## npm libraries
 
@@ -28,17 +29,21 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | `@ng-ar/toggle` | Simple and compound accessible switches | `ArToggleComponent` | [Usage](projects/toggle/README.md) |
 | `@ng-ar/directives` | Click outside, focus, ancestor class and pointer tracking | `ArClickOutsideDirective` | [Usage](projects/directives/README.md) |
 
-All nine packages are prepared for 19.0.0. After publication, install the exact versions or use the `angular-19` distribution tag. Historical versions remain available on their major-specific tags.
+All nine packages are prepared for 20.0.0. After publication, install the exact versions or use the `angular-20` distribution tag. Historical versions remain available on their major-specific tags.
 
 ```bash
-npm install @ng-ar/svg-icon@19.0.0 @ng-ar/md-input@19.0.0 @ng-ar/input@19.0.0 @ng-ar/bg-svg@19.0.0 @ng-ar/popover@19.0.0 @ng-ar/dropdown@19.0.0 @ng-ar/select@19.0.0 @ng-ar/toggle@19.0.0 @ng-ar/directives@19.0.0
+npm install @ng-ar/svg-icon@20.0.0 @ng-ar/md-input@20.0.0 @ng-ar/input@20.0.0 @ng-ar/bg-svg@20.0.0 @ng-ar/popover@20.0.0 @ng-ar/dropdown@20.0.0 @ng-ar/select@20.0.0 @ng-ar/toggle@20.0.0 @ng-ar/directives@20.0.0
 ```
 
 ```bash
-npm install @ng-ar/svg-icon@angular-19 @ng-ar/md-input@angular-19 @ng-ar/input@angular-19 @ng-ar/bg-svg@angular-19 @ng-ar/popover@angular-19 @ng-ar/dropdown@angular-19 @ng-ar/select@angular-19 @ng-ar/toggle@angular-19 @ng-ar/directives@angular-19
+npm install @ng-ar/svg-icon@angular-20 @ng-ar/md-input@angular-20 @ng-ar/input@angular-20 @ng-ar/bg-svg@angular-20 @ng-ar/popover@angular-20 @ng-ar/dropdown@angular-20 @ng-ar/select@angular-20 @ng-ar/toggle@angular-20 @ng-ar/directives@angular-20
 ```
 
-Popover and Select require Angular CDK 19.2.19 and its overlay stylesheet. See their READMEs for setup.
+Popover and Select require Angular CDK 20.2.14 and its overlay stylesheet. See their READMEs for setup.
+
+## Upgrade from Angular 19
+
+Update to the Angular 20.3 framework and CDK 20.2 patch lines. To use zoneless change detection in your Angular 20 application, configure `provideZonelessChangeDetection()` and remove the app’s Zone.js polyfill. Popover uses native CSS, so standalone and NgModule apps can drop legacy animation providers when their other components do not use them. See the [migration report](documentation/ANGULAR-20-MIGRATION.md).
 
 ## Upgrade from Angular 18
 
@@ -46,7 +51,7 @@ Import the standalone declarations in place of the previous library NgModules. F
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-19`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-20`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
@@ -54,11 +59,11 @@ The workspace resolves the public scoped names from its production library outpu
 
 ## Library demos
 
-The standalone demo loads each route on demand and imports public standalone declarations from the locally built libraries. It configures animations and CDK overlay styles. The navigation bar includes Input Libraries (/), Popover Library (/popover), Dropdown Library (/dropdown), Select Library (/select), Toggle Library (/toggle) and Directives Library (/directives). The dropdown page includes shark icons and tractor image cards with buttons; select includes 10,000 options; toggle includes nested compound controls; directives includes pointer templates. Popover includes text, template and dynamic component service examples alongside its existing trigger demos. Each library has a dedicated README. Each package README now links to the live demo.
+The standalone demo loads each route on demand and imports public standalone declarations from the locally built libraries. It configures zoneless change detection and CDK overlay styles. Popover uses native CSS motion. The navigation bar includes Input Libraries (/), Popover Library (/popover), Dropdown Library (/dropdown), Select Library (/select), Toggle Library (/toggle) and Directives Library (/directives). The dropdown page includes shark icons and tractor image cards with buttons; select includes 10,000 options; toggle includes nested compound controls; directives includes pointer templates. Popover includes text, template and dynamic component service examples alongside its existing trigger demos. Each library has a dedicated README. Each package README now links to the live demo.
 
 ## GitHub Pages deployment
 
-The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-19`, `upgrade/angular-18`, `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
+The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-20`, `upgrade/angular-19`, `upgrade/angular-18`, `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
 
 1. In GitHub **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
 2. In **Settings → Environments → github-pages → Deployment branches and tags**, select **Selected branches and tags** and add a **Branch** rule for `main-github`. Do not restrict the deployment to `gh-pages`. The previous deployment failed because GitHub only allowed the legacy `gh-pages` branch.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 20.0.0
+
+- Upgrade the nine standalone libraries and the static demo to Angular 20.3.
+- Adopt stable zoneless change detection in the demo and native CSS Popover motion.
+- Keep the library forms, overlays and programmatic state usable with Zone.js and zoneless change detection.
+
 ## 19.0.0
 
 - Upgrade all nine packages and the static demo to Angular 19.2.

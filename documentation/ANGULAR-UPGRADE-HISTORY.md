@@ -9,3 +9,4 @@
 | 17 | [upgrade/angular-17](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-17) | [Historical compatibility release](ANGULAR-17-MIGRATION.md) |
 | 18 | [upgrade/angular-18](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18) | [Standalone and control-flow modernization](ANGULAR-18-MODERNIZATION.md) |
 | 19 | [upgrade/angular-19](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19) | [Standalone-only libraries](ANGULAR-19-MODERNIZATION.md) and [migration validation](ANGULAR-19-MIGRATION.md) |
+| 20 | [upgrade/angular-20](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-20) | [Zoneless demo and native Popover motion](ANGULAR-20-MIGRATION.md) |
