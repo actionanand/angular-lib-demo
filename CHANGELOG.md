@@ -1,5 +1,11 @@
 # Changelog
 
+## 21.0.0
+
+- Upgrade all nine standalone libraries and the static demo to Angular 21.2.
+- Adopt default zoneless behavior and move all ten test targets to Vitest with Playwright Chromium.
+- Remove the workspace Zone.js dependency.
+
 ## 20.0.0
 
 - Upgrade the nine standalone libraries and the static demo to Angular 20.3.

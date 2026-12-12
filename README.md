@@ -1,6 +1,6 @@
 # Angular Library Demo
 
-All nine libraries target Angular 20.3.36 through the end of the 20.3 patch line. Angular 20 is an unsupported historical release and an intermediate migration milestone. The demo uses stable zoneless change detection. The libraries support both zoneless and Zone.js applications.
+All nine libraries target Angular 21.2 from 21.2.27. The demo uses Angular 21’s default zoneless change detection. The libraries support both zoneless and Zone.js applications.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
@@ -10,6 +10,7 @@ All nine libraries target Angular 20.3.36 through the end of the 20.3 patch line
 - [Angular 18 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-18)
 - [Angular 19 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-19)
 - [Angular 20 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-20)
+- [Angular 21 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21)
 
 ## npm libraries
 
@@ -29,17 +30,21 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | `@ng-ar/toggle` | Simple and compound accessible switches | `ArToggleComponent` | [Usage](projects/toggle/README.md) |
 | `@ng-ar/directives` | Click outside, focus, ancestor class and pointer tracking | `ArClickOutsideDirective` | [Usage](projects/directives/README.md) |
 
-All nine packages are prepared for 20.0.0. After publication, install the exact versions or use the `angular-20` distribution tag. Historical versions remain available on their major-specific tags.
+All nine packages are prepared for 21.0.0. After publication, install the exact versions or use the `angular-21` distribution tag. Historical versions remain available on their major-specific tags.
 
 ```bash
-npm install @ng-ar/svg-icon@20.0.0 @ng-ar/md-input@20.0.0 @ng-ar/input@20.0.0 @ng-ar/bg-svg@20.0.0 @ng-ar/popover@20.0.0 @ng-ar/dropdown@20.0.0 @ng-ar/select@20.0.0 @ng-ar/toggle@20.0.0 @ng-ar/directives@20.0.0
+npm install @ng-ar/svg-icon@21.0.0 @ng-ar/md-input@21.0.0 @ng-ar/input@21.0.0 @ng-ar/bg-svg@21.0.0 @ng-ar/popover@21.0.0 @ng-ar/dropdown@21.0.0 @ng-ar/select@21.0.0 @ng-ar/toggle@21.0.0 @ng-ar/directives@21.0.0
 ```
 
 ```bash
-npm install @ng-ar/svg-icon@angular-20 @ng-ar/md-input@angular-20 @ng-ar/input@angular-20 @ng-ar/bg-svg@angular-20 @ng-ar/popover@angular-20 @ng-ar/dropdown@angular-20 @ng-ar/select@angular-20 @ng-ar/toggle@angular-20 @ng-ar/directives@angular-20
+npm install @ng-ar/svg-icon@angular-21 @ng-ar/md-input@angular-21 @ng-ar/input@angular-21 @ng-ar/bg-svg@angular-21 @ng-ar/popover@angular-21 @ng-ar/dropdown@angular-21 @ng-ar/select@angular-21 @ng-ar/toggle@angular-21 @ng-ar/directives@angular-21
 ```
 
-Popover and Select require Angular CDK 20.2.14 and its overlay stylesheet. See their READMEs for setup.
+Popover and Select require Angular CDK 21.2.14 and its overlay stylesheet. See their READMEs for setup.
+
+## Upgrade from Angular 20
+
+The demo uses default zoneless change detection. Zone.js consumers can supply `provideZoneChangeDetection()` and their application polyfill. Run the browser tests with `npx playwright install chromium` followed by `npm run validate`. To use an installed Chromium or Chrome executable, set `CHROME_BIN`. See the [migration report](documentation/ANGULAR-21-MIGRATION.md).
 
 ## Upgrade from Angular 19
 
@@ -51,7 +56,7 @@ Import the standalone declarations in place of the previous library NgModules. F
 
 ## Develop and validate
 
-From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and headless Chrome tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-20`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
+From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and Vitest browser tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-21`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
@@ -63,7 +68,7 @@ The standalone demo loads each route on demand and imports public standalone dec
 
 ## GitHub Pages deployment
 
-The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-20`, `upgrade/angular-19`, `upgrade/angular-18`, `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
+The [Angular Library Demo Web workflow](.github/workflows/angular-lib-web.yml) validates pushes to `upgrade/angular-21`, `upgrade/angular-20`, `upgrade/angular-19`, `upgrade/angular-18`, `upgrade/angular-17`, `upgrade/angular-16` and `main-github` and deploys from `main-github`. The demo uses the library source from the deployment commit, not a potentially different npm `latest` version.
 
 1. In GitHub **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
 2. In **Settings → Environments → github-pages → Deployment branches and tags**, select **Selected branches and tags** and add a **Branch** rule for `main-github`. Do not restrict the deployment to `gh-pages`. The previous deployment failed because GitHub only allowed the legacy `gh-pages` branch.
@@ -83,7 +88,7 @@ git merge --ff-only upgrade/angular-15
 git push origin main-github
 ```
 
-The workflow checks the Pages publishing source before compiling on deployment runs. The `github-pages` environment must also permit `main-github`; these repository settings require administrator access and cannot be changed by this workflow. Chrome is selected from the GitHub-hosted runner for unit tests, so Chrome is not required on a developer's WSL2 machine to deploy. The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all nine libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
+The workflow checks the Pages publishing source before compiling on deployment runs. The `github-pages` environment must also permit `main-github`; these repository settings require administrator access and cannot be changed by this workflow. CI installs Chromium through Playwright for the Vitest browser suites. The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all nine libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
 
 The production URL is https://actionanand.github.io/angular-lib-demo/ and the base href is `/angular-lib-demo/`. Pull requests validate but do not deploy. Manual workflow runs can deploy only from `main-github` with the deploy input enabled. The workflow does not publish npm packages or require an npm token. It uses the built-in GitHub token and Pages deployment permissions, not a generated `gh-pages` branch.
 
