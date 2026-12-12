@@ -1,4 +1,5 @@
-import { Component, EventEmitter, OnChanges, SimpleChanges, OnDestroy, OnInit, output, TemplateRef, viewChild, ViewEncapsulation, ElementRef, ChangeDetectionStrategy, ChangeDetectorRef, input, linkedSignal, NgZone, booleanAttribute, inject } from '@angular/core';
+import { Component, EventEmitter, OnChanges, SimpleChanges, OnDestroy, OnInit, output, TemplateRef, viewChild, ViewEncapsulation, ElementRef, ChangeDetectorRef, input, linkedSignal, NgZone, booleanAttribute, inject } from '@angular/core';
+import { Subject, Subscription } from 'rxjs';
 
 
 import { coerceBooleanProperty } from '@angular/cdk/coercion';
@@ -26,7 +27,6 @@ function validatePositionY(value: ArPopoverPositionY): ArPopoverPositionY {
     selector: 'ng-ar-popover',
     templateUrl: './popover.html',
     styleUrls: ['./popover.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
     encapsulation: ViewEncapsulation.None,
     exportAs: 'arPopover',
     host: { '[attr.role]': 'role' },
@@ -261,29 +261,65 @@ export class ArPopover implements ArPopoverPanel, OnChanges, OnInit, OnDestroy {
 
   /** Template close event. Existing TypeScript subscribers can continue to use close. */
   readonly closeOutput = output<void>({ alias: 'close' });
-  close = new EventEmitter<void>();
-  private readonly initialClose = this.close;
-  private closeBridge = this.close.subscribe(() => this.closeOutput.emit());
+  declare close: EventEmitter<void>;
+  private closeEmitter = new EventEmitter<void>();
+  private closeBridge?: Subscription;
+  private destroyed = false;
+  private readonly closeNotifications = new Subject<void>();
+  /** @internal */
+  readonly _closeNotifications = this.closeNotifications.asObservable();
 
   ngOnInit(): void {
-    if (this.close !== this.initialClose) {
-      this.closeBridge.unsubscribe();
-      this.closeBridge = this.close.subscribe(() => this.closeOutput.emit());
+    // A subclass can still declare the public field.
+    if (Object.getOwnPropertyDescriptor(this, 'close')?.writable) {
+      this.installCloseAdapter(this.close);
     }
+  }
+
+  private installCloseAdapter(initial: EventEmitter<void>): void {
+    Object.defineProperty(this, 'close', {
+      configurable: true,
+      enumerable: true,
+      get: (): EventEmitter<void> => this.closeEmitter,
+      set: (emitter: EventEmitter<void>) => this.connectCloseEmitter(emitter),
+    });
+    this.connectCloseEmitter(initial);
+  }
+
+  private connectCloseEmitter(emitter: EventEmitter<void>): void {
+    if (emitter === this.closeEmitter && this.closeBridge) return;
+    this.closeBridge?.unsubscribe();
+    this.closeEmitter = emitter;
+    if (this.destroyed) return;
+    const bridge = emitter.subscribe(() => {
+      if (this.closeBridge === bridge) this.notifyClose();
+    });
+    this.closeBridge = bridge;
+  }
+
+  private notifyClose(): void {
+    this.closeOutput.emit();
+    this.closeNotifications.next();
   }
 
   private readonly portalTemplate = viewChild.required(TemplateRef);
   get templateRef(): TemplateRef<any> { return this.portalTemplate(); }
 
   constructor() {
+    this.installCloseAdapter(this.closeEmitter);
     this.setPositionClasses();
     this.setCurrentStyles();
   }
 
   ngOnDestroy() {
+    const emitter = this.close;
+    this.destroyed = true;
+    this.closeBridge?.unsubscribe();
+    this.closeBridge = undefined;
+    this.notifyClose();
     this._emitCloseEvent();
-    this.close.complete();
-    this.closeBridge.unsubscribe();
+    emitter.complete();
+    this.closeNotifications.complete();
   }
 
 

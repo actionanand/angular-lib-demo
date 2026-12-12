@@ -2,7 +2,7 @@ import { provideSvgIcons } from '@ng-ar/svg-icon';
 import { InputComponent } from './input.component';
 import { InputRefDirective } from '../directives/input-ref.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -11,7 +11,6 @@ import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/com
 
 @Component({
     template: '<ng-ar-input>@if (showInput()) { <input type="email" [formControl]="email"> }</ng-ar-input>',
-    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [InputComponent, InputRefDirective, ReactiveFormsModule]
 })
 class TestHostComponent {

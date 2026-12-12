@@ -1,4 +1,5 @@
 import { ElementRef, EventEmitter, NgZone, TemplateRef } from '@angular/core';
+import { Observable } from 'rxjs';
 import { PopoverArrowEdge } from './popover-arrow';
 import { ArPopoverPositionX, ArPopoverPositionY, ArPopoverTriggerEvent, ArPopoverScrollStrategy } from './popover-types';
 
@@ -35,6 +36,8 @@ export interface ArPopoverPanel {
     _setResolvedArrow?(edge: PopoverArrowEdge | undefined, align: 'start' | 'end'): void;
     templateRef: TemplateRef<any>;
     close: EventEmitter<void>;
+    /** @internal */
+    _closeNotifications?: Observable<void>;
     zone: NgZone;
     setPositionClasses: (x: ArPopoverPositionX, y: ArPopoverPositionY) => void;
     _emitCloseEvent: () => void;

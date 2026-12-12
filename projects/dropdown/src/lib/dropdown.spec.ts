@@ -1,29 +1,31 @@
 import { form, FormField } from '@angular/forms/signals';
-import { Component, signal, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule, FormControl } from '@angular/forms';
 import { ArDropdownComponent } from './dropdown.component';
 @Component({
-    template: '<ng-ar-dropdown [options]="options" [formControl]="control" [optionDisabled]="disabled"><ng-template #optionTemplate let-item>Custom {{ item }}</ng-template></ng-ar-dropdown>',
-    changeDetection: ChangeDetectionStrategy.Eager,
+    template: '<button class="add-option" (click)="$event.stopPropagation(); options.push(\'D\')">Add option</button><ng-ar-dropdown [options]="options" [formControl]="control" [optionDisabled]="disabled"><ng-template #optionTemplate let-item>Custom {{ item }}</ng-template></ng-ar-dropdown>',
     imports: [ArDropdownComponent, ReactiveFormsModule]
 })
 class Host {
   options = ['A','B','C'];
   control = new FormControl<string | null>(null);
   disabled = (value:string) => value === 'B';
-  @ViewChild(ArDropdownComponent) dropdown!: ArDropdownComponent<string>;
+  private readonly dropdownQuery = viewChild.required<ArDropdownComponent<string>>(ArDropdownComponent);
+  get dropdown(): ArDropdownComponent<string> { return this.dropdownQuery(); }
 }
 describe('ArDropdown', () => {
-  it('renders custom options, skips disabled values and updates the form', () => {
+  it('renders custom options, skips disabled values and updates the form', async () => {
     TestBed.configureTestingModule({ imports: [ArDropdownComponent, ReactiveFormsModule, Host] });
-    const fixture = TestBed.createComponent(Host); fixture.detectChanges();
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
     const host = fixture.componentInstance;
-    host.dropdown.open(); fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    host.dropdown.open();
+    await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('Custom A');
-    host.options.push('D');
-    fixture.changeDetectorRef.markForCheck();
-    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('.add-option')?.click();
+    await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('Custom D');
     host.dropdown.select('B'); expect(host.control.value).toBeNull();
     host.dropdown.select('C'); fixture.detectChanges();
@@ -51,21 +53,20 @@ describe('ArDropdown', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('retains distinct option elements for duplicate values after reordering', () => {
+  it('retains distinct option elements for duplicate values after reordering', async () => {
     const fixture = TestBed.createComponent(ArDropdownComponent);
     const dropdown = fixture.componentInstance;
     const element: HTMLElement = fixture.nativeElement;
     dropdown.options = ['A', 'A', 'B'];
     dropdown.open();
-    fixture.detectChanges();
+    await fixture.whenStable();
     const options = () => Array.from(element.querySelectorAll<HTMLElement>('.ar-dropdown-option'));
     const [first, second] = options();
     expect(first).not.toBe(second);
     second.focus();
 
     dropdown.options = ['B', 'A', 'A'];
-    fixture.changeDetectorRef.markForCheck();
-    fixture.detectChanges();
+    await fixture.whenStable();
     expect(options()[1]).toBe(first);
     expect(options()[2]).toBe(second);
     expect(document.activeElement).toBe(second);
@@ -73,6 +74,30 @@ describe('ArDropdown', () => {
 });
 
 describe('ArDropdownComponent with zoneless scheduling', () => {
+  it('renders imperative options replacements and explicitly reassigned mutable options', async () => {
+    const fixture = TestBed.createComponent(ArDropdownComponent<string>);
+    const dropdown = fixture.componentInstance;
+    const element: HTMLElement = fixture.nativeElement;
+    const rows = () => Array.from(element.querySelectorAll('.ar-dropdown-option'), row => row.textContent?.trim());
+    dropdown.options = ['Original'];
+    dropdown.open();
+    await fixture.whenStable();
+    expect(rows()).toEqual(['Original']);
+
+    const replacement = ['Replacement'];
+    dropdown.options = replacement;
+    await fixture.whenStable();
+    expect(rows()).toEqual(['Replacement']);
+
+    replacement.push('In place');
+    await fixture.whenStable();
+    expect(rows()).toEqual(['Replacement']);
+
+    dropdown.options = replacement;
+    await fixture.whenStable();
+    expect(rows()).toEqual(['Replacement', 'In place']);
+  });
+
   it('renders programmatic forms disabled state', async () => {
     const fixture = TestBed.createComponent(ArDropdownComponent);
     await fixture.whenStable();

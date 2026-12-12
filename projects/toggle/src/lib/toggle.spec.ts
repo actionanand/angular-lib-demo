@@ -1,12 +1,11 @@
 import { vi } from 'vitest';
-import { Component, ChangeDetectionStrategy, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { disabled, form, FormField, readonly as readonlyField } from '@angular/forms/signals';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent } from './toggle';
 @Component({
     template: '<ng-ar-toggle [formControl]="control" [compound]="true"><ng-ar-toggle-button></ng-ar-toggle-button><div><ng-ar-toggle-on>Enabled</ng-ar-toggle-on><ng-ar-toggle-off>Disabled</ng-ar-toggle-off></div></ng-ar-toggle>',
-    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [ArToggleComponent, ArToggleButtonComponent, ArToggleOnComponent, ArToggleOffComponent, ReactiveFormsModule]
 })
 class Host { control = new FormControl(false,{nonNullable:true}); }

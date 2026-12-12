@@ -1,4 +1,4 @@
-import { Component, ViewChild, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, EventEmitter, viewChild, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { ArPopoverTrigger } from './popover-trigger';
@@ -9,17 +9,19 @@ import { ArPopover } from './popover';
     (opened)="opened = opened + 1" (closed)="closed = closed + 1">Open</button>
     <button [arPopoverTriggerFor]="panel" [arPopoverShowArrow]="triggerArrow()"
       #second="arPopoverTrigger">Second</button>
-    <ng-ar-popover #panel="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="overlap()"
+    <ng-ar-popover #panel="arPopover" arPopoverSurface (close)="panelClosed = panelClosed + 1" [arPopoverOverlapTrigger]="overlap()"
       [arPopoverShowArrow]="panelArrow()" [arPopoverArrowWidth]="width()" [arPopoverArrowColor]="arrowColor()">
       <button class="panel-action">Action</button>
     </ng-ar-popover>`,
-    changeDetection: ChangeDetectionStrategy.Eager,
     imports: [ArPopover, ArPopoverTrigger]
 })
 class HostComponent {
-  @ViewChild('trigger') trigger!: ArPopoverTrigger;
-  @ViewChild('panel') panel!: ArPopover;
-  @ViewChild('second') second!: ArPopoverTrigger;
+  private readonly triggerQuery = viewChild.required<ArPopoverTrigger>('trigger');
+  get trigger(): ArPopoverTrigger { return this.triggerQuery(); }
+  private readonly panelQuery = viewChild.required<ArPopover>('panel');
+  get panel(): ArPopover { return this.panelQuery(); }
+  private readonly secondQuery = viewChild.required<ArPopoverTrigger>('second');
+  get second(): ArPopoverTrigger { return this.secondQuery(); }
   readonly backdropClose = signal(true);
   readonly panelArrow = signal(true);
   readonly triggerArrow = signal<boolean | undefined>(false);
@@ -28,6 +30,7 @@ class HostComponent {
   readonly arrowColor = signal('var(--ar-popover-background, #fff)');
   opened = 0;
   closed = 0;
+  panelClosed = 0;
 }
 
 describe('Popover', () => {
@@ -245,4 +248,66 @@ it('preserves trigger bindings and synchronous programmatic overrides', async ()
   second.showArrow = undefined;
   expect(trigger.backdropCloseOnClick).toBe(true);
   expect(second.showArrow).toBeUndefined();
+});
+
+it('reconnects template and trigger close handling when the public emitter is replaced', async () => {
+  const fixture = TestBed.createComponent(HostComponent);
+  await fixture.whenStable();
+  const host = fixture.componentInstance;
+  const panel = host.panel;
+  const original = panel.close;
+  const replacement = new EventEmitter<void>();
+  const latest = new EventEmitter<void>();
+  let completed = false;
+  let latestEvents = 0;
+
+  panel.close = replacement;
+  panel.close = replacement;
+  expect(original.observed).toBe(false);
+  expect(replacement.observed).toBe(true);
+  host.trigger.openPopover();
+  await fixture.whenStable();
+  original.emit();
+  expect(host.trigger.popoverOpen).toBe(true);
+  replacement.emit();
+  await fixture.whenStable();
+  expect(host.trigger.popoverOpen).toBe(false);
+  expect(host.panelClosed).toBe(1);
+
+  panel.close = latest;
+  expect(replacement.observed).toBe(false);
+  latest.subscribe({ next: () => latestEvents++, complete: () => completed = true });
+  replacement.emit();
+  latest.emit();
+  expect(host.panelClosed).toBe(2);
+  fixture.destroy();
+  expect(latestEvents).toBe(2);
+  expect(completed).toBe(true);
+  expect(latest.observed).toBe(false);
+
+  const afterDestroy = new EventEmitter<void>();
+  panel.close = afterDestroy;
+  expect(afterDestroy.observed).toBe(false);
+});
+
+it('drops queued close notifications from a disconnected asynchronous emitter', async () => {
+  const fixture = TestBed.createComponent(HostComponent);
+  await fixture.whenStable();
+  const host = fixture.componentInstance;
+  const panel = host.panel;
+  const asynchronous = TestBed.runInInjectionContext(() => new EventEmitter<void>(true));
+  const temporary = new EventEmitter<void>();
+  panel.close = asynchronous;
+  asynchronous.emit();
+  panel.close = temporary;
+  panel.close = asynchronous;
+  await fixture.whenStable();
+  expect(host.panelClosed).toBe(0);
+  expect(temporary.observed).toBe(false);
+
+  asynchronous.emit();
+  await fixture.whenStable();
+  expect(host.panelClosed).toBe(1);
+  fixture.destroy();
+  expect(asynchronous.observed).toBe(false);
 });

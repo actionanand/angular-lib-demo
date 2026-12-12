@@ -188,7 +188,8 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
   ngAfterViewInit() {
     this._checkPopover();
     this._setCurrentConfig();
-    this.popover.close.pipe(takeUntil(this._onDestroy)).subscribe(() => this.closePopover());
+    (this.popover._closeNotifications ?? this.popover.close)
+      .pipe(takeUntil(this._onDestroy)).subscribe(() => this.closePopover());
   }
 
   ngOnChanges(changes?: SimpleChanges): void {

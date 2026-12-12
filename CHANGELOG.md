@@ -5,6 +5,9 @@
 - Migrate the remaining template inputs in SVG Icon, Popover, Dropdown, Select and Toggle to signals. Existing imperative accessors remain available.
 - Use native class and style bindings in Popover and expose its template close event through `output()`. The public close stream retains its completion behavior.
 - Preserve forms integration and verify that programmatic writes stay silent on the CVA and selection outputs.
+- Schedule Dropdown option assignments in zoneless apps, including explicit reassignment of the same array after a mutation.
+- Reconnect Popover's template output and triggers when callers replace its public close emitter. Clean up the bridge on replacement and destruction.
+- Use Angular's default change detection throughout production and in the test fixtures. Replace decorator queries and the router testing module.
 - Improve Home demo button contrast and preserve the single Directives input focus border.
 
 ## 22.0.0

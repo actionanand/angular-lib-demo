@@ -1,4 +1,4 @@
-import { Component, contentChild, input, output, viewChild, linkedSignal, ElementRef, inject, forwardRef, TemplateRef, DoCheck, OnChanges, SimpleChanges, signal, ChangeDetectorRef } from '@angular/core';
+import { Component, contentChild, input, output, viewChild, linkedSignal, ElementRef, inject, forwardRef, TemplateRef, DoCheck, OnChanges, OnInit, SimpleChanges, signal, ChangeDetectorRef } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
 
@@ -16,9 +16,34 @@ export interface ArDropdownOptionContext<T> {
     host: { '(document:click)': 'outside($event)', '(focusout)': 'focusOut($event)' },
     imports: [NgTemplateOutlet]
 })
-export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, DoCheck, OnChanges {
+export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, DoCheck, OnChanges, OnInit {
   readonly optionsInput = input<readonly T[]>([], { alias: 'options' });
-  options: readonly T[] = [];
+  private readonly optionsState = signal<readonly T[]>([]);
+  declare options: readonly T[];
+
+  constructor() {
+    this.installOptionsAdapter(this.optionsState());
+  }
+
+  ngOnInit(): void {
+    // Preserve class field overrides from subclasses of the published component.
+    if (Object.getOwnPropertyDescriptor(this, 'options')?.writable) {
+      this.installOptionsAdapter(this.options);
+    }
+  }
+
+  private installOptionsAdapter(initial: readonly T[]): void {
+    this.optionsState.set(initial);
+    Object.defineProperty(this, 'options', {
+      configurable: true,
+      enumerable: true,
+      get: (): readonly T[] => this.optionsState(),
+      set: (value: readonly T[]) => {
+        this.optionsState.set(value);
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['optionsInput']) this.options = this.optionsInput();

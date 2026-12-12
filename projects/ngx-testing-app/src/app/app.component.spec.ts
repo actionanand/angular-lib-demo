@@ -1,14 +1,13 @@
 import { vi } from 'vitest';
 import { DemoArrowVisibilityComponent } from './pages/popover-demo/popover-demo.component';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { RouterTestingHarness, RouterTestingModule } from '@angular/router/testing';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { AppComponent } from './app.component';
 import { routes } from './app.routes';
 
 @Component({
-    changeDetection: ChangeDetectionStrategy.Eager,
     template: '<p>Home route</p>'
 })
 class TestHomeComponent {}
@@ -17,11 +16,8 @@ describe('AppComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
 
-    imports: [
-        RouterTestingModule.withRoutes([{ path: '', component: TestHomeComponent }]),
-        TestHomeComponent,
-        AppComponent
-    ],
+    imports: [TestHomeComponent, AppComponent],
+    providers: [provideRouter([{ path: '', component: TestHomeComponent }])],
 }).compileComponents();
   });
 

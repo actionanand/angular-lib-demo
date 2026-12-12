@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { ConnectedPosition } from '@angular/cdk/overlay';
 
 export type PopoverArrowEdge = 'top' | 'bottom' | 'left' | 'right';
@@ -13,8 +13,6 @@ export function getPopoverArrowEdge(pair: ConnectedPosition, rtl: boolean): Popo
 
 @Component({
   selector: 'ng-ar-popover-arrow',
-
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'class': 'ng-ar-popover-direction-arrow',
     'aria-hidden': 'true',

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 @Component({
@@ -6,6 +6,5 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
     imports: [RouterLink, RouterLinkActive, RouterOutlet],
     templateUrl: './app.component.html',
     styleUrls: ['./app.component.scss'],
-    changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AppComponent {}
