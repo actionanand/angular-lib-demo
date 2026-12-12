@@ -1,4 +1,4 @@
-import { Component, contentChild, input, output, viewChild, ElementRef, inject, forwardRef, Input, TemplateRef, DoCheck, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, contentChild, input, output, viewChild, linkedSignal, ElementRef, inject, forwardRef, TemplateRef, DoCheck, OnChanges, SimpleChanges, signal, ChangeDetectorRef } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
 
@@ -13,20 +13,27 @@ export interface ArDropdownOptionContext<T> {
     templateUrl: './dropdown.component.html',
     styleUrls: ['./dropdown.component.scss'],
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArDropdownComponent), multi: true }],
-    changeDetection: ChangeDetectionStrategy.Eager,
     host: { '(document:click)': 'outside($event)', '(focusout)': 'focusOut($event)' },
     imports: [NgTemplateOutlet]
 })
-export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, DoCheck {
-  @Input() options: readonly T[] = [];
+export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, DoCheck, OnChanges {
+  readonly optionsInput = input<readonly T[]>([], { alias: 'options' });
+  options: readonly T[] = [];
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['optionsInput']) this.options = this.optionsInput();
+  }
+
   readonly placeholder = input('Select an option');
   readonly label = input('');
   readonly labelKey = input('name');
-  private readonly disabledState = signal(false);
-  @Input() get disabled(): boolean { return this.disabledState(); }
+  readonly disabledInput = input<boolean>(false, { alias: 'disabled' });
+  private readonly disabledState = linkedSignal(() => this.disabledInput());
+  get disabled(): boolean { return this.disabledState(); }
   set disabled(value: boolean) { this.disabledState.set(value); }
-  private readonly valueState = signal<T | null>(null);
-  @Input() get value(): T | null { return this.valueState(); }
+  readonly valueInput = input<T | null>(null, { alias: 'value' });
+  private readonly valueState = linkedSignal(() => this.valueInput());
+  get value(): T | null { return this.valueState(); }
   set value(value: T | null) { this.valueState.set(value); }
   readonly compareWith = input<(a: T | null, b: T | null) => boolean>(Object.is);
   readonly optionDisabled = input<(option: T) => boolean>(() => false);
@@ -47,6 +54,7 @@ export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, D
   private readonly activeIndexState = signal<number>(-1);
   get activeIndex(): number { return this.activeIndexState(); }
   set activeIndex(value: number) { this.activeIndexState.set(value); }
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private keysByOption = new Map<T, object[]>();
   protected optionRows: { option: T; key: object }[] = [];
 
@@ -66,6 +74,7 @@ export class ArDropdownComponent<T = unknown> implements ControlValueAccessor, D
       return { option, key };
     });
     this.keysByOption = next;
+    this.changeDetector.markForCheck();
   }
 
   private change: (value: T | null) => void = () => {};

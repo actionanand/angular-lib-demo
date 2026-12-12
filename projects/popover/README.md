@@ -6,11 +6,11 @@
 
 ## Install (Angular 22)
 
-Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
+Version 22.0.1 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
 
 ```bash
 npm install @angular/cdk@22.0.0
-npm install @ng-ar/popover@22.0.0
+npm install @ng-ar/popover@22.0.1
 ```
 
 To follow the Angular 22 release line after the tag is available:
@@ -43,50 +43,7 @@ Include the CDK overlay CSS from the setup below. Inject `ArPopoverService` for 
 
 ## Upgrade from Angular 21
 
-Read the surface setting with `popover.surface()` in TypeScript. Trigger `opened` and `closed` support `.subscribe()` and auto-cleanup. The panel `close` stream and the service `afterClosed# Popover
-
-**Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) · [Popover examples](https://actionanand.github.io/angular-lib-demo/popover).
-
-`@ng-ar/popover` provides anchored floating panels using Angular CDK. It supports click, hover, manual opening, custom positions, shared targets, focus trapping, scroll strategies, and rich projected HTML. Angular Material is optional.
-
-## Install (Angular 22)
-
-Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
-
-```bash
-npm install @angular/cdk@22.0.0
-npm install @ng-ar/popover@22.0.0
-```
-
-To follow the Angular 22 release line after the tag is available:
-
-```bash
-npm install @angular/cdk@22.0.0
-npm install @ng-ar/popover@angular-22
-```
-
-## Standalone usage (recommended)
-
-```ts
-import { Component } from '@angular/core';
-import { ArPopover, ArPopoverTrigger } from '@ng-ar/popover';
-
-@Component({
-  standalone: true,
-  imports: [ArPopover, ArPopoverTrigger],
-  template: `
-    <button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click">Open</button>
-    <ng-ar-popover #panel="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="false">
-      <div style="padding: 1rem">Content</div>
-    </ng-ar-popover>
-  `
-})
-export class ExampleComponent {}
-```
-
-Include the CDK overlay CSS from the setup below. Inject `ArPopoverService` for text, template, and component content. Panel motion uses native CSS with Angular’s entry and exit bindings.
-
- continue to support RxJS operators.
+Read the surface setting with `popover.surface()` in TypeScript. The template `(close)` binding uses a signal-era output. Existing TypeScript callers can keep using `panel.close.pipe(...)` and its completion callback. The service `afterClosed` stream also supports RxJS operators. Trigger `opened` and `closed` support `.subscribe()` and automatic cleanup. Panel setters such as `panel.positionY = 'above'` still update positioning classes synchronously.
 
 ## Upgrade from Angular 18
 

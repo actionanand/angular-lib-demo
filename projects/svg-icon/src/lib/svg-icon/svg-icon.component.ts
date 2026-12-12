@@ -1,8 +1,7 @@
 import {
-  ChangeDetectorRef, Component, DoCheck, ElementRef, inject, input, Input,
+  ChangeDetectorRef, Component, DoCheck, ElementRef, inject, input, linkedSignal,
   KeyValueChangeRecord, KeyValueChanges, KeyValueDiffer, KeyValueDiffers,
-  OnChanges, OnDestroy, OnInit, Renderer2, SimpleChanges,
-  ChangeDetectionStrategy
+  OnChanges, OnDestroy, OnInit, Renderer2, SimpleChanges
 } from '@angular/core';
 
 import { Subscription } from 'rxjs';
@@ -13,13 +12,12 @@ import { SvgIconRegistryService } from '../services/svg-icon-registry/svg-icon-r
 class SvgIconHelper {
 	svg!: SVGElement;
 	icnSub!: Subscription;
-	differ?: KeyValueDiffer<string, string|number>;
+	differ?: KeyValueDiffer<string, unknown>;
 	loaded = false;
 }
 
 @Component({
     selector: 'ng-ar-svg-icon',
-    changeDetection: ChangeDetectionStrategy.Eager,
     template: '<ng-content></ng-content>'
 })
 export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
@@ -42,16 +40,15 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	readonly svgAriaLabel = input<string>();
 
 	// Adapted from ngStyle (see:  angular/packages/common/src/directives/ng_style.ts)
-	@Input()
+  readonly svgStyleInput = input<object | null>(null, { alias: 'svgStyle' });
+  private readonly styleState = linkedSignal(() => this.svgStyleInput());
+
 	set svgStyle(values: {[klass: string]: any }|null) {
-		this._svgStyle = values;
-		if (!this.helper.differ && values) {
-			this.helper.differ = this.differs.find(values).create();
-		}
+		this.styleState.set(values);
+		this.cdr.markForCheck();
 	}
 
-	private helper = new SvgIconHelper();
-	private _svgStyle: {[key: string]: any} | null = null;
+  private helper = new SvgIconHelper();
 
 	private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
 	private readonly differs = inject(KeyValueDiffers);
@@ -116,8 +113,10 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	}
 
 	ngDoCheck() {
+		const style = this.styleState();
+		if (style && !this.helper.differ) this.helper.differ = this.differs.find(style).create();
 		if (this.helper.svg && this.helper.differ) {
-			const changes = this.helper.differ.diff(this._svgStyle!);
+			const changes = style instanceof Map ? this.helper.differ.diff(style) : this.helper.differ.diff({ ...style });
 			if (changes) {
 				this.applyChanges(changes);
 			}
@@ -159,8 +158,8 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 	}
 
 	private resetDiffer() {
-		if (this._svgStyle && !this.helper.differ) {
-			this.helper.differ = this.differs.find(this._svgStyle).create();
+		if (this.styleState() && !this.helper.differ) {
+			this.helper.differ = this.differs.find(this.styleState()).create();
 		}
 	}
 
@@ -249,20 +248,20 @@ export class SvgIconComponent implements OnInit, OnDestroy, OnChanges, DoCheck {
 		}
 	}
 
-	private applyChanges(changes: KeyValueChanges<string, string|number>) {
-		changes.forEachRemovedItem((record: KeyValueChangeRecord<string, string|number>) => this.setStyle(record.key, null));
-		changes.forEachAddedItem((record: KeyValueChangeRecord<string, string|number>) => this.setStyle(record.key, record.currentValue));
-		changes.forEachChangedItem((record: KeyValueChangeRecord<string, string|number>) => this.setStyle(record.key, record.currentValue));
+	private applyChanges(changes: KeyValueChanges<string, unknown>) {
+		changes.forEachRemovedItem((record: KeyValueChangeRecord<string, unknown>) => this.setStyle(record.key, null));
+		changes.forEachAddedItem((record: KeyValueChangeRecord<string, unknown>) => this.setStyle(record.key, record.currentValue));
+		changes.forEachChangedItem((record: KeyValueChangeRecord<string, unknown>) => this.setStyle(record.key, record.currentValue));
 	}
 
-	private setStyle(nameAndUnit: string, value: string|number|null|undefined) {
+	private setStyle(nameAndUnit: string, value: unknown) {
 		const [name, unit] = nameAndUnit.split('.');
-		value = value !== null && unit ? `${value}${unit}` : value;
+
 		const svg = this.element.nativeElement.querySelector('svg');
 
-		if (value !== null) {
-			this.renderer.setStyle(svg, name, value as string);
-		} else {
+		if (svg && value != null) {
+			this.renderer.setStyle(svg, name, String(value) + (unit ?? ''));
+		} else if (svg) {
 			this.renderer.removeStyle(svg, name);
 		}
 	}

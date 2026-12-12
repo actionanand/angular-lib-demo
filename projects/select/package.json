@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/select",
-  "version": "22.0.0",
+  "version": "22.0.1",
   "description": "Searchable single and multiple selection with virtual scrolling",
   "license": "MIT",
   "repository": {

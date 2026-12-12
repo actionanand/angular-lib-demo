@@ -21,6 +21,10 @@ describe('ArDropdown', () => {
     const host = fixture.componentInstance;
     host.dropdown.open(); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Custom A');
+    host.options.push('D');
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Custom D');
     host.dropdown.select('B'); expect(host.control.value).toBeNull();
     host.dropdown.select('C'); fixture.detectChanges();
     expect(host.control.value).toBe('C');
@@ -108,4 +112,26 @@ it('binds the existing value accessor to Signal Forms and resets the displayed s
   await fixture.whenStable();
   expect(fixture.componentInstance.state().selected).toBe('');
   expect(trigger.textContent).not.toContain('A');
+});
+
+
+it('retains form and presentation input aliases and silent programmatic writes', async () => {
+  const fixture = TestBed.createComponent(ArDropdownComponent);
+  const control = fixture.componentInstance;
+  const observed: unknown[] = [];
+  control.valueChange.subscribe(value => observed.push(value));
+  fixture.componentRef.setInput('options', ['First', 'Second']);
+  fixture.componentRef.setInput('value', 'Second');
+  fixture.componentRef.setInput('disabled', true);
+
+  await fixture.whenStable();
+  expect(control.options).toEqual(['First', 'Second']);
+  expect(control.value).toBe('Second');
+  expect(control.disabled).toBe(true);
+
+  control.writeValue('First');
+  control.setDisabledState(false);
+  expect(control.value).toBe('First');
+  expect(control.disabled).toBe(false);
+  expect(observed).toEqual([]);
 });

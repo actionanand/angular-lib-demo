@@ -6,10 +6,10 @@ A lightweight generic dropdown with consumer-owned option and selected value tem
 
 ## Install (Angular 22)
 
-Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
+Version 22.0.1 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
 
 ```bash
-npm install @ng-ar/dropdown@22.0.0
+npm install @ng-ar/dropdown@22.0.1
 ```
 
 To follow the Angular 22 release line after the tag is available:

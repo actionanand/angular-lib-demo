@@ -1,4 +1,4 @@
-import { Component, contentChild, input, output, viewChild, forwardRef, Input, TemplateRef, computed, linkedSignal, signal } from '@angular/core';
+import { Component, OnChanges, SimpleChanges, contentChild, input, output, viewChild, forwardRef, TemplateRef, computed, linkedSignal, signal } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { CdkVirtualScrollViewport, CdkFixedSizeVirtualScroll, CdkVirtualForOf } from '@angular/cdk/scrolling';
 import { CdkOverlayOrigin, CdkConnectedOverlay } from '@angular/cdk/overlay';
@@ -12,10 +12,15 @@ export interface ArSelectOptionContext<T> { $implicit: T; index: number; selecte
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ArSelectComponent), multi: true }],
     imports: [CdkOverlayOrigin, NgTemplateOutlet, CdkConnectedOverlay, CdkVirtualScrollViewport, CdkFixedSizeVirtualScroll, CdkVirtualForOf]
 })
-export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
-  private items: readonly T[] = [];
-  @Input() set options(value: readonly T[]) { this.items = value || []; this.refresh(); }
-  get options(): readonly T[] { return this.items; }
+export class ArSelectComponent<T = unknown> implements OnChanges, ControlValueAccessor {
+  readonly optionsInput = input<readonly T[]>([], { alias: 'options' });
+  private readonly items = linkedSignal(() => this.optionsInput() || []);
+  set options(value: readonly T[]) { this.items.set(value || []); this.refresh(); }
+  get options(): readonly T[] { return this.items(); }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['optionsInput']) this.refresh();
+  }
   readonly labelKey = input('label');
   readonly idKey = input('id');
   readonly placeholder = input('Select...');
@@ -24,22 +29,26 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   private readonly multipleState = linkedSignal(() => this.multipleInput());
   get multiple(): boolean { return this.multipleState(); }
   set multiple(value: boolean) { this.multipleState.set(value); }
-  private readonly disabledState = signal(false);
-  @Input() get disabled(): boolean { return this.disabledState(); }
+  readonly disabledInput = input<boolean>(false, { alias: 'disabled' });
+  private readonly disabledState = linkedSignal(() => this.disabledInput());
+  get disabled(): boolean { return this.disabledState(); }
   set disabled(value: boolean) { this.disabledState.set(value); }
-  private readonly itemSizeState = signal<number>(36);
-  @Input() get itemSize(): number { return this.itemSizeState(); }
+  readonly itemSizeInput = input<number>(36, { alias: 'itemSize' });
+  private readonly itemSizeState = linkedSignal(() => this.itemSizeInput());
+  get itemSize(): number { return this.itemSizeState(); }
   set itemSize(value: number) { this.itemSizeState.set(value); }
-  private readonly visibleOptionsState = signal<number>(6);
-  @Input() get visibleOptions(): number { return this.visibleOptionsState(); }
+  readonly visibleOptionsInput = input<number>(6, { alias: 'visibleOptions' });
+  private readonly visibleOptionsState = linkedSignal(() => this.visibleOptionsInput());
+  get visibleOptions(): number { return this.visibleOptionsState(); }
   set visibleOptions(value: number) { this.visibleOptionsState.set(value); }
   readonly optionDisabled = input<(option: T) => boolean>(() => false);
   readonly searchFn = input<(option: T, query: string) => boolean>();
   readonly optionTemplate = input<TemplateRef<ArSelectOptionContext<T>>>();
   readonly projectedOption = contentChild<unknown, TemplateRef<ArSelectOptionContext<T>>>('optionTemplate', { read: TemplateRef });
   readonly selectedTemplate = input<TemplateRef<unknown>>();
-  private readonly valueState = signal<unknown>(null);
-  @Input() get value(): unknown { return this.valueState(); }
+  readonly valueInput = input<unknown>(null, { alias: 'value' });
+  private readonly valueState = linkedSignal(() => this.valueInput());
+  get value(): unknown { return this.valueState(); }
   set value(value: unknown) { this.valueState.set(value); }
   readonly valueChange = output<unknown>();
   readonly selectChange = output<unknown>();
@@ -79,7 +88,7 @@ export class ArSelectComponent<T = unknown> implements ControlValueAccessor {
   refresh(): void {
     const q = this.query.trim().toLocaleLowerCase();
     const search = this.searchFn();
-    this.filtered = q ? this.items.filter(item => search ? search(item, this.query) : this.display(item).toLocaleLowerCase().includes(q)) : this.items;
+    this.filtered = q ? this.items().filter(item => search ? search(item, this.query) : this.display(item).toLocaleLowerCase().includes(q)) : this.items();
     this.activeIndex = this.filtered.findIndex(item => !this.optionDisabled()(item));
     this.viewport()?.scrollToIndex(0);
   }

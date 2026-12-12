@@ -1,5 +1,5 @@
 
-import { Component, Directive, computed, contentChild, forwardRef, inject, input, Input, model, output, signal } from '@angular/core';
+import { Component, Directive, computed, contentChild, forwardRef, inject, input, OnChanges, SimpleChanges, model, output, signal } from '@angular/core';
 import { ControlValueAccessor } from '@angular/forms';
 import type { FormCheckboxControl } from '@angular/forms/signals';
 
@@ -8,10 +8,15 @@ import type { FormCheckboxControl } from '@angular/forms/signals';
     template: '<ng-content></ng-content>@if (!compound() && !projectedButton()) {<button type="button" class="ar-toggle-switch" role="switch" [attr.aria-checked]="on" [attr.aria-label]="label()" [disabled]="isDisabled()" [attr.aria-readonly]="readonly()" (click)="toggle()" (blur)="markTouched()"><span></span></button>}',
     styles: [':host{display:inline-flex;align-items:center;gap:.5rem}.ar-toggle-switch{display:inline-flex;align-items:center;width:44px;height:24px;border:0;border-radius:999px;background:#9ca3af;padding:3px;cursor:pointer}.ar-toggle-switch span{width:18px;height:18px;border-radius:50%;background:white}.ar-toggle-switch[aria-checked=true]{background:var(--ar-toggle-active,#185a43);justify-content:flex-end}.ar-toggle-switch:disabled{opacity:.5;cursor:not-allowed}']
 })
-export class ArToggleComponent implements ControlValueAccessor, FormCheckboxControl {
+export class ArToggleComponent implements OnChanges, ControlValueAccessor, FormCheckboxControl {
   readonly checked = model(false);
   readonly touch = output<void>();
-  @Input() get on(): boolean { return this.checked(); }
+  readonly onInput = input(false, { alias: 'on' });
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['onInput']) this.on = this.onInput();
+  }
+
+  get on(): boolean { return this.checked(); }
   set on(value: boolean) { this.checked.set(value); }
   readonly disabled = input(false);
   readonly readonly = input(false);

@@ -1,5 +1,7 @@
 # Angular 22 migration
 
+The [22.0.1 signal follow-up](ANGULAR-22-SIGNAL-FOLLOWUP.md) records the remaining input migration, patch package checksums and its validation results.
+
 The migration is based on `c88e435d10439218026ebeea2dc0bb363dcd9056`, the verified public `main` head, and was performed on `upgrade/angular-22`. The release compiles its published libraries at Angular 22.0.0. Workspace development and the demo use the latest verified Angular 22 patch.
 
 | Dependency | Angular 21 workspace | Angular 22 workspace |

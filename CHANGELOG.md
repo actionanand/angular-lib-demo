@@ -1,5 +1,12 @@
 # Changelog
 
+## 22.0.1
+
+- Migrate the remaining template inputs in SVG Icon, Popover, Dropdown, Select and Toggle to signals. Existing imperative accessors remain available.
+- Use native class and style bindings in Popover and expose its template close event through `output()`. The public close stream retains its completion behavior.
+- Preserve forms integration and verify that programmatic writes stay silent on the CVA and selection outputs.
+- Improve Home demo button contrast and preserve the single Directives input focus border.
+
 ## 22.0.0
 
 - Upgrade all nine standalone libraries and the demo to Angular 22.

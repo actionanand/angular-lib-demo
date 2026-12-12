@@ -70,3 +70,26 @@ describe('standalone SVG icon providers', () => {
     http.verify();
   });
 });
+
+it('accepts the svgStyle alias, same-reference edits, units and programmatic replacement', async () => {
+  TestBed.configureTestingModule({
+    providers: [provideSvgIcons(), provideHttpClient(), provideHttpClientTesting()]
+  });
+  const fixture = TestBed.createComponent(SvgIconComponent);
+  const styles = { 'width.px': 12 };
+  fixture.componentRef.setInput('src', '/styled-icon.svg');
+  fixture.componentRef.setInput('svgStyle', styles);
+  fixture.detectChanges();
+  TestBed.inject(HttpTestingController).expectOne('/styled-icon.svg').flush('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  await fixture.whenStable();
+  const icon: unknown = fixture.nativeElement.querySelector('svg');
+  if (!(icon instanceof SVGElement)) throw new Error('Expected a rendered SVG icon');
+  expect(icon.style.width).toBe('12px');
+  styles['width.px'] = 15;
+  fixture.changeDetectorRef.markForCheck();
+  fixture.detectChanges();
+  expect(icon.style.width).toBe('15px');
+  fixture.componentInstance.svgStyle = null;
+  fixture.detectChanges();
+  expect(icon.style.width).toBe('');
+});

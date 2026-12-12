@@ -4,6 +4,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 const packages = ['svg-icon', 'md-input', 'input', 'bg-svg', 'popover', 'dropdown', 'select', 'toggle', 'directives'];
+const requested = process.argv.slice(2);
+const selected = requested.length ? [...new Set(requested)] : packages;
+for (const name of selected) {
+  if (!packages.includes(name)) throw new Error(`Unknown library: ${name}`);
+}
 const minimum = '22.0.0';
 const root = process.cwd();
 const npm = process.env.npm_execpath;
@@ -37,7 +42,7 @@ try {
   runNpm(['run', 'build:libs']);
   const destination = join(root, 'dist');
   mkdirSync(destination, { recursive: true });
-  runNpm(['pack', ...packages.map(name => `./dist/${name}`), '--pack-destination', destination]);
+  runNpm(['pack', ...selected.map(name => `./dist/${name}`), '--pack-destination', destination]);
 } finally {
   if (dirname(staging) === tempRoot) rmSync(staging, { recursive: true, force: true });
 }

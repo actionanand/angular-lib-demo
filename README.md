@@ -31,10 +31,10 @@ Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Br
 | `@ng-ar/toggle` | Simple and compound accessible switches | `ArToggleComponent` | [Usage](projects/toggle/README.md) |
 | `@ng-ar/directives` | Click outside, focus, ancestor class and pointer tracking | `ArClickOutsideDirective` | [Usage](projects/directives/README.md) |
 
-All nine packages are prepared for 22.0.0. After publication, install the exact versions or use the `angular-22` distribution tag. Historical versions remain available on their major-specific tags.
+All nine packages have a published 22.0.0 release. The follow-up prepares 22.0.1 for SVG Icon, Popover, Dropdown, Select and Toggle. The exact-version command below applies once the patches are published. Historical versions remain available on their major-specific tags.
 
 ```bash
-npm install @ng-ar/svg-icon@22.0.0 @ng-ar/md-input@22.0.0 @ng-ar/input@22.0.0 @ng-ar/bg-svg@22.0.0 @ng-ar/popover@22.0.0 @ng-ar/dropdown@22.0.0 @ng-ar/select@22.0.0 @ng-ar/toggle@22.0.0 @ng-ar/directives@22.0.0
+npm install @ng-ar/svg-icon@22.0.1 @ng-ar/md-input@22.0.0 @ng-ar/input@22.0.0 @ng-ar/bg-svg@22.0.0 @ng-ar/popover@22.0.1 @ng-ar/dropdown@22.0.1 @ng-ar/select@22.0.1 @ng-ar/toggle@22.0.1 @ng-ar/directives@22.0.0
 ```
 
 ```bash
@@ -45,7 +45,7 @@ Popover and Select require Angular CDK 22 and its overlay stylesheet. See their 
 
 ## Upgrade from Angular 21
 
-Use Angular 22 with TypeScript 6.0. The library READMEs cover signal inputs, outputs and Signal Forms. `npm run pack:libs` builds the publishable artifacts with Angular 22.0.0 in a temporary workspace. See the [migration report](documentation/ANGULAR-22-MIGRATION.md).
+Use Angular 22 with TypeScript 6.0. The library READMEs cover signal inputs, outputs and Signal Forms. `npm run pack:libs` builds the publishable artifacts with Angular 22.0.0 in a temporary workspace. See the [migration report](documentation/ANGULAR-22-MIGRATION.md) and the [signal and patch release audit](documentation/ANGULAR-22-SIGNAL-FOLLOWUP.md).
 
 ## Upgrade from Angular 20
 
@@ -62,6 +62,8 @@ Import the standalone declarations in place of the previous library NgModules. F
 ## Develop and validate
 
 From the workspace root, run `npm ci`, then `npm start` to build the libraries and serve the demo. Run `npm run validate` for production builds and Vitest browser tests, or `npm run release:prepare` to also pack the libraries into `dist/`. Build and publish svg-icon before input. Publish validated tarballs with `--access public --tag angular-22`, then promote each verified release to `latest` while preserving the earlier major-specific tags.
+
+For the 22.0.1 patch set, run `npm run validate` followed by `npm run pack:libs -- svg-icon popover dropdown select toggle`. The [release audit](documentation/ANGULAR-22-SIGNAL-FOLLOWUP.md) lists the five checksums.
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 

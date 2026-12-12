@@ -80,3 +80,26 @@ it('binds the existing value accessor to Signal Forms and resets the displayed s
   expect(fixture.componentInstance.state().selected).toBe('');
   expect(trigger.textContent).not.toContain('A');
 });
+
+
+it('retains form and presentation input aliases and silent programmatic writes', async () => {
+  const fixture = TestBed.createComponent(ArSelectComponent);
+  const control = fixture.componentInstance;
+  const observed: unknown[] = [];
+  control.valueChange.subscribe(value => observed.push(value));
+  fixture.componentRef.setInput('options', ['First', 'Second']);
+  fixture.componentRef.setInput('value', 'Second');
+  fixture.componentRef.setInput('disabled', true);
+  fixture.componentRef.setInput('itemSize', 28);
+  fixture.componentRef.setInput('visibleOptions', 3);
+  await fixture.whenStable();
+  expect(control.options).toEqual(['First', 'Second']);
+  expect(control.value).toBe('Second');
+  expect(control.disabled).toBe(true);
+  expect([control.itemSize, control.visibleOptions, control.filtered.length]).toEqual([28, 3, 2]);
+  control.writeValue('First');
+  control.setDisabledState(false);
+  expect(control.value).toBe('First');
+  expect(control.disabled).toBe(false);
+  expect(observed).toEqual([]);
+});

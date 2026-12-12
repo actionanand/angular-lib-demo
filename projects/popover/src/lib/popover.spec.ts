@@ -5,7 +5,7 @@ import { ArPopoverTrigger } from './popover-trigger';
 import { ArPopover } from './popover';
 
 @Component({
-    template: `<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click" #trigger="arPopoverTrigger"
+    template: `<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click" [arPopoverBackdropCloseOnClick]="backdropClose()" #trigger="arPopoverTrigger"
     (opened)="opened = opened + 1" (closed)="closed = closed + 1">Open</button>
     <button [arPopoverTriggerFor]="panel" [arPopoverShowArrow]="triggerArrow()"
       #second="arPopoverTrigger">Second</button>
@@ -20,6 +20,7 @@ class HostComponent {
   @ViewChild('trigger') trigger!: ArPopoverTrigger;
   @ViewChild('panel') panel!: ArPopover;
   @ViewChild('second') second!: ArPopoverTrigger;
+  readonly backdropClose = signal(true);
   readonly panelArrow = signal(true);
   readonly triggerArrow = signal<boolean | undefined>(false);
   readonly overlap = signal(false);
@@ -193,4 +194,55 @@ describe('Popover with zoneless scheduling', () => {
     expect(overlay.querySelector('.panel-action')).toBeNull();
     expect(fixture.nativeElement.querySelector('button').getAttribute('aria-expanded')).toBe('false');
   });
+});
+
+
+it('retains all panel binding aliases, synchronous setters and the close stream', async () => {
+  const fixture = TestBed.createComponent(ArPopover);
+  const component = fixture.componentInstance;
+  const bindings = {
+    arPopoverPositionX: 'before', arPopoverPositionY: 'above', arPopoverOverlapTrigger: false,
+    arPopoverShowArrow: 'false', arPopoverArrowOffsetX: 14, arPopoverArrowWidth: 9,
+    arPopoverArrowColor: '#123456', class: 'theme-one',
+  };
+  for (const [alias, value] of Object.entries(bindings)) fixture.componentRef.setInput(alias, value);
+  await fixture.whenStable();
+  expect([component.positionX, component.positionY, component.overlapTrigger, component.showArrow,
+    component.arrowOffsetX, component.arrowWidth, component.arrowColor, component.classList])
+    .toEqual(['before', 'above', false, false, 14, 9, '#123456', 'theme-one']);
+  fixture.componentRef.setInput('classList', 'theme-two');
+  await fixture.whenStable();
+  expect(component.classList).toBe('theme-two');
+  component.positionY = 'below';
+  component.showArrow = true;
+  expect(component.visibleArrowEdge).toBe('top');
+  let templateEvents = 0;
+  let imperativeEvents = 0;
+  let completed = false;
+  component.closeOutput.subscribe(() => templateEvents++);
+  component.close.subscribe({ next: () => imperativeEvents++, complete: () => completed = true });
+  component.close.emit();
+  expect([templateEvents, imperativeEvents]).toEqual([1, 1]);
+  fixture.destroy();
+  expect(imperativeEvents).toBe(2);
+  expect(completed).toBe(true);
+});
+
+
+it('preserves trigger bindings and synchronous programmatic overrides', async () => {
+  const fixture = TestBed.createComponent(HostComponent);
+  await fixture.whenStable();
+  const { trigger, second, panel, backdropClose, triggerArrow } = fixture.componentInstance;
+  expect(trigger.popover).toBe(panel);
+  trigger.popover = panel;
+  expect(trigger.popover).toBe(panel);
+  backdropClose.set(false);
+  triggerArrow.set(true);
+  await fixture.whenStable();
+  expect(trigger.backdropCloseOnClick).toBe(false);
+  expect(second.showArrow).toBe(true);
+  trigger.backdropCloseOnClick = true;
+  second.showArrow = undefined;
+  expect(trigger.backdropCloseOnClick).toBe(true);
+  expect(second.showArrow).toBeUndefined();
 });

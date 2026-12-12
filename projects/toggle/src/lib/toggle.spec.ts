@@ -92,3 +92,17 @@ it('binds a native Signal Forms checkbox model and respects reset, touched, read
   await fixture.whenStable();
   expect(button.disabled).toBe(true);
 });
+
+
+it('preserves the on alias and reserves onChange for user interaction', async () => {
+  const fixture = TestBed.createComponent(ArToggleComponent);
+  const observed: boolean[] = [];
+  fixture.componentInstance.onChange.subscribe(value => observed.push(value));
+  fixture.componentRef.setInput('on', true);
+  await fixture.whenStable();
+  expect(fixture.componentInstance.checked()).toBe(true);
+  fixture.componentInstance.writeValue(false);
+  expect(observed).toEqual([]);
+  fixture.componentInstance.toggle();
+  expect(observed).toEqual([true]);
+});

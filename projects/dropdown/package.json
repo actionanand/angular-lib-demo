@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/dropdown",
-  "version": "22.0.0",
+  "version": "22.0.1",
   "description": "Custom template dropdown with rich option and selected-value rendering",
   "license": "MIT",
   "repository": {

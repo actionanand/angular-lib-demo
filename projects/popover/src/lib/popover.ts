@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnDestroy, Output, TemplateRef, viewChild, ViewEncapsulation, ElementRef, ChangeDetectionStrategy, ChangeDetectorRef, input, linkedSignal, NgZone, booleanAttribute, inject } from '@angular/core';
+import { Component, EventEmitter, OnChanges, SimpleChanges, OnDestroy, OnInit, output, TemplateRef, viewChild, ViewEncapsulation, ElementRef, ChangeDetectionStrategy, ChangeDetectorRef, input, linkedSignal, NgZone, booleanAttribute, inject } from '@angular/core';
 
 
 import { coerceBooleanProperty } from '@angular/cdk/coercion';
@@ -7,10 +7,20 @@ import { ESCAPE } from '@angular/cdk/keycodes';
 import { ArPopoverPositionX, ArPopoverPositionY, ArPopoverTriggerEvent, ArPopoverScrollStrategy } from './popover-types';
 import { throwArPopoverInvalidPositionX, throwArPopoverInvalidPositionY } from './popover-errors';
 import { ArPopoverPanel } from './popover-interfaces';
-import { NgClass, NgStyle } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { PopoverArrow, PopoverArrowEdge } from './popover-arrow';
 import { ActivePopoverArrow } from './popover-interfaces';
+import { toStyleMap } from './style-map';
+
+function validatePositionX(value: ArPopoverPositionX): ArPopoverPositionX {
+  if (value !== 'before' && value !== 'after') throwArPopoverInvalidPositionX();
+  return value;
+}
+
+function validatePositionY(value: ArPopoverPositionY): ArPopoverPositionY {
+  if (value !== 'above' && value !== 'below') throwArPopoverInvalidPositionY();
+  return value;
+}
 
 @Component({
     selector: 'ng-ar-popover',
@@ -20,9 +30,9 @@ import { ActivePopoverArrow } from './popover-interfaces';
     encapsulation: ViewEncapsulation.None,
     exportAs: 'arPopover',
     host: { '[attr.role]': 'role' },
-    imports: [NgClass, NgStyle, CdkTrapFocus, PopoverArrow]
+    imports: [CdkTrapFocus, PopoverArrow]
 })
-export class ArPopover implements ArPopoverPanel, OnDestroy {
+export class ArPopover implements ArPopoverPanel, OnChanges, OnInit, OnDestroy {
   private _elementRef = inject(ElementRef);
   zone = inject(NgZone);
   private _changeDetectorRef = inject(ChangeDetectorRef);
@@ -31,8 +41,10 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
   role = 'dialog';
 
   /** Settings for popover, view setters and getters for more detail */
-  private _positionX: ArPopoverPositionX = 'after';
-  private _positionY: ArPopoverPositionY = 'below';
+  readonly positionXInput = input<ArPopoverPositionX, ArPopoverPositionX>('after', { alias: 'arPopoverPositionX', transform: validatePositionX });
+  private readonly _positionX = linkedSignal(() => this.positionXInput());
+  readonly positionYInput = input<ArPopoverPositionY, ArPopoverPositionY>('below', { alias: 'arPopoverPositionY', transform: validatePositionY });
+  private readonly _positionY = linkedSignal(() => this.positionYInput());
   readonly triggerEventInput = input<ArPopoverTriggerEvent>('hover', { alias: 'arPopoverTriggerOn' });
   private readonly _triggerEvent = linkedSignal(() => this.triggerEventInput());
   readonly scrollStrategyInput = input<ArPopoverScrollStrategy>('reposition', { alias: 'arPopoverScrollStrategy' });
@@ -41,16 +53,20 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
   private readonly _enterDelay = linkedSignal(() => this.enterDelayInput());
   readonly leaveDelayInput = input(200, { alias: 'arPopoverLeaveDelay' });
   private readonly _leaveDelay = linkedSignal(() => this.leaveDelayInput());
-  private _overlapTrigger = true;
+  readonly overlapTriggerInput = input(true, { alias: 'arPopoverOverlapTrigger' });
+  private readonly _overlapTrigger = linkedSignal(() => this.overlapTriggerInput());
   readonly disableAnimationInput = input(false, { alias: 'arPopoverDisableAnimation', transform: booleanAttribute });
   private readonly _disableAnimation = linkedSignal(() => this.disableAnimationInput());
   readonly targetOffsetXInput = input(0, { alias: 'arPopoverOffsetX' });
   private readonly _targetOffsetX = linkedSignal(() => this.targetOffsetXInput());
   readonly targetOffsetYInput = input(0, { alias: 'arPopoverOffsetY' });
   private readonly _targetOffsetY = linkedSignal(() => this.targetOffsetYInput());
-  private _arrowOffsetX = 20;
-  private _arrowWidth = 8;
-  private _arrowColor = 'var(--ar-popover-background, #fff)';
+  readonly arrowOffsetXInput = input(20, { alias: 'arPopoverArrowOffsetX' });
+  private readonly _arrowOffsetX = linkedSignal(() => this.arrowOffsetXInput());
+  readonly arrowWidthInput = input(8, { alias: 'arPopoverArrowWidth' });
+  private readonly _arrowWidth = linkedSignal(() => this.arrowWidthInput());
+  readonly arrowColorInput = input('var(--ar-popover-background, #fff)', { alias: 'arPopoverArrowColor' });
+  private readonly _arrowColor = linkedSignal(() => this.arrowColorInput());
   readonly closeOnClickInput = input(true, { alias: 'arPopoverCloseOnClick', transform: booleanAttribute });
   private readonly _closeOnClick = linkedSignal(() => this.closeOnClickInput());
   readonly focusTrapEnabledInput = input(true, { alias: 'arFocusTrapEnabled', transform: booleanAttribute });
@@ -77,11 +93,11 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
 
   readonly surface = input(false, {alias: 'arPopoverSurface', transform: booleanAttribute});
 
-  private _showArrow = true;
-  @Input({alias: 'arPopoverShowArrow', transform: booleanAttribute})
-  get showArrow(): boolean { return this._showArrow; }
+  readonly showArrowInput = input(true, { alias: 'arPopoverShowArrow', transform: booleanAttribute });
+  private readonly _showArrow = linkedSignal(() => this.showArrowInput());
+  get showArrow(): boolean { return this._showArrow(); }
   set showArrow(value: boolean) {
-    this._showArrow = value;
+    this._showArrow.set(value);
     this.setCurrentStyles();
   }
 
@@ -116,24 +132,22 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
   public popoverContentStyles: Record<string, string> = {};
 
   /** Position of the popover in the X axis. */
-  @Input('arPopoverPositionX')
-  get positionX() { return this._positionX; }
+  get positionX() { return this._positionX(); }
   set positionX(value: ArPopoverPositionX) {
     if (value !== 'before' && value !== 'after') {
       throwArPopoverInvalidPositionX();
     }
-    this._positionX = value;
+    this._positionX.set(value);
     this.setPositionClasses();
   }
 
   /** Position of the popover in the Y axis. */
-  @Input('arPopoverPositionY')
-  get positionY() { return this._positionY; }
+  get positionY() { return this._positionY(); }
   set positionY(value: ArPopoverPositionY) {
     if (value !== 'above' && value !== 'below') {
       throwArPopoverInvalidPositionY();
     }
-    this._positionY = value;
+    this._positionY.set(value);
     this.setPositionClasses();
   }
 
@@ -154,9 +168,8 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
   set leaveDelay(value: number) { this._leaveDelay.set(value); }
 
   /** Popover overlap trigger */
-  @Input('arPopoverOverlapTrigger')
-  get overlapTrigger(): boolean { return this._overlapTrigger; }
-  set overlapTrigger(value: boolean) { this._overlapTrigger = value; this.setCurrentStyles(); }
+  get overlapTrigger(): boolean { return this._overlapTrigger(); }
+  set overlapTrigger(value: boolean) { this._overlapTrigger.set(value); this.setCurrentStyles(); }
 
   /** Popover target offset x */
   get targetOffsetX(): number { return this._targetOffsetX(); }
@@ -167,20 +180,17 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
   set targetOffsetY(value: number) { this._targetOffsetY.set(value); }
 
   /** Popover arrow offset x */
-  @Input('arPopoverArrowOffsetX')
-  get arrowOffsetX(): number { return this._arrowOffsetX; }
-  set arrowOffsetX(value: number) { this._arrowOffsetX = value; this.setCurrentStyles(); }
+  get arrowOffsetX(): number { return this._arrowOffsetX(); }
+  set arrowOffsetX(value: number) { this._arrowOffsetX.set(value); this.setCurrentStyles(); }
 
   /** Popover arrow width */
-  @Input('arPopoverArrowWidth')
-  get arrowWidth(): number { return this._arrowWidth; }
-  set arrowWidth(value: number) { this._arrowWidth = value; this.setCurrentStyles(); }
+  get arrowWidth(): number { return this._arrowWidth(); }
+  set arrowWidth(value: number) { this._arrowWidth.set(value); this.setCurrentStyles(); }
 
   /** Arrow fill; defaults to the shared surface color with a white fallback. */
-  @Input('arPopoverArrowColor')
-  get arrowColor(): string { return this._arrowColor; }
+  get arrowColor(): string { return this._arrowColor(); }
   set arrowColor(value: string) {
-    this._arrowColor = value;
+    this._arrowColor.set(value);
     this.setCurrentStyles();
   }
 
@@ -218,13 +228,9 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
    * to style the containing popover from outside the component.
    * @param classes list of class names
    */
-  @Input('class')
   set panelClass(classes: string) {
     if (classes && classes.length) {
-      this._classList = classes.split(' ').reduce((obj: any, className: string) => {
-        obj[className] = true;
-        return obj;
-      }, {});
+      this._classList = Object.fromEntries(classes.split(/\s+/).filter(Boolean).map(name => [name, true]));
 
       this._elementRef.nativeElement.className = '';
       this.setPositionClasses();
@@ -237,12 +243,34 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
    * to style the containing popover from outside the component.
    * @deprecated Use `panelClass` instead.
    */
-  @Input()
   get classList(): string { return Object.keys(this._classList).filter(name => this._classList[name] && !name.startsWith('ng-ar-popover-')).join(' '); }
   set classList(classes: string) { this.panelClass = classes; }
 
-  /** Event emitted when the popover is closed. */
-  @Output() close = new EventEmitter<void>();
+  readonly panelClassInput = input('', { alias: 'class' });
+  readonly classListInput = input('', { alias: 'classList' });
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['panelClassInput']) this.panelClass = this.panelClassInput();
+    if (changes['classListInput']) this.classList = this.classListInput();
+    if (changes['positionXInput'] || changes['positionYInput']) this.setPositionClasses();
+    if (changes['showArrowInput'] || changes['overlapTriggerInput'] ||
+        changes['arrowOffsetXInput'] || changes['arrowWidthInput'] || changes['arrowColorInput']) {
+      this.setCurrentStyles();
+    }
+  }
+
+  /** Template close event. Existing TypeScript subscribers can continue to use close. */
+  readonly closeOutput = output<void>({ alias: 'close' });
+  close = new EventEmitter<void>();
+  private readonly initialClose = this.close;
+  private closeBridge = this.close.subscribe(() => this.closeOutput.emit());
+
+  ngOnInit(): void {
+    if (this.close !== this.initialClose) {
+      this.closeBridge.unsubscribe();
+      this.closeBridge = this.close.subscribe(() => this.closeOutput.emit());
+    }
+  }
 
   private readonly portalTemplate = viewChild.required(TemplateRef);
   get templateRef(): TemplateRef<any> { return this.portalTemplate(); }
@@ -255,6 +283,7 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
   ngOnDestroy() {
     this._emitCloseEvent();
     this.close.complete();
+    this.closeBridge.unsubscribe();
   }
 
 
@@ -300,6 +329,10 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
     }
   }
 
+  protected get renderedPanelClasses() { return { ...this._classList }; }
+  protected get renderedPanelStyles() { return toStyleMap(this.popoverPanelStyles); }
+  protected get renderedContentStyles() { return toStyleMap(this.popoverContentStyles); }
+
   /** Refreshes the rendered overlay when a panel setting changes. */
   setCurrentStyles(): void {
     this._changeDetectorRef.markForCheck();
@@ -311,10 +344,12 @@ export class ArPopover implements ArPopoverPanel, OnDestroy {
    * folds out from the correct direction.
    */
   setPositionClasses(posX = this.positionX, posY = this.positionY): void {
-    this._classList['ng-ar-popover-before'] = posX === 'before';
-    this._classList['ng-ar-popover-after'] = posX === 'after';
-    this._classList['ng-ar-popover-above'] = posY === 'above';
-    this._classList['ng-ar-popover-below'] = posY === 'below';
+    Object.assign(this._classList, {
+      'ng-ar-popover-before': posX === 'before',
+      'ng-ar-popover-after': posX === 'after',
+      'ng-ar-popover-above': posY === 'above',
+      'ng-ar-popover-below': posY === 'below',
+    });
     this._changeDetectorRef.markForCheck();
   }
 }

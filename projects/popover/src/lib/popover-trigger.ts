@@ -1,4 +1,4 @@
-import { AfterViewInit, Directive, ElementRef, Input, input, linkedSignal, output, OnChanges, OnDestroy, ViewContainerRef, ChangeDetectorRef, signal, EmbeddedViewRef, booleanAttribute, inject } from "@angular/core";
+import { AfterViewInit, Directive, ElementRef, input, linkedSignal, output, OnChanges, SimpleChanges, OnDestroy, ViewContainerRef, ChangeDetectorRef, signal, EmbeddedViewRef, booleanAttribute, inject } from "@angular/core";
 
 import { isFakeMousedownFromScreenReader } from "@angular/cdk/a11y";
 import { Direction, Directionality } from "@angular/cdk/bidi";
@@ -85,7 +85,8 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
   private _onDestroy = new Subject<void>();
 
   /** References the popover instance that the trigger is associated with. */
-  @Input("arPopoverTriggerFor") popover!: ArPopoverPanel;
+  readonly popoverInput = input<ArPopoverPanel>(undefined, { alias: "arPopoverTriggerFor" });
+  popover!: ArPopoverPanel;
 
   /** References the popover target instance that the trigger is associated with. */
   readonly targetElementInput = input<ArTarget>(undefined, { alias: "arPopoverTargetAt" });
@@ -142,13 +143,13 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
   set targetOffsetY(value: number | undefined) { this.targetOffsetYState.set(value); }
 
   /** Overrides the panel's arrow visibility for this trigger. */
-  @Input({alias: "arPopoverShowArrow", transform: optionalBoolean})
-  get showArrow(): boolean | undefined { return this._showArrow; }
+  readonly showArrowInput = input(undefined, { alias: "arPopoverShowArrow", transform: optionalBoolean });
+  private readonly showArrowState = linkedSignal(() => this.showArrowInput());
+  get showArrow(): boolean | undefined { return this.showArrowState(); }
   set showArrow(value: boolean | undefined) {
-    this._showArrow = value;
-    if (activeTriggers.get(this.popover) === this) this._applyArrowConfig();
+    this.showArrowState.set(value);
+    if (this.popover && activeTriggers.get(this.popover) === this) this._applyArrowConfig();
   }
-  private _showArrow?: boolean;
 
   /** Popover arrow offset x */
   readonly arrowOffsetXInput = input<number>(undefined, { alias: "arPopoverArrowOffsetX" });
@@ -175,7 +176,8 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
   set closeOnClick(value: boolean | undefined) { this.closeOnClickState.set(value); }
 
   /** Popover backdrop close on click */
-  @Input("arPopoverBackdropCloseOnClick") backdropCloseOnClick = true;
+  readonly backdropCloseOnClickInput = input(true, { alias: "arPopoverBackdropCloseOnClick" });
+  backdropCloseOnClick = true;
 
   /** Event emitted when the associated popover is opened. */
   readonly opened = output<void>();
@@ -189,7 +191,12 @@ export class ArPopoverTrigger implements AfterViewInit, OnChanges, OnDestroy {
     this.popover.close.pipe(takeUntil(this._onDestroy)).subscribe(() => this.closePopover());
   }
 
-  ngOnChanges(): void {
+  ngOnChanges(changes?: SimpleChanges): void {
+    if (changes?.['popoverInput']) {
+      const panel = this.popoverInput();
+      if (panel) this.popover = panel;
+    }
+    if (changes?.['backdropCloseOnClickInput']) this.backdropCloseOnClick = this.backdropCloseOnClickInput();
     if (activeTriggers.get(this.popover) === this) this._applyArrowConfig();
   }
 

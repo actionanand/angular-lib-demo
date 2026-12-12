@@ -6,10 +6,10 @@ Searchable select with CDK overlay, virtual scrolling and customizable templates
 
 ## Install (Angular 22)
 
-Version 22.0.0 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
+Version 22.0.1 targets the Angular 22 major line starting at 22.0.0. It ships standalone partial Ivy declarations. Install commands apply after publication.
 
 ```bash
-npm install @ng-ar/select@22.0.0 @angular/cdk@22.0.0
+npm install @ng-ar/select@22.0.1 @angular/cdk@22.0.0
 ```
 
 To follow the Angular 22 release line after the tag is available:
