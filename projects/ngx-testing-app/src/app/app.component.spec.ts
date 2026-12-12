@@ -1,5 +1,6 @@
+import { vi } from 'vitest';
 import { DemoArrowVisibilityComponent } from './pages/popover-demo/popover-demo.component';
-import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness, RouterTestingModule } from '@angular/router/testing';
@@ -14,7 +15,7 @@ class TestHomeComponent {}
 describe('AppComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-    providers: [provideZonelessChangeDetection()],
+
     imports: [
         RouterTestingModule.withRoutes([{ path: '', component: TestHomeComponent }]),
         TestHomeComponent,
@@ -48,7 +49,7 @@ describe('AppComponent', () => {
 
 describe('lazy demo routes', () => {
   it('activates the standalone Select page through the real router', async () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter(routes)] });
+    TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
     const harness = await RouterTestingHarness.create('/select');
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Select Library');
     expect(harness.routeNativeElement?.textContent).toContain('Select item #42');
@@ -57,17 +58,17 @@ describe('lazy demo routes', () => {
 
 describe('Popover demo arrow model', () => {
   it('accepts an input update and emits one synchronous change from its checkbox', () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+
     const fixture = TestBed.createComponent(DemoArrowVisibilityComponent);
-    const emitted = jasmine.createSpy('visibleChange');
+    const emitted = vi.fn().mockName('visibleChange');
     fixture.componentInstance.visible.subscribe(emitted);
     fixture.componentRef.setInput('visible', false);
     fixture.detectChanges();
     const checkbox = fixture.nativeElement.querySelector('input') as HTMLInputElement;
-    expect(checkbox.checked).toBeFalse();
+    expect(checkbox.checked).toBe(false);
     expect(emitted).not.toHaveBeenCalled();
     checkbox.click();
-    expect(fixture.componentInstance.visible()).toBeTrue();
-    expect(emitted).toHaveBeenCalledOnceWith(true);
+    expect(fixture.componentInstance.visible()).toBe(true);
+    expect(emitted.mock.calls).toEqual([[true]]);
   });
 });

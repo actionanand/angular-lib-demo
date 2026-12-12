@@ -1,4 +1,3 @@
-import { provideZonelessChangeDetection } from '@angular/core';
 import { Component, ViewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule, FormControl } from '@angular/forms';
@@ -23,7 +22,7 @@ describe('ArDropdown', () => {
     host.dropdown.select('B'); expect(host.control.value).toBeNull();
     host.dropdown.select('C'); fixture.detectChanges();
     expect(host.control.value).toBe('C');
-    expect(host.dropdown.isOpen).toBeFalse();
+    expect(host.dropdown.isOpen).toBe(false);
   });
 
   it('keeps the panel open when focus moves from the trigger to an option', () => {
@@ -39,7 +38,7 @@ describe('ArDropdown', () => {
     const option = element.querySelector<HTMLElement>('.ar-dropdown-option')!;
     option.focus();
     expect(document.activeElement).toBe(option);
-    expect(fixture.componentInstance.dropdown.isOpen).toBeTrue();
+    expect(fixture.componentInstance.dropdown.isOpen).toBe(true);
 
     option.click();
     expect(fixture.componentInstance.control.value).toBe('A');
@@ -59,6 +58,7 @@ describe('ArDropdown', () => {
     second.focus();
 
     dropdown.options = ['B', 'A', 'A'];
+    fixture.changeDetectorRef.markForCheck();
     fixture.detectChanges();
     expect(options()[1]).toBe(first);
     expect(options()[2]).toBe(second);
@@ -68,18 +68,17 @@ describe('ArDropdown', () => {
 
 describe('ArDropdownComponent with zoneless scheduling', () => {
   it('renders programmatic forms disabled state', async () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(ArDropdownComponent);
     await fixture.whenStable();
     const trigger = fixture.nativeElement.querySelector('.ar-dropdown-trigger') as HTMLButtonElement;
-    expect(trigger.disabled).toBeFalse();
+    expect(trigger.disabled).toBe(false);
 
     fixture.componentInstance.setDisabledState(true);
     await fixture.whenStable();
-    expect(trigger.disabled).toBeTrue();
+    expect(trigger.disabled).toBe(true);
 
     fixture.componentInstance.setDisabledState(false);
     await fixture.whenStable();
-    expect(trigger.disabled).toBeFalse();
+    expect(trigger.disabled).toBe(false);
   });
 });

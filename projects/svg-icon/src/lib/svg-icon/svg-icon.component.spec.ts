@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { of } from 'rxjs';
 import { SvgLoader } from '../services/svg-loader/svg-loader';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -32,7 +33,7 @@ describe('SvgIconComponent', () => {
 
 describe('standalone SVG icon providers', () => {
   it('uses the configured loader through a shared registry without configuring HTTP', () => {
-    const getSvg = jasmine.createSpy('getSvg').and.returnValue(
+    const getSvg = vi.fn().mockName('getSvg').mockReturnValue(
       of('<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>')
     );
     class CustomSvgLoader implements SvgLoader {
@@ -48,7 +49,7 @@ describe('standalone SVG icon providers', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('rect')).not.toBeNull();
     }
-    expect(getSvg).toHaveBeenCalledOnceWith('/custom.svg');
+    expect(getSvg.mock.calls).toEqual([['/custom.svg']]);
   });
 
   it('shares a registry and fetches the same icon once', () => {

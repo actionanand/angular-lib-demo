@@ -1,5 +1,5 @@
-import { Component, ViewChild, provideZonelessChangeDetection } from '@angular/core';
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { Component, ViewChild, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { ArPopoverTrigger } from './popover-trigger';
 import { ArPopover } from './popover';
@@ -7,10 +7,10 @@ import { ArPopover } from './popover';
 @Component({
     template: `<button [arPopoverTriggerFor]="panel" arPopoverTriggerOn="click" #trigger="arPopoverTrigger"
     (opened)="opened = opened + 1" (closed)="closed = closed + 1">Open</button>
-    <button [arPopoverTriggerFor]="panel" [arPopoverShowArrow]="triggerArrow"
+    <button [arPopoverTriggerFor]="panel" [arPopoverShowArrow]="triggerArrow()"
       #second="arPopoverTrigger">Second</button>
-    <ng-ar-popover #panel="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="overlap"
-      [arPopoverShowArrow]="panelArrow" [arPopoverArrowWidth]="width" [arPopoverArrowColor]="arrowColor">
+    <ng-ar-popover #panel="arPopover" arPopoverSurface [arPopoverOverlapTrigger]="overlap()"
+      [arPopoverShowArrow]="panelArrow()" [arPopoverArrowWidth]="width()" [arPopoverArrowColor]="arrowColor()">
       <button class="panel-action">Action</button>
     </ng-ar-popover>`,
     imports: [ArPopover, ArPopoverTrigger]
@@ -19,11 +19,11 @@ class HostComponent {
   @ViewChild('trigger') trigger!: ArPopoverTrigger;
   @ViewChild('panel') panel!: ArPopover;
   @ViewChild('second') second!: ArPopoverTrigger;
-  panelArrow = true;
-  triggerArrow: boolean | undefined = false;
-  overlap = false;
-  width = 8;
-  arrowColor = 'var(--ar-popover-background, #fff)';
+  readonly panelArrow = signal(true);
+  readonly triggerArrow = signal<boolean | undefined>(false);
+  readonly overlap = signal(false);
+  readonly width = signal(8);
+  readonly arrowColor = signal('var(--ar-popover-background, #fff)');
   opened = 0;
   closed = 0;
 }
@@ -37,21 +37,21 @@ describe('Popover', () => {
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
   });
-  it('opens and closes from the trigger API and emits events', fakeAsync(() => {
+  it('opens and closes from the trigger API and emits events', async () => {
     const host = fixture.componentInstance;
     host.trigger.openPopover();
     fixture.detectChanges();
-    tick();
-    expect(host.trigger.popoverOpen).toBeTrue();
+    await fixture.whenStable();
+    expect(host.trigger.popoverOpen).toBe(true);
     expect(overlay.getContainerElement().querySelector('.panel-action')).not.toBeNull();
     expect(host.opened).toBe(1);
     host.trigger.closePopover();
     fixture.detectChanges();
-    tick();
-    expect(host.trigger.popoverOpen).toBeFalse();
+    await fixture.whenStable();
+    expect(host.trigger.popoverOpen).toBe(false);
     expect(host.closed).toBe(1);
-  }));
-  it('uses the shared surface color and preserves explicit arrow overrides', fakeAsync(() => {
+  });
+  it('uses the shared surface color and preserves explicit arrow overrides', async () => {
     const host = fixture.componentInstance;
     const panelFixture = TestBed.createComponent(ArPopover);
     expect(panelFixture.componentInstance.arrowColor).toBe('var(--ar-popover-background, #fff)');
@@ -59,9 +59,9 @@ describe('Popover', () => {
 
     // CDK may choose a fallback position after attaching the portal.
     // Flush positioning, then render the classes and styles together.
-    const render = () => {
+    const render = async () => {
       fixture.detectChanges();
-      tick();
+      await fixture.whenStable();
       fixture.detectChanges();
     };
     const assertArrow = (expected: string) => {
@@ -78,105 +78,104 @@ describe('Popover', () => {
     };
 
     host.trigger.openPopover();
-    render();
+    await render();
     const surface = assertArrow('rgb(255, 255, 255)');
     surface.style.setProperty('--ar-popover-background', '#243b53');
     assertArrow('rgb(36, 59, 83)');
 
     // A bound color change must update an already-open portal.
-    host.arrowColor = '#b45309';
-    render();
+    host.arrowColor.set('#b45309');
+    await render();
     assertArrow('rgb(180, 83, 9)');
 
     host.trigger.closePopover();
-    render();
+    await render();
     host.trigger.openPopover();
-    render();
+    await render();
     assertArrow('rgb(180, 83, 9)');
 
     // A trigger-level override must also be respected when reopening.
     host.trigger.closePopover();
-    render();
+    await render();
     host.trigger.arrowColor = '#185a43';
     host.trigger.openPopover();
-    render();
+    await render();
     assertArrow('rgb(24, 90, 67)');
     host.trigger.closePopover();
-    render();
-  }));
-  it('updates a focused, open panel and removes arrow geometry', fakeAsync(() => {
+    await render();
+  });
+  it('updates a focused, open panel and removes arrow geometry', async () => {
     const host = fixture.componentInstance;
-    const render = () => { fixture.detectChanges(); tick(); fixture.detectChanges(); };
+    const render = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
     const arrow = () => overlay.getContainerElement().querySelector('ng-ar-popover-arrow');
     host.trigger.openPopover();
-    render();
+    await render();
     const action = overlay.getContainerElement().querySelector<HTMLButtonElement>('.panel-action')!;
     action.focus();
     expect(arrow()).not.toBeNull();
-    host.panelArrow = false;
-    render();
+    host.panelArrow.set(false);
+    await render();
     expect(arrow()).toBeNull();
     expect(overlay.getContainerElement().querySelector('[data-arrow-edge]')).toBeNull();
     expect(document.activeElement).toBe(action);
     expect(host.opened).toBe(1);
     expect(host.closed).toBe(0);
-    host.panelArrow = true;
-    render();
+    host.panelArrow.set(true);
+    await render();
     expect(arrow()).not.toBeNull();
-    host.width = 0;
-    render();
+    host.width.set(0);
+    await render();
     expect(arrow()).toBeNull();
-  }));
+  });
 
-  it('uses the active trigger override without changing the shared panel default', fakeAsync(() => {
+  it('uses the active trigger override without changing the shared panel default', async () => {
     const host = fixture.componentInstance;
-    const render = () => { fixture.detectChanges(); tick(); fixture.detectChanges(); };
+    const render = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
     const arrow = () => overlay.getContainerElement().querySelector('ng-ar-popover-arrow');
     host.second.openPopover();
-    render();
+    await render();
     expect(arrow()).toBeNull();
-    expect(host.panel.showArrow).toBeTrue();
-    host.triggerArrow = true;
-    host.panelArrow = false;
-    render();
+    expect(host.panel.showArrow).toBe(true);
+    host.triggerArrow.set(true);
+    host.panelArrow.set(false);
+    await render();
     expect(arrow()).not.toBeNull();
     host.trigger.openPopover();
-    render();
-    expect(host.second.popoverOpen).toBeFalse();
+    await render();
+    expect(host.second.popoverOpen).toBe(false);
     expect(arrow()).toBeNull();
-    host.panelArrow = true;
-    render();
+    host.panelArrow.set(true);
+    await render();
     expect(arrow()).not.toBeNull();
     host.trigger.closePopover();
-    host.triggerArrow = undefined;
-    render();
+    host.triggerArrow.set(undefined);
+    await render();
     host.second.openPopover();
-    render();
+    await render();
     expect(arrow()).not.toBeNull();
     host.second.closePopover();
-    host.overlap = true;
-    host.triggerArrow = true;
-    render();
+    host.overlap.set(true);
+    host.triggerArrow.set(true);
+    await render();
     host.second.openPopover();
-    render();
+    await render();
     expect(arrow()).toBeNull();
-  }));
+  });
 
-  it('closes when panel content is clicked', fakeAsync(() => {
+  it('closes when panel content is clicked', async () => {
     const host = fixture.componentInstance;
     host.trigger.openPopover();
     fixture.detectChanges();
-    tick();
+    await fixture.whenStable();
     (overlay.getContainerElement().querySelector('.panel-action') as HTMLButtonElement).click();
     fixture.detectChanges();
-    tick();
-    expect(host.trigger.popoverOpen).toBeFalse();
-  }));
+    await fixture.whenStable();
+    expect(host.trigger.popoverOpen).toBe(false);
+  });
 });
 
 describe('Popover with zoneless scheduling', () => {
   it('renders an imperative overlay open and close without manually refreshing the fixture', async () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(HostComponent);
     await fixture.whenStable();
     const host = fixture.componentInstance;

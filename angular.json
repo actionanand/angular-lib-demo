@@ -18,7 +18,7 @@
       "prefix": "app",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:application",
+          "builder": "@angular/build:application",
           "options": {
             "outputPath": {
               "base": "dist/ngx-testing-app"
@@ -69,7 +69,7 @@
           "defaultConfiguration": "production"
         },
         "serve": {
-          "builder": "@angular-devkit/build-angular:dev-server",
+          "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
               "buildTarget": "ngx-testing-app:build:production"
@@ -81,26 +81,19 @@
           "defaultConfiguration": "development"
         },
         "extract-i18n": {
-          "builder": "@angular-devkit/build-angular:extract-i18n",
+          "builder": "@angular/build:extract-i18n",
           "options": {
             "buildTarget": "ngx-testing-app:build"
           }
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/ngx-testing-app/src/test.ts",
             "tsConfig": "projects/ngx-testing-app/tsconfig.spec.json",
-            "karmaConfig": "projects/ngx-testing-app/karma.conf.js",
-            "inlineStyleLanguage": "scss",
-            "assets": [
-              "projects/ngx-testing-app/src/favicon.ico",
-              "projects/ngx-testing-app/src/assets"
+            "browsers": [
+              "ChromiumHeadless"
             ],
-            "styles": [
-              "projects/ngx-testing-app/src/styles.scss"
-            ],
-            "scripts": []
+            "runnerConfig": "projects/ngx-testing-app/vitest.config.ts"
           }
         }
       }
@@ -112,7 +105,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/md-input/ng-package.json"
           },
@@ -127,11 +120,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/md-input/src/test.ts",
             "tsConfig": "projects/md-input/tsconfig.spec.json",
-            "karmaConfig": "projects/md-input/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }
@@ -143,7 +137,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/svg-icon/ng-package.json"
           },
@@ -158,11 +152,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/svg-icon/src/test.ts",
             "tsConfig": "projects/svg-icon/tsconfig.spec.json",
-            "karmaConfig": "projects/svg-icon/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }
@@ -174,7 +169,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/input/ng-package.json"
           },
@@ -189,11 +184,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/input/src/test.ts",
             "tsConfig": "projects/input/tsconfig.spec.json",
-            "karmaConfig": "projects/input/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }
@@ -205,7 +201,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/bg-svg/ng-package.json"
           },
@@ -220,11 +216,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/bg-svg/src/test.ts",
             "tsConfig": "projects/bg-svg/tsconfig.spec.json",
-            "karmaConfig": "projects/bg-svg/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }
@@ -236,7 +233,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/popover/ng-package.json"
           },
@@ -251,11 +248,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/popover/src/test.ts",
             "tsConfig": "projects/popover/tsconfig.spec.json",
-            "karmaConfig": "projects/popover/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }
@@ -267,7 +265,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/dropdown/ng-package.json"
           },
@@ -282,11 +280,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/dropdown/src/test.ts",
             "tsConfig": "projects/dropdown/tsconfig.spec.json",
-            "karmaConfig": "projects/dropdown/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }
@@ -298,7 +297,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/select/ng-package.json"
           },
@@ -313,11 +312,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/select/src/test.ts",
             "tsConfig": "projects/select/tsconfig.spec.json",
-            "karmaConfig": "projects/select/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }
@@ -329,7 +329,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/toggle/ng-package.json"
           },
@@ -344,11 +344,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/toggle/src/test.ts",
             "tsConfig": "projects/toggle/tsconfig.spec.json",
-            "karmaConfig": "projects/toggle/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }
@@ -360,7 +361,7 @@
       "prefix": "ng-ar",
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "builder": "@angular/build:ng-packagr",
           "options": {
             "project": "projects/directives/ng-package.json"
           },
@@ -375,11 +376,12 @@
           "defaultConfiguration": "production"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular/build:unit-test",
           "options": {
-            "main": "projects/directives/src/test.ts",
             "tsConfig": "projects/directives/tsconfig.spec.json",
-            "karmaConfig": "projects/directives/karma.conf.js"
+            "browsers": [
+              "ChromiumHeadless"
+            ]
           }
         }
       }

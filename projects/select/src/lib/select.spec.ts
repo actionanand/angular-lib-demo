@@ -1,12 +1,12 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ArSelectComponent } from './select.component';
 describe('ArSelect', () => {
   it('keeps form writes silent and emits programmatic selection synchronously', () => {
     const fixture = TestBed.createComponent(ArSelectComponent);
     const select = fixture.componentInstance;
-    const changed = jasmine.createSpy('form change');
-    const selected = jasmine.createSpy('select change');
+    const changed = vi.fn().mockName('form change');
+    const selected = vi.fn().mockName('select change');
     select.options = ['A', 'B'];
     select.registerOnChange(changed);
     select.selectChange.subscribe(selected);
@@ -16,8 +16,8 @@ describe('ArSelect', () => {
     expect(selected).not.toHaveBeenCalled();
     select.select('B');
     expect(select.value).toBe('B');
-    expect(changed).toHaveBeenCalledOnceWith('B');
-    expect(selected).toHaveBeenCalledOnceWith('B');
+    expect(changed.mock.calls).toEqual([['B']]);
+    expect(selected.mock.calls).toEqual([['B']]);
   });
 
   it('searches 10000 options and supports single and multiple values', () => {
@@ -38,18 +38,17 @@ describe('ArSelect', () => {
 
 describe('ArSelectComponent with zoneless scheduling', () => {
   it('renders programmatic forms disabled state', async () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(ArSelectComponent);
     await fixture.whenStable();
     const trigger = fixture.nativeElement.querySelector('.ar-select-trigger') as HTMLButtonElement;
-    expect(trigger.disabled).toBeFalse();
+    expect(trigger.disabled).toBe(false);
 
     fixture.componentInstance.setDisabledState(true);
     await fixture.whenStable();
-    expect(trigger.disabled).toBeTrue();
+    expect(trigger.disabled).toBe(true);
 
     fixture.componentInstance.setDisabledState(false);
     await fixture.whenStable();
-    expect(trigger.disabled).toBeFalse();
+    expect(trigger.disabled).toBe(false);
   });
 });

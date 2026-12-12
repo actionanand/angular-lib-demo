@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/select",
-  "version": "20.0.0",
+  "version": "21.0.0",
   "description": "Searchable single and multiple selection with virtual scrolling",
   "license": "MIT",
   "repository": {
@@ -9,10 +9,10 @@
     "directory": "projects/select"
   },
   "peerDependencies": {
-    "@angular/core": "~20.3.36",
-    "@angular/common": "~20.3.36",
-    "@angular/forms": "~20.3.36",
-    "@angular/cdk": "~20.2.14"
+    "@angular/core": "~21.2.27",
+    "@angular/common": "~21.2.27",
+    "@angular/forms": "~21.2.27",
+    "@angular/cdk": "~21.2.14"
   },
   "dependencies": {
     "tslib": "^2.3.0"
@@ -20,6 +20,6 @@
   "homepage": "https://actionanand.github.io/angular-lib-demo/",
   "keywords": [
     "Angular",
-    "Angular20"
+    "Angular21"
   ]
 }

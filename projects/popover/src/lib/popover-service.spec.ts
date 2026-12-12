@@ -1,5 +1,6 @@
+import { vi } from 'vitest';
 import { ApplicationRef, Component, inject } from '@angular/core';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { ConnectedPosition, OverlayContainer } from '@angular/cdk/overlay';
 import { AR_POPOVER_DATA, ArPopoverRef, ArPopoverService } from './popover-service';
 
@@ -13,7 +14,7 @@ class StandalonePopoverContent {
 }
 
 describe('ArPopoverService', () => {
-  it('follows each resolved connection edge and supports disabling the arrow', fakeAsync(() => {
+  it('follows each resolved connection edge and supports disabling the arrow', async () => {
     TestBed.configureTestingModule({});
     const origin = document.createElement('button');
     origin.style.cssText = 'position:fixed;top:45%;left:45%';
@@ -26,28 +27,24 @@ describe('ArPopoverService', () => {
       ['left', {originX: 'end', originY: 'center', overlayX: 'start', overlayY: 'center', offsetX: 8}],
       ['right', {originX: 'start', originY: 'center', overlayX: 'end', overlayY: 'center', offsetX: -8}],
     ];
-    const render = () => {
-      TestBed.inject(ApplicationRef).tick();
-      tick();
-      TestBed.inject(ApplicationRef).tick();
-    };
+    const render = () => TestBed.inject(ApplicationRef).whenStable();
     try {
       for (const [edge, position] of positions) {
         const ref = service.open({origin, content: 'Hello', positions: [position]});
-        render();
+        await render();
         expect(container.querySelector('ng-ar-popover-arrow')?.getAttribute('data-edge')).toBe(edge);
         ref.close();
       }
       const ref = service.open({origin, content: 'No arrow', showArrow: false});
-      render();
+      await render();
       expect(container.querySelector('ng-ar-popover-arrow')).toBeNull();
       expect(container.textContent).toContain('No arrow');
       ref.close();
-      tick();
+      await render();
     } finally {
       origin.remove();
     }
-  }));
+  });
 
   it('injects shared data and closes standalone component content without an NgModule', () => {
     TestBed.configureTestingModule({});
@@ -56,13 +53,13 @@ describe('ArPopoverService', () => {
     try {
       const service = TestBed.inject(ArPopoverService);
       const ref = service.open<string, string>({ origin, content: StandalonePopoverContent, data: 'saved' });
-      const received = jasmine.createSpy('close result');
+      const received = vi.fn().mockName('close result');
       ref.afterClosed$.subscribe(received);
       TestBed.inject(ApplicationRef).tick();
       const button = TestBed.inject(OverlayContainer).getContainerElement().querySelector('button')!;
       expect(button.textContent).toContain('Finish saved');
       button.click();
-      expect(received).toHaveBeenCalledOnceWith({ type: 'close', data: 'saved' });
+      expect(received.mock.calls).toEqual([[{ type: 'close', data: 'saved' }]]);
     } finally {
       origin.remove();
     }

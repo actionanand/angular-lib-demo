@@ -4,20 +4,20 @@
 
 `@ng-ar/popover` provides anchored floating panels using Angular CDK. It supports click, hover, manual opening, custom positions, shared targets, focus trapping, scroll strategies, and rich projected HTML. Angular Material is optional.
 
-## Install (Angular 20.3)
+## Install (Angular 21.2)
 
-Version 20.0.0 targets Angular 20.3.36 through the end of the 20.3 patch line. It ships standalone declarations and partial Ivy for zoneless and Zone.js applications. Angular 20 is a historical, unsupported release. The install commands apply after publication.
+Version 21.0.0 supports the Angular 21.2 patch line from 21.2.27. It ships standalone declarations and partial Ivy for zoneless and Zone.js applications. The install commands apply after publication.
 
 ```bash
-npm install @angular/cdk@20.2.14
-npm install @ng-ar/popover@20.0.0
+npm install @angular/cdk@21.2.14
+npm install @ng-ar/popover@21.0.0
 ```
 
-To follow the Angular 20 release line after the tag is available:
+To follow the Angular 21 release line after the tag is available:
 
 ```bash
-npm install @angular/cdk@20.2.14
-npm install @ng-ar/popover@angular-20
+npm install @angular/cdk@21.2.14
+npm install @ng-ar/popover@angular-21
 ```
 
 ## Standalone usage (recommended)
@@ -53,7 +53,7 @@ import { ArPopover, ArPopoverTrigger, ArPopoverTarget } from '@ng-ar/popover';
 export class FeatureModule {}
 ```
 
-Include the CDK overlay stylesheet in the global styles. Zoneless Angular 20 applications use `provideZonelessChangeDetection()` at bootstrap. Zone.js applications can keep their usual change detection.
+Include the CDK overlay stylesheet in the global styles. Angular 21 applications use zoneless change detection by default. Zone.js applications can load the polyfill and configure `provideZoneChangeDetection()` at bootstrap.
 
 ```scss
 @import '@angular/cdk/overlay-prebuilt.css';
@@ -265,10 +265,10 @@ The service traps focus and repositions on scroll. The reference exposes `overla
 
 ## Development and support
 
-See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-20) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
+See the [workspace README](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-21) for build, test and release instructions. Run the local examples with Node 22.24.0, `npm ci` and `npm start` in that checkout.
 
 Report issues with the package version, Angular version and a minimal reproduction in the [issue tracker](https://github.com/actionanand/angular-lib-demo/issues).
 
 ## License
 
-See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-20/projects/popover/LICENSE) included with the package.
+See the [LICENSE](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-21/projects/popover/LICENSE) included with the package.

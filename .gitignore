@@ -44,3 +44,7 @@ testem.log
 # System Files
 .DS_Store
 Thumbs.db
+
+# Vitest browser failure artifacts
+.vitest-attachments/
+__screenshots__/

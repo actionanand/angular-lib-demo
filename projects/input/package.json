@@ -1,18 +1,18 @@
 {
   "name": "@ng-ar/input",
-  "version": "20.0.0",
+  "version": "21.0.0",
   "license": "MIT",
   "keywords": [
     "Angular",
-    "Angular20",
+    "Angular21",
     "angular_input"
   ],
   "author": "Anand Raja",
   "peerDependencies": {
-    "@angular/common": "~20.3.36",
-    "@angular/core": "~20.3.36",
-    "@ng-ar/svg-icon": "^20.0.0",
-    "@angular/platform-browser": "~20.3.36"
+    "@angular/common": "~21.2.27",
+    "@angular/core": "~21.2.27",
+    "@ng-ar/svg-icon": "^21.0.0",
+    "@angular/platform-browser": "~21.2.27"
   },
   "dependencies": {
     "tslib": "^2.3.0"
