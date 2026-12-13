@@ -42,6 +42,20 @@ The full and runtime npm audits reported zero vulnerabilities. The production de
 desktop and mobile restore and conflict checks, and all four light/dark axe WCAG A/AA scans
 reported zero violations.
 
+The exact local archive passed Node imports without a DOM and browser connect, backup and
+restore in three independent consumers. They used Angular 22.0.0 zoneless, Angular
+22.3.3 with explicit Zone.js, and Ionic Angular 8 with Angular 22.3.3.
+
+The [API 35 workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/49100854452)
+passed separately for debug and optimized minified APKs built with AGP 9.3.1, Gradle 9.5.0,
+Kotlin 2.4.20 and JDK 21. Each run reached the forced process restart, completed the
+renewed reset, and verified a WorkManager upload from an Activity without a WebView. The
+local API 35 debug run against the exact Windows-packed artifact reached the same markers.
+The final debug APK installed at API 26, where `dumpsys webviewupdate` showed no active
+provider and Capacitor reported that a supported WebView was required. The
+[hosted web workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/49100854488)
+also passed.
+
 ### Publication blockers
 
 Live OAuth authorization, cancellation and account switching with real Dropbox credentials,
