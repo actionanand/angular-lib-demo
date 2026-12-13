@@ -22,7 +22,9 @@ interface AndroidDropboxPlugin {
   addListener(event: 'syncState', listener: (event: {
     namespace: string; sessionId: string; state: NativeState;
   }) => void): Promise<PluginListenerHandle>;
-  addListener(event: 'transferProgress', listener: (event: { namespace: string; progress: TransferProgress | null }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'transferProgress', listener: (event: {
+    namespace: string; sessionId: string; progress: TransferProgress | null;
+  }) => void): Promise<PluginListenerHandle>;
   command<A extends keyof NativeRequests>(options: NativeRequests[A] & {
     namespace: string; configuration: object; action: A; sessionId: string;
   }): Promise<NativeResults[A]>;
@@ -64,9 +66,9 @@ export class NativeDropboxSession {
     });
   }
 
-  onProgress(listener: (progress: TransferProgress | null) => void): Promise<PluginListenerHandle> {
+  onProgress(listener: (sessionId: string, progress: TransferProgress | null) => void): Promise<PluginListenerHandle> {
     return plugin.addListener('transferProgress', event => {
-      if (event.namespace === this.options.namespace) listener(event.progress);
+      if (event.namespace === this.options.namespace) listener(event.sessionId, event.progress);
     });
   }
 

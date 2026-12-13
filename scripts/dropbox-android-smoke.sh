@@ -10,8 +10,8 @@ adb shell pm clear "$app"
 wait_for_result() {
   local expected="$1" hierarchy
   for attempt in {1..30}; do
-    if timeout 12s adb shell uiautomator dump /sdcard/ng-ar-dropbox-fixture.xml >/dev/null 2>&1; then
-      hierarchy="$(adb shell cat /sdcard/ng-ar-dropbox-fixture.xml)"
+    if timeout 12s adb shell uiautomator dump /sdcard/ng-ar-dropbox-fixture.xml >/dev/null 2>&1 &&
+        hierarchy="$(adb shell cat /sdcard/ng-ar-dropbox-fixture.xml 2>/dev/null)"; then
       if [[ "$hierarchy" == *"$expected"* ]]; then
         echo "$expected"
         return 0
@@ -28,6 +28,8 @@ wait_for_result() {
     sleep 2
   done
   echo "No Dropbox fixture result was visible for $expected" >&2
+  printf '%s\n' "${hierarchy:-No UI hierarchy}" >&2
+  adb logcat -d -t 60 AndroidRuntime:E chromium:E '*:S' >&2 || true
   return 1
 }
 

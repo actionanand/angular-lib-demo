@@ -139,7 +139,14 @@ class NgArDropboxSyncPlugin : Plugin() {
     }
 
     private suspend fun stateDto(sync: DropboxSync<*>, namespace: String, id: String?): JSObject {
-        val upload = if (id != null) prepared(namespace)?.uploadStatus() else null
+        val upload = try {
+            if (id != null) prepared(namespace)?.uploadStatus() else null
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: SyncException) {
+            // The optional prepared store can be unavailable while facade recovery remains readable.
+            null
+        }
         val state = sync.state.value
         val verified = id != null && sessionIds[namespace] == id && state.connection.status == ConnectionStatus.VERIFIED
         val account = if (verified) {
@@ -361,6 +368,7 @@ class NgArDropboxSyncPlugin : Plugin() {
                 observed[namespace] = sync
                 stateJobs.getOrPut(namespace) {
                     scope.launch {
+                        var lastEvent: Pair<String, String>? = null
                         combine(sync.state, sync.passwordResetPending) { _, _ -> Unit }.collect {
                             val id = sessionIds[namespace] ?: return@collect
                             val state = stateDto(sync, namespace, id)
@@ -369,6 +377,9 @@ class NgArDropboxSyncPlugin : Plugin() {
                                 sessionIds.remove(namespace)
                                 reviews.invalidate(namespace, sync)
                             }
+                            val event = id to state.toString()
+                            if (event == lastEvent) return@collect
+                            lastEvent = event
                             notifyListeners("syncState", JSObject().put("namespace", namespace)
                                 .put("sessionId", id).put("state", state))
                         }
@@ -377,7 +388,9 @@ class NgArDropboxSyncPlugin : Plugin() {
                 progressJobs.getOrPut(namespace) {
                     scope.launch {
                         sync.transferProgress.collect { progress ->
+                            val id = sessionIds[namespace] ?: return@collect
                             notifyListeners("transferProgress", JSObject().put("namespace", namespace)
+                                .put("sessionId", id)
                                 .put("progress", progress?.let {
                                     JSObject().put("stage", it.stage.name).put("bytes", it.bytesTransferred)
                                         .put("total", it.totalBytes)

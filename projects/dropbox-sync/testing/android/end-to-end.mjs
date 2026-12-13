@@ -124,7 +124,9 @@ async function interop(app, android, nativeFile) {
 }
 
 async function firstProcess(app, sync) {
+  output.textContent = 'Review-only and prepared snapshot checks';
   await negativeChecks();
+  output.textContent = 'Backup, password and restore checks';
   await sync.connect();
   const oldSession = sync.account().id;
   await sync.setAndroidBackupPassword('create', password, password);
@@ -164,7 +166,9 @@ async function firstProcess(app, sync) {
   await sync.restore('replace');
   await sync.rotatePassword(password, rotated, rotated);
   check(sync.passwordStatus() === 'READY', 'Rotation state was not refreshed');
+  output.textContent = 'Browser and native encrypted restore';
   await interop(app, sync, sync.history()[0]);
+  output.textContent = 'Review and interrupt password reset';
   const review = await sync.androidAction('reviewReset', {});
   check(review.willBackUpLocalData && review.files.length > 0 && !review.pending, 'Reset review');
   await fixture('interruptDeletion');
@@ -178,6 +182,7 @@ async function firstProcess(app, sync) {
 }
 
 async function afterProcessRestart(sync, oldSession) {
+  output.textContent = 'Cold recovery and renewed reset review';
   await sync.refresh();
   check(sync.account() && sync.account().id !== oldSession, 'Cold start reused old session');
   check(sync.androidControls().resetPending, 'Cold start lost interrupted reset');
@@ -203,6 +208,6 @@ try {
   if (session) await afterProcessRestart(sync, session);
   else await firstProcess(app, sync);
 } catch (error) {
-  output.textContent = 'DROPBOX_FIXTURE_FAIL ' + (error.code || error.message);
+  output.textContent = 'DROPBOX_FIXTURE_FAIL ' + output.textContent + ': ' + (error.code || error.message);
   console.error(error);
 }

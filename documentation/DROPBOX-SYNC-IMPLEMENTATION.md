@@ -1,5 +1,57 @@
 # Dropbox Sync implementation and validation
 
+## Final hardening release candidate
+
+- Browser restore records the verified remote head only after the adapter's guarded transaction
+  commits. A latest replacement can sync with zero new uploads when its serialized data matches.
+  A historical replacement or merge keeps the current verified head as the comparison point so
+  divergent local data can become a new append-only backup. An unresolved upload remains in the
+  journal and continues to block upload, including keep-local, until it can be reconciled. Adapter
+  replace and merge capabilities are enforced by the service.
+- Android uses the Maven facade's state and password-reset flows to publish session-scoped cached
+  snapshots. Backup history, verification timestamps, password status and dirty or recovery flags
+  follow native activity without a new listing on each event. An ordinary refresh within a
+  verified session does not invoke the facade's connection refresh, which clears preview tickets.
+  New activities and authorization transitions acquire a new opaque session ID. The facade still
+  checks the actual binding, local data and remote revision before applying restore.
+- After confirm or resume fails, the service reads the cached native recovery state and retains
+  the original error. The next review identifies the affected files and whether the reset
+  requires a verified recovery copy. The password policy response is accepted only for the
+  input revision and session that requested it. The settings UI shows restore and conflict
+  details and disables incompatible commands during reset.
+- The independent Android fixture installs the npm archive. Its original preview-only adapter
+  and stale-snapshot checks are retained. A second adapter uses SQLite for local notes and the
+  synthetic remote, with an actual guarded write and rollback. The smoke script starts the
+  fixture, terminates its process during a persisted reset, relaunches it for renewed review,
+  and launches a separate native Activity to verify a WorkManager backup without a WebView.
+- The cross-runtime scenario sends encrypted backups through the shared synthetic remote and
+  verifies committed restores in both directions using the same multilingual JSON schema.
+  The browser implementation runs in a separate service instance inside the fixture WebView.
+  Independent Chrome consumer tests cover the packed browser service separately.
+
+Browser fixed-name replacement, pruning, and forgotten-password reset remain outside this
+candidate's scope. Linux and Windows can check the exact archive with `sha256sum` or
+`Get-FileHash -Algorithm SHA256`. Commit `918aee8` changed only a line ending in the fixture
+HTML, as verified with `git show --ignore-space-at-eol 918aee8`. The new fixture HTML is all LF.
+
+The final Angular 22.0.0 Partial-Ivy archive contains 20 entries and is 96,883 bytes.
+Its SHA-256 is `5f2580dc9c16a8fee2b2be22ee37ebfa21945be973753b6ecee9d7c906c20d85`.
+The production build and 85 Chromium tests passed across 11 targets, including 30 Dropbox
+tests and the existing 55 workspace tests.
+The full and runtime npm audits reported zero vulnerabilities. The production demo passed
+desktop and mobile restore and conflict checks, and all four light/dark axe WCAG A/AA scans
+reported zero violations.
+
+### Publication blockers
+
+Live OAuth authorization, cancellation and account switching with real Dropbox credentials,
+plus scheduled backup and reset interruption against the real provider, require an authorized
+isolated registration. The synthetic test does not certify these provider-specific behaviors.
+Android API 26 also requires a supported, active System WebView for runtime validation. See the
+[isolated live test procedure](../projects/dropbox-sync/README.md#authorized-live-dropbox-validation)
+before scheduling a live run. Optional browser feature parity is independent of those validation
+requirements. Continue to leave the three disabled browser operations off.
+
 ## Publication hardening
 
 - Android authorization callbacks now refresh Angular state, and the bridge disposes its event subscriptions. Native commands require a verified, opaque session ID. Activity resume and reconnect invalidate old review objects and session identifiers. A cold state request lets the upstream facade recover its pending OAuth marker.

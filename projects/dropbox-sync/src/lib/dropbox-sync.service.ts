@@ -138,8 +138,8 @@ export class DropboxSyncService {
       });
       const listeners = [authorization];
       try {
-        listeners.push(await native.onProgress(value => {
-          if (!this.destroyed && this.account()) this.progressState.set(value);
+        listeners.push(await native.onProgress((sessionId, value) => {
+          if (!this.destroyed && this.account()?.id === sessionId) this.progressState.set(value);
         }));
         listeners.push(await native.onState((sessionId, state) => {
           if (!this.destroyed && this.account()?.id === sessionId && (!state.account || state.account.id === sessionId)) {
@@ -336,7 +336,12 @@ export class DropboxSyncService {
       const limit = this.config.maximumBytes ?? browserLimit;
       if (!Number.isSafeInteger(limit) || limit < 1) throw new DropboxSyncError('configuration');
       if (snapshot.bytes.size > Math.min(limit, browserLimit)) throw new DropboxSyncError('too-large');
-      await (await this.android()).prepare(snapshot, format, signal);
+      const id = this.account()?.id;
+      if (id) {
+        await this.withNativeState(id, signal, native => native.prepare(snapshot, format, signal));
+      } else {
+        await (await this.android()).prepare(snapshot, format, signal);
+      }
     });
   }
 

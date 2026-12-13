@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DropboxSyncService, provideDropboxSync } from './dropbox-sync.service';
+import { DropboxSyncPanel } from './settings-panel';
 
 const bridge = vi.hoisted(() => ({
   state: vi.fn(), cachedState: vi.fn(), command: vi.fn(), password: vi.fn(), bridgePrivacy: vi.fn(),
@@ -104,6 +105,52 @@ it('refreshes the native password status after rotation', async () => {
   await sync.rotatePassword('old', 'candidate', 'candidate');
   expect(sync.passwordStatus()).toBe('ROTATION_PENDING');
   expect(bridge.state).toHaveBeenCalledTimes(1);
+});
+
+it('prevents confirming an unchecked password and ignores late validation results', async () => {
+  bridge.state.mockResolvedValueOnce(connected);
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  const panel = fixture.componentInstance;
+  await vi.waitFor(() => expect(panel.sync.account()).toEqual(account));
+  panel.openDialog('setup');
+  let finishOld!: (result: { failures: string[] }) => void;
+  bridge.command.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
+  panel.setNewPassword('first candidate');
+  panel.confirmation.set('first candidate');
+  expect(panel.canConfirm()).toBe(false);
+  await vi.waitFor(() => expect(finishOld).toBeTypeOf('function'));
+
+  bridge.command.mockResolvedValueOnce({ failures: [] });
+  panel.setNewPassword('second candidate');
+  panel.confirmation.set('second candidate');
+  expect(panel.canConfirm()).toBe(false);
+  await vi.waitFor(() => expect(panel.canConfirm()).toBe(true));
+  finishOld({ failures: ['MINIMUM_LENGTH'] });
+  await fixture.whenStable();
+  expect(panel.passwordRules()).toEqual([]);
+  expect(panel.canConfirm()).toBe(true);
+  panel.dismiss();
+});
+
+it('shows recovery copy details and hides incompatible controls while a reset is pending', async () => {
+  bridge.state.mockResolvedValueOnce({ ...connected, passwordResetPending: true });
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  const panel = fixture.componentInstance;
+  await vi.waitFor(() => expect(panel.sync.androidControls().resetPending).toBe(true));
+  await fixture.whenStable();
+  const host: HTMLElement = fixture.nativeElement;
+  const buttons = Array.from(host.querySelectorAll('button'), button => button.textContent?.trim());
+  expect(buttons).toContain('Resume password reset');
+  expect(buttons).toContain('Review Dropbox files again');
+  expect(buttons).not.toContain('Sync now');
+  expect(buttons).not.toContain('Create backup');
+  bridge.command.mockResolvedValueOnce({ accountName: account.name, files: [backup], pending: true,
+    ticket: 'renewed', willBackUpLocalData: true });
+  await panel.reviewPasswordReset();
+  await fixture.whenStable();
+  expect(host.querySelector('dialog')?.textContent).toContain('verified encrypted recovery backup');
+  expect(host.querySelector('dialog')?.textContent).toContain(backup.modifiedAt);
+  panel.dismiss();
 });
 
 it('hides native account history when a refresh fails', async () => {
