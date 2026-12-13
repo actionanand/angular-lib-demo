@@ -1,0 +1,64 @@
+import { DropboxSyncConfig, DropboxSyncError } from './contracts';
+
+interface Receipt {
+  readonly path: string;
+  readonly size: number;
+  readonly contentHash: string;
+}
+
+export interface UploadJournal {
+  readonly listing: string;
+  readonly receipt: Receipt;
+  readonly pending: boolean;
+}
+
+/** Stores remote metadata only. The caller must verify any receipt read from storage. */
+export class BrowserJournal {
+  constructor(private readonly browser: Window, private readonly key: string) {}
+
+  static async open(browser: Window, config: DropboxSyncConfig, accountId: string): Promise<BrowserJournal> {
+    const scope = JSON.stringify([accountId, config.appKey, config.namespace, config.directory.toLowerCase(),
+      config.prefix.toLowerCase(), (config.extension ?? 'ards').toLowerCase()]);
+    const digest = new Uint8Array(await browser.crypto.subtle.digest('SHA-256', new TextEncoder().encode(scope)));
+    const key = 'ng-ar-ds-journal:v1:' + Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+    return new BrowserJournal(browser, key);
+  }
+
+  async lock<T>(signal: AbortSignal, action: () => Promise<T>): Promise<T> {
+    if (!this.browser.navigator.locks) throw new DropboxSyncError('unsupported-platform');
+    return this.browser.navigator.locks.request(this.key, { signal }, action);
+  }
+
+  read(): UploadJournal | undefined {
+    try {
+      const raw = this.browser.localStorage.getItem(this.key);
+      if (!raw) return undefined;
+      const entry = JSON.parse(raw) as Partial<UploadJournal> | null;
+      const receipt = entry?.receipt;
+      if (entry && typeof entry.pending === 'boolean' && typeof entry.listing === 'string'
+          && receipt && typeof receipt.path === 'string' && Number.isSafeInteger(receipt.size)
+          && receipt.size > 0 && typeof receipt.contentHash === 'string' && /^[a-f0-9]{64}$/.test(receipt.contentHash)) {
+        return { pending: entry.pending, listing: entry.listing, receipt };
+      }
+      return undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  save(entry: UploadJournal): void {
+    try {
+      this.browser.localStorage.setItem(this.key, JSON.stringify(entry));
+    } catch {
+      throw new DropboxSyncError('configuration');
+    }
+  }
+
+  clear(): void {
+    try {
+      this.browser.localStorage.removeItem(this.key);
+    } catch {
+      throw new DropboxSyncError('configuration');
+    }
+  }
+}

@@ -9,6 +9,7 @@ export interface SyncSnapshot {
 export interface RestoreReview {
   readonly summary: string;
   readonly canMerge?: boolean;
+  readonly canReplace?: boolean;
 }
 
 export interface DropboxDataAdapter {
@@ -42,6 +43,11 @@ export interface DropboxSyncConfig {
   readonly passwordProtection?: boolean;
   readonly passwordPolicy?: BackupPasswordPolicy;
   readonly maximumBytes?: number;
+  readonly retentionCount?: number;
+  readonly retentionScope?: 'owned-only' | 'managed-directory';
+  readonly showAndroidSizeSettings?: boolean;
+  readonly showAndroidRetentionSettings?: boolean;
+  readonly initialSchedule?: SyncSchedule;
   readonly adapter: DropboxDataAdapter;
   readonly theme?: SyncTheme;
   readonly hostTheme?: () => Exclude<SyncTheme, 'host'>;
@@ -90,10 +96,10 @@ export interface BackupEntry {
 export type SyncErrorCode = 'configuration' | 'disconnected' | 'authorization' | 'authorization-cancelled'
   | 'network' | 'provider' | 'too-large' | 'invalid-backup' | 'unsupported-encryption'
   | 'password-required' | 'password-policy' | 'wrong-password' | 'conflict' | 'local-changed' | 'cancelled' | 'busy'
-  | 'unsupported-platform';
+  | 'unsupported-platform' | 'pending-upload';
 
 export class DropboxSyncError extends Error {
-  constructor(readonly code: SyncErrorCode) {
+  constructor(readonly code: SyncErrorCode, readonly retryAfterMillis?: number) {
     super(code);
     this.name = 'DropboxSyncError';
   }

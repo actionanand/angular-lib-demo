@@ -1,10 +1,14 @@
 import { Component, inject, signal } from '@angular/core';
 import {
-  DropboxDataAdapter, DropboxSyncError, DropboxSyncPanel, MockDropboxTransport, provideDropboxSync,
+  DropboxDataAdapter, DropboxSyncError, DropboxSyncPanel, DropboxSyncService, MockDropboxTransport, provideDropboxSync,
   SyncTheme,
 } from '@ng-ar/dropbox-sync';
 
 interface Note { id: string; text: string; }
+
+class DemoDropbox extends MockDropboxTransport {
+  constructor() { super('Sandbox account'); }
+}
 
 class DemoNotes implements DropboxDataAdapter {
   readonly notes = signal<readonly Note[]>([{ id: 'sample', text: 'Review the next release.' }]);
@@ -69,10 +73,11 @@ class DemoNotes implements DropboxDataAdapter {
   imports: [DropboxSyncPanel],
   providers: [
     { provide: DemoNotes, useFactory: () => new DemoNotes() },
+    { provide: DemoDropbox, useFactory: () => new DemoDropbox() },
     ...provideDropboxSync(() => ({
       appName: 'Notes demo', namespace: 'notes-demo', directory: '/notes-demo',
       prefix: 'Notes', maximumBytes: 1024 * 1024, adapter: inject(DemoNotes),
-    }), () => new MockDropboxTransport('Sandbox account')),
+    }), () => inject(DemoDropbox)),
   ],
   template: `
     <main>
@@ -87,6 +92,9 @@ class DemoNotes implements DropboxDataAdapter {
             <li><span>{{ note.text }}</span><div><button type="button" (click)="edit(note)">Edit</button>
               <button type="button" (click)="demo.remove(note.id)">Delete</button></div></li>
           }</ul>
+          <button type="button" [disabled]="!sync.account() || sync.operation()" (click)="simulateRemoteChange()">
+            Simulate another device’s backup
+          </button>
           <h2>Theme playground</h2>
           <div class="controls">
             <label>Mode <select #mode (change)="changeMode(mode.value)">
@@ -132,6 +140,8 @@ class DemoNotes implements DropboxDataAdapter {
 })
 export class DropboxSyncDemoComponent {
   readonly demo = inject(DemoNotes);
+  readonly sync = inject(DropboxSyncService);
+  private readonly remote = inject(DemoDropbox);
   readonly draft = signal('');
   readonly editing = signal<string | null>(null);
   readonly theme = signal<SyncTheme>('host');
@@ -153,5 +163,14 @@ export class DropboxSyncDemoComponent {
   edit(note: Note): void {
     this.editing.set(note.id);
     this.draft.set(note.text);
+  }
+
+  async simulateRemoteChange(): Promise<void> {
+    const signal = new AbortController().signal;
+    const payload = new Blob([JSON.stringify({
+      schema: 'demo-notes', version: 1, notes: [{ id: 'other-device', text: 'A note from another device.' }],
+    })]);
+    await this.remote.create('/notes-demo/Notes-' + Date.now() + '-' + crypto.randomUUID() + '.ards', payload, signal);
+    await this.sync.syncNow().catch(() => undefined);
   }
 }

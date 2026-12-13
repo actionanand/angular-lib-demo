@@ -48,7 +48,7 @@ dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12r
   margin: 1rem 0; background: var(--ng-ar-ds-background, var(--ds-bg)); padding: .8rem; border-radius: .75rem; }
 dd { margin: .25rem 0 0; overflow-wrap: anywhere; font-weight: 600; }
 .actions { flex-wrap: wrap; margin-block: 1rem; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
   min-height: var(--ng-ar-ds-control-height, 2.75rem); padding: .45rem .75rem;
   border-radius: var(--ng-ar-ds-control-radius, .6rem); border: 1px solid var(--ng-ar-ds-border, var(--ds-border));
@@ -59,7 +59,7 @@ button:disabled { opacity: .55; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--ng-ar-ds-focus, var(--ds-primary)); outline-offset: 2px; }
 svg { width: var(--ng-ar-ds-icon-size, 1.1rem); height: var(--ng-ar-ds-icon-size, 1.1rem); flex: none; }
 label { display: grid; gap: .3rem; margin-block: .75rem; font-weight: 600; }
-input { min-width: 0; padding: .45rem .6rem; min-height: 2rem;
+input, select { min-width: 0; padding: .45rem .6rem; min-height: 2rem;
   background: var(--ng-ar-ds-surface, var(--ds-surface)); border: 1px solid var(--ng-ar-ds-border, var(--ds-border));
   border-radius: var(--ng-ar-ds-control-radius, .6rem); }
 .history { padding-block: 1rem; border-block: 1px solid var(--ng-ar-ds-border, var(--ds-border)); }

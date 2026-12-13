@@ -11,10 +11,10 @@
   }
   <div class="actions">
     @if (sync.account()) {
-      <button type="button" class="primary" [disabled]="sync.operation()" (click)="perform(() => sync.syncNow(password() || undefined))">
+      <button type="button" class="primary" [disabled]="sync.operation()" (click)="perform(() => sync.syncNow(password() || undefined, browserConfirmation()))">
         <svg lucideRefreshCw aria-hidden="true"></svg>{{ text('sync') }}
       </button>
-      <button type="button" [disabled]="sync.operation()" (click)="perform(() => sync.createBackup(password() || undefined))">
+      <button type="button" [disabled]="sync.operation()" (click)="perform(() => sync.createBackup(password() || undefined, browserConfirmation()))">
         <svg lucideCloudBackup aria-hidden="true"></svg>{{ text('backup') }}
       </button>
       <button type="button" [disabled]="sync.operation()" (click)="perform(() => disconnect())">
@@ -32,7 +32,7 @@
       <button type="button" (click)="sync.cancel()"><svg lucideX aria-hidden="true"></svg>{{ text('cancel') }}</button>
     }
   </div>
-  @if (sync.account() && sync.capabilities.browserPassword) {
+  @if (sync.account() && (sync.capabilities.browserPassword || androidPassword())) {
     <label class="password">{{ text('password') }}
       <span class="field">
         <input [type]="passwordVisible() ? 'text' : 'password'" [value]="password()" maxlength="2048"
@@ -44,16 +44,96 @@
         </button>
       </span>
     </label>
-    @if (sync.history().length) {
+    @if (sync.capabilities.browserPassword && password()) {
+      <label>{{ text('confirm') }}
+        <input type="password" autocomplete="new-password" [value]="browserConfirmation()"
+          (input)="browserConfirmation.set($event.target.value)" />
+      </label>
+    }
+    @if (androidPassword()) {
+      <button type="button" [disabled]="sync.operation()" (click)="openDialog('setup')">{{ text('setup') }}</button>
+      <button type="button" [disabled]="sync.operation() || !password()"
+        (click)="perform(() => sync.setAndroidBackupPassword('unlock', password()))">{{ text('unlock') }}</button>
+    }
+    @if (sync.history().length || androidPassword()) {
       <button type="button" [disabled]="sync.operation()" (click)="openDialog('rotation')">{{ text('rotate') }}</button>
     }
   }
+  @if (sync.account() && sync.androidControls().reset) {
+    <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewPasswordReset())">
+      {{ text(sync.androidControls().resetPending ? 'filesAgain' : 'forgot') }}
+    </button>
+    @if (sync.androidControls().resetPending) {
+      <button type="button" [disabled]="sync.operation()" (click)="openDialog('resume')">{{ text('resume') }}</button>
+    }
+  }
+  @if (sync.account() && (sync.capabilities.foregroundScheduling || sync.capabilities.backgroundScheduling)) {
+    <details>
+      <summary>{{ text('settings') }}</summary>
+      <label>{{ text('frequency') }}
+        <select #frequency [value]="scheduleDraft().frequency" (change)="setFrequency(frequency.value)">
+          <option value="off">{{ text('off') }}</option><option value="manual">{{ text('manual') }}</option>
+          <option value="daily">{{ text('daily') }}</option><option value="weekly">{{ text('weekly') }}</option>
+        </select>
+      </label>
+      @if (scheduleDraft().frequency === 'daily' || scheduleDraft().frequency === 'weekly') {
+        <label>{{ text('time') }}
+          <input #timeInput type="time" [value]="scheduleDraft().time" (input)="setDraftTime(timeInput.value)" />
+        </label>
+        @if (scheduleDraft().frequency === 'weekly') {
+          <label>{{ text('weekday') }} (1–7)
+            <input #weekdayInput type="number" min="1" max="7" [value]="scheduleDraft().weekday"
+              (input)="setDraftWeekday(weekdayInput.valueAsNumber)" />
+          </label>
+        }
+      }
+      @if (sync.capabilities.backgroundScheduling) {
+        <label>{{ text('network') }}
+          <select #network [value]="scheduleDraft().network" (change)="setNetwork(network.value)">
+            <option value="connected">{{ text('connected') }}</option><option value="wifi">{{ text('wifi') }}</option>
+            <option value="unmetered">{{ text('unmetered') }}</option>
+          </select>
+        </label>
+      }
+      <button type="button" [disabled]="sync.operation()" (click)="perform(() => saveSchedule())">{{ text('save') }}</button>
+    </details>
+  }
+  @if (sync.account() && sync.platform === 'android' &&
+      (sync.config.showAndroidSizeSettings || sync.config.showAndroidRetentionSettings)) {
+    <button type="button" [disabled]="sync.operation()" (click)="perform(() => loadPreferences())">{{ text('limits') }}</button>
+    @if (preferences(); as limits) {
+      @if (limits.showSize && sync.config.showAndroidSizeSettings) {
+        <label>{{ text('size') }}<input type="number" min="1" [value]="sizeDraft()" (input)="sizeDraft.set($event.target.value)" /></label>
+        <button type="button" [disabled]="sync.operation()" (click)="perform(() => saveSize())">{{ text('save') }}</button>
+      }
+      @if (limits.showRetention && sync.config.showAndroidRetentionSettings) {
+        <label>{{ text('retention') }}<input type="number" min="1" [value]="retentionDraft()" (input)="retentionDraft.set($event.target.value)" /></label>
+        <label><input type="checkbox" [checked]="retentionConsent()" (change)="retentionConsent.set($event.target.checked)" />
+          {{ text('retentionWarning') }}</label>
+        <button type="button" [disabled]="!retentionConsent() || sync.operation()" (click)="perform(() => saveRetention())">{{ text('save') }}</button>
+      }
+    }
+  }
   <div aria-live="polite">
-    @if (sync.operation()) { <p><progress [attr.aria-label]="text('busy')"></progress> {{ text('busy') }}</p> }
+    @if (sync.transferProgress(); as progress) {
+      @if (progress.total > 0) {
+        <p><progress [max]="progress.total" [value]="progress.bytes" [attr.aria-label]="text('busy')"></progress>
+          {{ (progress.bytes * 100 / progress.total).toFixed(0) }}% · {{ progress.bytes }} / {{ progress.total }} {{ text('bytes') }}</p>
+      }
+    } @else if (sync.operation()) { <p><progress [attr.aria-label]="text('busy')"></progress> {{ text('busy') }}</p> }
+    @if (sync.pendingChanges()) { <p>{{ text('pending') }}</p> }
   </div>
   @if (errorText(); as error) { <p class="error" role="alert">{{ error }}</p> }
-  @if (sync.error() === 'conflict' && sync.capabilities.hostRestore && sync.history()[0]; as head) {
-    <button type="button" (click)="localReview.set(head); openDialog('conflict')">{{ text('keep') }}</button>
+  @if (sync.error() === 'conflict' && sync.capabilities.hostRestore) {
+    @if (sync.history()[0]; as head) {
+      <button type="button" (click)="perform(() => reviewLocal(head))">{{ text('keep') }}</button>
+    }
+  }
+  @if (sync.error() === 'conflict' && sync.platform === 'android' && sync.account()) {
+    <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewAndroidConflict())">{{ text('keep') }}</button>
+  }
+  @if (sync.error() === 'pending-upload' && sync.account()) {
+    <button type="button" [disabled]="sync.operation()" (click)="openDialog('abandon')">{{ text('abandon') }}</button>
   }
   <section class="history" [attr.aria-label]="text('history')">
     <h3>{{ text('history') }}</h3>
@@ -61,18 +141,18 @@
       <ul>
         @for (file of sync.history(); track file.id) {
           <li><div><strong>{{ file.path }}</strong><small>{{ file.modifiedAt }}</small></div>
-          @if (sync.capabilities.hostRestore) {
+          @if (sync.capabilities.hostRestore || sync.androidControls().restore) {
             <button type="button" [disabled]="sync.operation()" (click)="perform(() => review(file))">
               <svg lucideDownload aria-hidden="true"></svg>{{ text('preview') }}
             </button>
           }</li>
         }
       </ul>
-    } @else { <p>{{ text('empty') }}</p> }
+    } @else { <p>{{ text(sync.historyStale() && sync.account() ? 'stale' : 'empty') }}</p> }
   </section>
   @if (sync.capabilities.hostRestore) { <footer>{{ text('closed') }}</footer> }
 
-  <dialog #dialog (cancel)="dismiss()" [attr.aria-label]="text(screen() === 'restore' ? 'preview' : screen() === 'rotation' ? 'rotate' : 'keep')">
+  <dialog #dialog (cancel)="dismiss()" [attr.aria-label]="text(reviewTitle())">
     @switch (screen()) {
       @case ('restore') {
         <h3>{{ text('preview') }}</h3><p>{{ text('warning') }}</p>
@@ -84,21 +164,39 @@
       }
       @case ('rotation') {
         <h3>{{ text('rotate') }}</h3><p>{{ text('rotationHelp') }}</p>
-        <label>{{ text('next') }} <input type="password" autocomplete="new-password" [value]="nextPassword()" (input)="nextPassword.set($event.target.value)" /></label>
-        <label>{{ text('confirm') }} <input type="password" autocomplete="new-password" [value]="confirmation()" (input)="confirmation.set($event.target.value)" /></label>
-        <ul>@for (rule of passwordRules(); track rule) { <li>{{ text(rule) }}</li> }</ul>
       }
+      @case ('setup') { <h3>{{ text('setup') }}</h3> }
+      @case ('reset') {
+        <h3>{{ text('reset') }}</h3><p>{{ text('resetWarning') }}</p>
+        @if (resetReview(); as review) {
+          <p>{{ review.accountName }}</p>
+          <ul>@for (file of review.files; track file.id) { <li>{{ file.path }} · {{ file.modifiedAt }}</li> }</ul>
+        }
+      }
+      @case ('resume') { <h3>{{ text('resume') }}</h3><p>{{ text('resetWarning') }}</p> }
+      @case ('abandon') { <h3>{{ text('abandon') }}</h3><p>{{ text('abandonWarning') }}</p> }
+    }
+    @if (screen() === 'rotation' || screen() === 'setup' || (screen() === 'reset' && !resetReview()?.pending)) {
+      <label>{{ text('next') }}
+        <input type="password" autocomplete="new-password" [value]="nextPassword()"
+          (input)="setNewPassword($event.target.value)" (blur)="perform(() => validateNativePassword())" />
+      </label>
+      <label>{{ text('confirm') }} <input type="password" autocomplete="new-password" [value]="confirmation()" (input)="confirmation.set($event.target.value)" /></label>
+      <ul>@for (rule of passwordRules(); track rule) { <li>{{ text(rule) }}</li> }</ul>
     }
     <div class="actions dialog-actions">
       <button type="button" autofocus (click)="dismiss()">{{ text('cancel') }}</button>
       @if (screen() === 'restore' && sync.restoreReview()?.canMerge) {
         <button type="button" (click)="dialog.close(); perform(() => sync.restore('merge'))">{{ text('merge') }}</button>
       }
-      <button type="button" class="primary"
-        [disabled]="screen() === 'rotation' && (passwordRules().length > 0 || nextPassword() !== confirmation())"
-        (click)="perform(() => positiveAction())">
-        {{ text(screen() === 'restore' ? 'replace' : screen() === 'rotation' ? 'rotate' : 'backup') }}
-      </button>
+      @if (screen() !== 'restore' || sync.restoreReview()?.canReplace !== false) {
+        <button type="button" class="primary"
+          [disabled]="(screen() === 'rotation' || screen() === 'setup' || (screen() === 'reset' && !resetReview()?.pending))
+            && (!nextPassword() || passwordRules().length > 0 || nextPassword() !== confirmation() || !!sync.operation())"
+          (click)="perform(() => positiveAction())">
+          {{ text(screen() === 'restore' ? 'replace' : screen() === 'conflict' ? 'backup' : reviewTitle()) }}
+        </button>
+      }
     </div>
   </dialog>
 </section>

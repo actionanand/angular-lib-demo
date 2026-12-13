@@ -17,7 +17,8 @@
     "test:built": "ng test md-input --watch=false && ng test svg-icon --watch=false && ng test input --watch=false && ng test bg-svg --watch=false && ng test popover --watch=false && ng test dropdown --watch=false && ng test select --watch=false && ng test toggle --watch=false && ng test directives --watch=false && ng test dropbox-sync --watch=false && ng test ngx-testing-app --watch=false",
     "validate": "npm run build:all && npm run test:built",
     "pack:libs": "node scripts/pack-libraries.mjs",
-    "release:prepare": "npm run validate && npm run pack:libs"
+    "release:prepare": "npm run validate && npm run pack:libs",
+    "fixture:dropbox-android": "node scripts/dropbox-android-fixture.mjs"
   },
   "private": true,
   "engines": {

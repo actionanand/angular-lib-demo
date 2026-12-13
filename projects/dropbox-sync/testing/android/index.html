@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dropbox Sync Fixture</title></head><body>
+<p id="result">Running synthetic Android bridge checks</p><script>
+(async () => {
+  const plugin = window.Capacitor.Plugins.NgArDropboxSync;
+  const ns = { namespace: 'fixture', configuration: { appKey:'', enabled:true, directory:'/fixture',
+    prefix:'Fixture', extension:'ards', maximumBytes:null, passwordProtection:false, retentionCount:null,
+    retentionScope:'OWNED_ONLY' } };
+  if (!(await plugin.bridgePrivacy()).private) throw Error('privacy configuration');
+  try {
+    await plugin.state({ ...ns, configuration:{...ns.configuration, passwordProtection:true} });
+    throw Error('Configuration mismatch accepted');
+  } catch(error) { if(error.code !== 'SETUP_REQUIRED') throw error; }
+  await plugin.connect(ns);
+  const bytes = new TextEncoder().encode('source-1');
+  const block = await crypto.subtle.digest('SHA-256', bytes);
+  const digest = await crypto.subtle.digest('SHA-256', block);
+  const contentHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
+  const metadata = {...ns, revision:'source-1', format:'fixture-v1', length:bytes.length, contentHash};
+  try {
+    await plugin.beginSnapshot({...metadata, revision:'old'});
+    throw Error('Stale revision unexpectedly accepted');
+  } catch (error) {
+    if (error.code !== 'LOCAL_CHANGED') throw error;
+  }
+  const {id} = await plugin.beginSnapshot(metadata);
+  await plugin.appendSnapshot({...ns, id, offset:0, chunk:btoa('source-1')});
+  await plugin.finishSnapshot({...ns, id});
+  await plugin.backup({...ns, force:true});
+  const result = await plugin.state(ns);
+  if (!result.account || !result.lastVerified || result.backups.length !== 1) throw Error('unverified backup');
+  const file = result.backups[0];
+  const reviewedSession = {...ns, sessionId:result.account.id};
+  const review = await plugin.command({...reviewedSession, action:'preview', fileId:file.id, revision:file.revision});
+  if (!review.ticket || review.canReplace) throw Error('Native adapter capability not preserved');
+  await plugin.command({...reviewedSession, action:'dismiss', ticket:review.ticket});
+  try {
+    await plugin.command({...reviewedSession, action:'restore', ticket:review.ticket, mode:'replace', consent:true});
+    throw Error('Dismissed ticket accepted');
+  } catch(error) { if(error.code !== 'INVALID_SELECTION') throw error; }
+  document.getElementById('result').textContent='DROPBOX_FIXTURE_PASS';
+  console.info('DROPBOX_FIXTURE_PASS');
+})().catch(error=>{
+  document.getElementById('result').textContent='DROPBOX_FIXTURE_FAIL '+ (error.code || error.message);
+  console.error(document.getElementById('result').textContent);
+});
+</script></body></html>

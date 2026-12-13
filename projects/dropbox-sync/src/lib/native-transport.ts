@@ -1,14 +1,27 @@
-import { registerPlugin } from '@capacitor/core';
-import { BackupEntry, DropboxAccount, DropboxSyncError, SyncSchedule, SyncSnapshot } from './contracts';
+import { PluginListenerHandle, registerPlugin } from '@capacitor/core';
+import { BackupEntry, DropboxAccount, DropboxSyncConfig, DropboxSyncError, SyncSchedule, SyncSnapshot } from './contracts';
 import { dropboxContentHash } from './protocol';
+import { NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
 
 interface NativeState {
   readonly account: DropboxAccount | null;
   readonly backups: readonly BackupEntry[];
   readonly lastVerified: string | null;
+  readonly schedule?: SyncSchedule;
+  readonly pendingChanges?: boolean;
+  readonly passwordStatus?: string;
+  readonly passwordResetPending?: boolean;
+  readonly restoreEnabled?: boolean;
+  readonly passwordResetEnabled?: boolean;
+  readonly uploadStatus?: NativeUploadStatus | null;
 }
 
 interface AndroidDropboxPlugin {
+  addListener(event: 'authorization', listener: (event: { namespace: string; code?: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'transferProgress', listener: (event: { namespace: string; progress: TransferProgress | null }) => void): Promise<PluginListenerHandle>;
+  command<A extends keyof NativeRequests>(options: NativeRequests[A] & {
+    namespace: string; configuration: object; action: A; sessionId: string;
+  }): Promise<NativeResults[A]>;
   bridgePrivacy(): Promise<{ private: boolean }>;
   connect(options: { namespace: string }): Promise<void>;
   state(options: { namespace: string }): Promise<NativeState>;
@@ -28,36 +41,65 @@ interface AndroidDropboxPlugin {
 const plugin = registerPlugin<AndroidDropboxPlugin>('NgArDropboxSync');
 
 export class NativeDropboxSession {
-  constructor(private readonly namespace: string) {}
+  private readonly options: { namespace: string; configuration: object };
+
+  constructor(config: DropboxSyncConfig) {
+    this.options = { namespace: config.namespace, configuration: {
+      appKey: config.appKey ?? '', enabled: config.enabled !== false, directory: config.directory,
+      prefix: config.prefix, extension: config.extension ?? 'ards', maximumBytes: config.maximumBytes ?? null,
+      passwordProtection: config.passwordProtection ?? false,
+      retentionCount: config.retentionCount ?? null,
+      retentionScope: config.retentionScope === 'managed-directory' ? 'MANAGED_DIRECTORY' : 'OWNED_ONLY',
+    } };
+  }
+
+  onAuthorization(listener: (error?: DropboxSyncError) => void): Promise<PluginListenerHandle> {
+    return plugin.addListener('authorization', event => {
+      if (event.namespace === this.options.namespace) listener(event.code ? this.translate(event.code) : undefined);
+    });
+  }
+
+  onProgress(listener: (progress: TransferProgress | null) => void): Promise<PluginListenerHandle> {
+    return plugin.addListener('transferProgress', event => {
+      if (event.namespace === this.options.namespace) listener(event.progress);
+    });
+  }
+
+  async command<A extends keyof NativeRequests>(action: A, request: NativeRequests[A], sessionId: string): Promise<NativeResults[A]> {
+    if (action === 'validatePassword' || action === 'confirmReset' || 'password' in request) {
+      await this.requirePrivateBridge();
+    }
+    return this.call(() => plugin.command<A>({ ...request, ...this.options, action, sessionId }));
+  }
 
   connect(): Promise<void> {
-    return this.call(() => plugin.connect({ namespace: this.namespace }));
+    return this.call(() => plugin.connect(this.options));
   }
 
   state(): Promise<NativeState> {
-    return this.call(() => plugin.state({ namespace: this.namespace }));
+    return this.call(() => plugin.state(this.options));
   }
 
   disconnect(): Promise<void> {
-    return this.call(() => plugin.disconnect({ namespace: this.namespace }));
+    return this.call(() => plugin.disconnect(this.options));
   }
 
   backup(force: boolean): Promise<void> {
-    return this.call(() => plugin.backup({ namespace: this.namespace, force }));
+    return this.call(() => plugin.backup({ ...this.options, force }));
   }
 
   cancel(): Promise<void> {
-    return this.call(() => plugin.cancel({ namespace: this.namespace }));
+    return this.call(() => plugin.cancel(this.options));
   }
 
   schedule(schedule: SyncSchedule): Promise<void> {
-    return this.call(() => plugin.schedule({ ...schedule, namespace: this.namespace }));
+    return this.call(() => plugin.schedule({ ...schedule, ...this.options }));
   }
 
   async password(action: 'create' | 'unlock' | 'rotate', password: string,
     confirmation?: string, next?: string): Promise<void> {
     await this.requirePrivateBridge();
-    return this.call(() => plugin.password({ namespace: this.namespace, action, password, confirmation, next }));
+    return this.call(() => plugin.password({ ...this.options, action, password, confirmation, next }));
   }
 
   async prepare(snapshot: SyncSnapshot, format: string, signal: AbortSignal): Promise<void> {
@@ -66,7 +108,7 @@ export class NativeDropboxSession {
     const contentHash = await dropboxContentHash(bytes, signal);
     signal.throwIfAborted();
     const { id } = await this.call(() => plugin.beginSnapshot({
-      namespace: this.namespace, revision: snapshot.revision, format, length: bytes.size, contentHash,
+      ...this.options, revision: snapshot.revision, format, length: bytes.size, contentHash,
     }));
     try {
       const chunkSize = 48 * 1024;
@@ -74,12 +116,12 @@ export class NativeDropboxSession {
         signal.throwIfAborted();
         const chunk = new Uint8Array(await bytes.slice(offset, offset + chunkSize).arrayBuffer());
         const encoded = btoa(String.fromCharCode(...chunk));
-        await this.call(() => plugin.appendSnapshot({ namespace: this.namespace, id, offset, chunk: encoded }));
+        await this.call(() => plugin.appendSnapshot({ ...this.options, id, offset, chunk: encoded }));
       }
       signal.throwIfAborted();
-      await this.call(() => plugin.finishSnapshot({ namespace: this.namespace, id }));
+      await this.call(() => plugin.finishSnapshot({ ...this.options, id }));
     } catch (error) {
-      await plugin.discardSnapshot({ namespace: this.namespace, id }).catch(() => undefined);
+      await plugin.discardSnapshot({ ...this.options, id }).catch(() => undefined);
       throw error;
     }
   }
@@ -93,27 +135,36 @@ export class NativeDropboxSession {
     try {
       return await operation();
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
+      const rejected = error as { code?: unknown; data?: { retryAfterMillis?: unknown } } | null;
+      const translated = this.translate(rejected?.code);
+      const retry = rejected?.data?.retryAfterMillis;
+      throw typeof retry === 'number' && Number.isFinite(retry)
+        ? new DropboxSyncError(translated.code, retry) : translated;
+    }
+  }
+
+  private translate(code: unknown): DropboxSyncError {
       switch (code) {
         case 'SETUP_REQUIRED':
         case 'MISSING_APP_KEY':
         case 'CALLBACK_CONFIGURATION':
-        case 'UNIMPLEMENTED': throw new DropboxSyncError('configuration');
+        case 'UNIMPLEMENTED': return new DropboxSyncError('configuration');
         case 'DISCONNECTED':
-        case 'AUTHORIZATION_REQUIRED': throw new DropboxSyncError('disconnected');
-        case 'AUTHORIZATION_CANCELLED': throw new DropboxSyncError('authorization-cancelled');
-        case 'REMOTE_CHANGED':
-        case 'PENDING_UPLOAD': throw new DropboxSyncError('conflict');
-        case 'PASSWORD_REQUIRED': throw new DropboxSyncError('password-required');
-        case 'INCORRECT_PASSWORD_OR_TAMPERED': throw new DropboxSyncError('wrong-password');
-        case 'PASSWORD_POLICY': throw new DropboxSyncError('password-policy');
-        case 'INVALID_BACKUP': throw new DropboxSyncError('invalid-backup');
-        case 'TOO_LARGE': throw new DropboxSyncError('too-large');
-        case 'BUSY': throw new DropboxSyncError('busy');
-        case 'LOCAL_CHANGED': throw new DropboxSyncError('local-changed');
-        case 'NETWORK': throw new DropboxSyncError('network');
-        default: throw new DropboxSyncError('provider');
+        case 'AUTHORIZATION_REQUIRED': return new DropboxSyncError('disconnected');
+        case 'AUTHORIZATION_CANCELLED': return new DropboxSyncError('authorization-cancelled');
+        case 'REMOTE_CHANGED': return new DropboxSyncError('conflict');
+        case 'PENDING_UPLOAD': return new DropboxSyncError('pending-upload');
+        case 'INVALID_SELECTION':
+        case 'SESSION_CHANGED': return new DropboxSyncError('conflict');
+        case 'PASSWORD_REQUIRED': return new DropboxSyncError('password-required');
+        case 'INCORRECT_PASSWORD_OR_TAMPERED': return new DropboxSyncError('wrong-password');
+        case 'PASSWORD_POLICY': return new DropboxSyncError('password-policy');
+        case 'INVALID_BACKUP': return new DropboxSyncError('invalid-backup');
+        case 'TOO_LARGE': return new DropboxSyncError('too-large');
+        case 'BUSY': return new DropboxSyncError('busy');
+        case 'LOCAL_CHANGED': return new DropboxSyncError('local-changed');
+        case 'NETWORK': return new DropboxSyncError('network');
+        default: return new DropboxSyncError('provider');
       }
-    }
   }
 }

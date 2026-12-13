@@ -1,0 +1,190 @@
+package io.github.actionanand.ngar.dropboxsync
+
+import com.actionanand.ar.dropboxsync.*
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.PluginCall
+import org.json.JSONObject
+import java.time.Instant
+import java.util.UUID
+
+/** Upstream review objects remain in the Activity-scoped plugin. */
+internal class NativeReviews {
+    private data class Review<T>(val id: String, val value: T)
+    private val conflicts = mutableMapOf<String, Review<ConflictTicket>>()
+    private val restores = mutableMapOf<String, Review<RestoreTicket>>()
+    private val resets = mutableMapOf<String, Review<PasswordResetReview>>()
+
+    suspend fun invalidate(namespace: String, sync: DropboxSync<*>) {
+        conflicts.remove(namespace)
+        resets.remove(namespace)
+        restores.remove(namespace)?.let { sync.dismissRestore(it.value) }
+    }
+
+    suspend fun execute(call: PluginCall, sync: DropboxSync<*>, namespace: String,
+        host: DropboxSyncHost, privateBridge: Boolean) {
+        val action = call.getString("action")
+        when (action) {
+            "check" -> result(call, sync.checkForChanges()) { check ->
+                val reviewed = check.conflict?.let { Review(UUID.randomUUID().toString(), it) }
+                if (reviewed == null) conflicts.remove(namespace) else conflicts[namespace] = reviewed
+                JSObject().put("decision", check.decision.name).put("remote", check.remote?.let(::backupJson) ?: JSONObject.NULL)
+                    .put("ticket", reviewed?.id ?: JSONObject.NULL)
+            }
+            "keepLocal" -> {
+                val ticket = consume(call, namespace, conflicts) ?: return
+                if (call.getBoolean("consent") != true) return invalid(call)
+                result(call, sync.keepLocal(ticket), ::outcome)
+            }
+            "preview", "autoOffer" -> {
+                if (!host.allowsDropboxRestore(namespace)) return unavailable(call)
+                val id = call.getString("fileId")
+                val revision = call.getString("revision")
+                val files = sync.listBackups()
+                if (files is SyncResult.Failure) return reject(call, files)
+                val file = (files as SyncResult.Success).value.firstOrNull { it.id == id && it.revision == revision }
+                    ?: return invalid(call)
+                if (action == "autoOffer") {
+                    call.resolve(JSObject().put("offered", sync.claimAutomaticRestoreOffer(file)))
+                    return
+                }
+                if (call.data.has("password") && !privateBridge) return unavailable(call)
+                val password = call.getString("password")?.toCharArray()
+                try {
+                    restores.remove(namespace)?.let { sync.dismissRestore(it.value) }
+                    result(call, sync.previewRestore(file, password)) { ticket ->
+                        val review = Review(UUID.randomUUID().toString(), ticket)
+                        restores[namespace] = review
+                        val preview = ticket.preview
+                        JSObject().put("ticket", review.id).put("summary", preview.summary)
+                            .put("details", JSArray(preview.details)).put("canMerge", preview.canMerge)
+                            .put("canReplace", preview.canReplace)
+                    }
+                } finally { password?.fill('\u0000') }
+            }
+            "restore", "dismiss" -> {
+                if (!host.allowsDropboxRestore(namespace)) return unavailable(call)
+                val ticket = consume(call, namespace, restores) ?: return
+                if (action == "dismiss") {
+                    sync.dismissRestore(ticket)
+                    call.resolve()
+                    return
+                }
+                val mode = when (call.getString("mode")) {
+                    "replace" -> if (ticket.preview.canReplace) RestoreMode.REPLACE else null
+                    "merge" -> if (ticket.preview.canMerge) RestoreMode.MERGE else null
+                    else -> null
+                }
+                if (call.getBoolean("consent") != true || mode == null) {
+                    sync.dismissRestore(ticket)
+                    return invalid(call)
+                }
+                result(call, sync.restore(ticket, mode)) {
+                    JSObject().put("changed", it.changed).put("summary", it.summary)
+                        .put("localChangesPending", it.localChangesPending)
+                }
+            }
+            "reviewReset", "confirmReset", "resumeReset" -> {
+                if (!host.allowsDropboxPasswordReset(namespace)) return unavailable(call)
+                when (action) {
+                    "reviewReset" -> {
+                        resets.remove(namespace)
+                        result(call, sync.reviewPasswordReset()) { reset ->
+                            val review = Review(UUID.randomUUID().toString(), reset)
+                            resets[namespace] = review
+                            JSObject().put("ticket", review.id).put("accountName", reset.accountName)
+                                .put("files", JSArray(reset.files.map(::backupJson)))
+                                .put("willBackUpLocalData", reset.willBackUpLocalData)
+                                .put("pending", sync.passwordResetPending.value)
+                        }
+                    }
+                    "confirmReset" -> {
+                        if (call.getBoolean("consent") != true || !privateBridge) return invalid(call)
+                        val reset = consume(call, namespace, resets) ?: return
+                        val password = call.getString("password")?.toCharArray()
+                        val confirmation = call.getString("confirmation")?.toCharArray()
+                        try {
+                            result(call, sync.confirmPasswordReset(reset, password, confirmation), ::resetOutcome)
+                        } finally {
+                            password?.fill('\u0000')
+                            confirmation?.fill('\u0000')
+                        }
+                    }
+                    else -> {
+                        if (call.getBoolean("consent") != true) return invalid(call)
+                        result(call, sync.resumePasswordReset(), ::resetOutcome)
+                    }
+                }
+            }
+            "validatePassword" -> {
+                if (!privateBridge) return unavailable(call)
+                val password = call.getString("password").orEmpty().toCharArray()
+                try {
+                    val policy = sync.validateNewBackupPassword(password)
+                    call.resolve(JSObject().put("characterCount", policy.characterCount)
+                        .put("failures", JSArray(policy.failures.map { it.name })))
+                } finally { password.fill('\u0000') }
+            }
+            "abandonUpload" -> {
+                if (call.getBoolean("consent") != true) return invalid(call)
+                result(call, sync.abandonPendingUpload()) { JSObject() }
+            }
+            "preferences" -> result(call, sync.backupPreferences()) { preferences(sync, it) }
+            "retention" -> {
+                if (call.getBoolean("consent") != true || !call.data.has("count")) return invalid(call)
+                if (!call.data.isNull("count") && call.getInt("count") == null) return invalid(call)
+                result(call, sync.setBackupRetention(call.getInt("count"), confirmCleanup = true)) { preferences(sync, it) }
+            }
+            "sizeLimit" -> {
+                if (!call.data.has("bytes")) return invalid(call)
+                val raw = call.data.opt("bytes")
+                if (!call.data.isNull("bytes") && raw !is Int && raw !is Long) return invalid(call)
+                result(call, sync.setBackupSizeLimit((raw as? Number)?.toLong())) { preferences(sync, it) }
+            }
+            else -> invalid(call)
+        }
+    }
+
+    private fun <T> consume(call: PluginCall, namespace: String, reviews: MutableMap<String, Review<T>>): T? {
+        val review = reviews[namespace]
+        if (review != null && call.getString("ticket") == review.id) {
+            reviews.remove(namespace)
+            return review.value
+        }
+        invalid(call)
+        return null
+    }
+
+    private fun invalid(call: PluginCall) { call.reject("Dropbox review is required", "INVALID_SELECTION") }
+    private fun unavailable(call: PluginCall) { call.reject("Dropbox operation unavailable", "SETUP_REQUIRED") }
+
+    private fun <T> result(call: PluginCall, result: SyncResult<T>, convert: (T) -> JSObject) {
+        when (result) {
+            is SyncResult.Success -> call.resolve(convert(result.value))
+            is SyncResult.Failure -> reject(call, result)
+        }
+    }
+
+    private fun reject(call: PluginCall, failure: SyncResult.Failure) {
+        call.reject("Dropbox operation failed", failure.error.name,
+            JSObject().put("retryAfterMillis", failure.retryAfterMillis ?: JSONObject.NULL))
+    }
+
+    private fun outcome(value: BackupOutcome) = JSObject()
+        .put("uploaded", value.uploaded?.let(::backupJson) ?: JSONObject.NULL)
+        .put("cleanupWarning", value.cleanupWarning?.name ?: JSONObject.NULL)
+
+    private fun resetOutcome(value: PasswordResetOutcome) =
+        JSObject().put("recovery", value.recovery?.let(::backupJson) ?: JSONObject.NULL)
+
+    private fun preferences(sync: DropboxSync<*>, value: BackupPreferences) = JSObject()
+        .put("maxBackupBytes", value.maxBackupBytes ?: JSONObject.NULL)
+        .put("retentionCount", value.retentionCount ?: JSONObject.NULL)
+        .put("showSize", sync.preferencePolicy.showSizeSettings && sync.preferencePolicy.allowSizeChanges)
+        .put("showRetention", sync.preferencePolicy.showRetentionSettings && sync.preferencePolicy.allowRetentionChanges)
+}
+
+internal fun backupJson(file: BackupFile): JSObject = JSObject()
+    .put("id", file.id).put("revision", file.revision).put("path", file.path)
+    .put("size", file.size).put("contentHash", file.contentHash)
+    .put("modifiedAt", Instant.ofEpochMilli(file.modifiedAtMillis).toString())

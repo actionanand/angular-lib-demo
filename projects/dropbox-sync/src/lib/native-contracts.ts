@@ -1,0 +1,55 @@
+import { BackupEntry, RestoreReview } from './contracts';
+
+export interface TransferProgress { readonly stage: string; readonly bytes: number; readonly total: number; }
+
+export interface NativeUploadStatus {
+  readonly stale: boolean;
+  readonly pendingChanges: boolean;
+  readonly sourceRevision: string | null;
+  readonly stagedRevision: string | null;
+  readonly lastUploadedRevision: string | null;
+}
+
+export interface NativePreferences {
+  readonly maxBackupBytes: number | null;
+  readonly retentionCount: number | null;
+  readonly showSize: boolean;
+  readonly showRetention: boolean;
+}
+
+interface Consent { readonly consent: true; }
+interface Ticket { readonly ticket: string; }
+
+export interface NativeRequests {
+  check: Record<string, never>;
+  keepLocal: Ticket & Consent;
+  preview: { fileId: string; revision: string; password?: string };
+  autoOffer: { fileId: string; revision: string };
+  restore: Ticket & Consent & { mode: 'replace' | 'merge' };
+  dismiss: Ticket;
+  reviewReset: Record<string, never>;
+  confirmReset: Ticket & Consent & { password?: string; confirmation?: string };
+  resumeReset: Consent;
+  validatePassword: { password: string };
+  abandonUpload: Consent;
+  preferences: Record<string, never>;
+  retention: Consent & { count: number | null };
+  sizeLimit: { bytes: number | null };
+}
+
+export interface NativeResults {
+  check: { decision: 'CURRENT' | 'UPLOAD' | 'RESTORE_AVAILABLE' | 'CONFLICT'; remote: BackupEntry | null; ticket: string | null };
+  keepLocal: { uploaded: BackupEntry | null; cleanupWarning: string | null };
+  preview: RestoreReview & Ticket & { details: readonly string[]; canReplace: boolean };
+  autoOffer: { offered: boolean };
+  restore: { changed: boolean; summary: string; localChangesPending: boolean };
+  dismiss: void;
+  reviewReset: Ticket & { accountName: string; files: readonly BackupEntry[]; willBackUpLocalData: boolean; pending: boolean };
+  confirmReset: { recovery: BackupEntry | null };
+  resumeReset: { recovery: BackupEntry | null };
+  validatePassword: { characterCount: number; failures: readonly string[] };
+  abandonUpload: void;
+  preferences: NativePreferences;
+  retention: NativePreferences;
+  sizeLimit: NativePreferences;
+}

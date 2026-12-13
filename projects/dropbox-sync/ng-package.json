@@ -6,6 +6,8 @@
   },
   "assets": [
     "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
+    "AR-DROPBOX-SYNC-LICENSE",
     "android"
   ]
 }

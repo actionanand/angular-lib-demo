@@ -1,0 +1,81 @@
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const npm = process.env.npm_execpath;
+if (!npm) throw new Error('Run with npm run fixture:dropbox-android');
+const args = process.argv.slice(2);
+const modern = args.includes('--modern');
+const archive = resolve(args.find(arg => arg !== '--modern') ?? 'dist/ng-ar-dropbox-sync-22.0.0.tgz');
+const fixture = fileURLToPath(new URL('../projects/dropbox-sync/testing/android/', import.meta.url));
+const root = mkdtempSync(join(tmpdir(), 'ng-ar-dropbox-android-'));
+console.log('Android test fixture', root);
+
+function run(command, args, cwd = root, shell = false) {
+  const output = spawnSync(command, args, { cwd, stdio: 'inherit', shell });
+  if (output.error) throw output.error;
+  if (output.status !== 0) throw new Error(command + ' failed with status ' + output.status);
+}
+
+function write(name, value) {
+  writeFileSync(join(root, name), typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+}
+
+function edit(name, transform) {
+  const input = readFileSync(join(root, name), 'utf8');
+  const next = transform(input);
+  if (input === next) throw new Error('Capacitor fixture layout changed for ' + name);
+  write(name, next);
+}
+
+copyFileSync(archive, join(root, 'dropbox-sync.tgz'));
+mkdirSync(join(root, 'www'));
+copyFileSync(join(fixture, 'index.html'), join(root, 'www/index.html'));
+write('package.json', {
+  name: 'dropbox-sync-android-fixture', version: '1.0.0', private: true,
+  dependencies: {
+    '@angular/common': '22.0.0', '@angular/core': '22.0.0', '@capacitor/android': '8.7.1',
+    '@capacitor/cli': '8.7.1', '@capacitor/core': '8.7.1', '@lucide/angular': '1.91.0',
+    '@ng-ar/dropbox-sync': 'file:dropbox-sync.tgz', rxjs: '7.8.2', tslib: '2.9.1',
+  },
+});
+write('capacitor.config.json', {
+  appId: 'io.ngar.dropboxfixture', appName: 'Dropbox Sync Fixture', webDir: 'www',
+  loggingBehavior: 'none',
+});
+run(process.execPath, [npm, 'install', '--no-audit']);
+const cli = join(root, 'node_modules/@capacitor/cli/bin/capacitor');
+run(process.execPath, [cli, 'add', 'android']);
+edit('android/variables.gradle', text => text.replace('minSdkVersion = 24', 'minSdkVersion = 26'));
+edit('android/build.gradle', text => text.replace(
+  "classpath 'com.android.tools.build:gradle:8.13.0'",
+  "classpath 'com.android.tools.build:gradle:" + (modern ? '9.3.1' : '8.13.0') +
+    "'\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20'",
+));
+if (modern) {
+  edit('android/gradle/wrapper/gradle-wrapper.properties', text => text
+    .replace(/^distributionUrl=.*$/m, 'distributionUrl=https\\://downloads.gradle.org/distributions/gradle-9.5.0-bin.zip')
+    .replace(/^networkTimeout=.*$/m, 'networkTimeout=60000')
+    + '\ndistributionSha256Sum=553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746\n');
+}
+edit('android/app/build.gradle', text => text
+  .replace("apply plugin: 'com.android.application'", modern ? "apply plugin: 'com.android.application'" :
+    "apply plugin: 'com.android.application'\napply plugin: 'org.jetbrains.kotlin.android'\n\ntasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) }")
+  .replace('defaultConfig {', "defaultConfig {\n        manifestPlaceholders['dropboxCallbackScheme'] = 'db-fixtureonly0000'")
+  .replace('minifyEnabled false', modern ? 'minifyEnabled true\n            signingConfig signingConfigs.debug' : 'minifyEnabled true')
+  .replace("'proguard-android.txt'", "'proguard-android-optimize.txt'")
+  .replace('dependencies {', "dependencies {\n    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'"));
+edit('android/app/src/main/AndroidManifest.xml', text => text.replace('<application', '<application android:name=".FixtureApplication"'));
+copyFileSync(join(fixture, 'FixtureApplication.kt'),
+  join(root, 'android/app/src/main/java/io/ngar/dropboxfixture/FixtureApplication.kt'));
+run(process.execPath, [cli, 'sync', 'android']);
+const android = join(root, 'android');
+const tasks = ['--no-daemon', ':app:dependencies', '--configuration', 'debugRuntimeClasspath',
+  ':app:assembleDebug', ':app:assembleRelease'];
+if (process.platform === 'win32') run('gradlew.bat', tasks, android, true);
+else run('bash', ['gradlew', ...tasks], android);
+console.log('Smoke test APK', modern
+  ? join(android, 'app/build/outputs/apk/release/app-release.apk')
+  : join(android, 'app/build/outputs/apk/debug/app-debug.apk'));

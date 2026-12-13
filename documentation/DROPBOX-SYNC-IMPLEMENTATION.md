@@ -1,5 +1,16 @@
 # Dropbox Sync implementation and validation
 
+## Publication hardening
+
+- Android authorization callbacks now refresh Angular state, and the bridge disposes its event subscriptions. Native commands require a verified, opaque session ID. Activity resume and reconnect invalidate old review objects and session identifiers. A cold state request lets the upstream facade recover its pending OAuth marker.
+- The bridge rejects mismatches in app key, enabled state, namespace, directory, prefix, extension, protection, initial size and retention policy. The Maven facade governs effective preferences and native password policy. The prepared-snapshot bridge caps incoming data at 64 MiB and also checks the facade's current capacity. Hosts with large native snapshots can avoid the JavaScript bridge.
+- Browser writes use per-account and per-dataset Web Locks and a versioned non-secret receipt journal. A listing+receipt match is insufficient until a revision-pinned download verifies the bytes. The browser can adopt a verified lost-response upload only when the rest of the listing still matches the reviewed set. Explicit abandonment is permitted only for an unchanged listing without the pending path. Restore and keep-local recheck the reviewed listing and local revision. Failed refreshes hide stale history.
+- Android settings expose schedule, network, password setup/unlock/rotation, rule validation, verified progress and prepared-source status. Host opt-ins govern native restore and reset. Native review tickets are Activity-scoped and account-bound. Restore invokes the host's native transaction guard through the original facade. Reset reuses the Maven review and recovery journal, including a re-review when remote files change. Both settings UI toggles must agree with the native preference policy before offering size or retention edits.
+- The reference fixture and CI build live under `projects/dropbox-sync/testing/android`, `scripts/dropbox-android-fixture.mjs` and `.github/workflows/dropbox-sync-android.yml`. It installs the tarball in an independent Capacitor project and checks configuration, prepared staging, native verification and restore-ticket dismissal with synthetic data. The notes demo can produce a competing remote backup for review.
+- Browser fixed-name replacement, pruning and forgotten-password reset are still disabled. The web implementation remains append-only. It cannot lock across independent devices or guarantee background execution. The original publication gate still applies.
+
+The sections below record the first implementation at `7791460`. The hardening run results and new archive fingerprint are listed at the end.
+
 ## Architecture
 
 `@ng-ar/dropbox-sync` is an Angular 22 library with standalone settings UI and a signal-based service. The service loads the browser Dropbox API transport on web and invokes the Capacitor bridge on Android. It reports a configuration error if an Android WebView lacks the plugin. The demo uses an instance-local simulated account and notes adapter. The package can be imported without a DOM and the browser consumer only needs the Capacitor JavaScript runtime.
@@ -63,3 +74,25 @@ sha256sum dist/ng-ar-dropbox-sync-22.0.0.tgz
 ```
 
 After resolving the remaining validation and feature gaps and obtaining release approval, the publication command is `npm publish ./dist/ng-ar-dropbox-sync-22.0.0.tgz --access public --tag angular-22`.
+
+## Hardening validation
+
+| Check | Result |
+| --- | --- |
+| `npm run validate` | 75 tests passed in Chromium across 11 targets on Node.js 24, including 20 Dropbox tests and the original 55 workspace tests. |
+| Packaged Angular and Ionic | The final archive passed Node imports without a DOM plus connect, backup and restore in Angular 22.0.0 zoneless, Angular 22.3.3 with Zone.js and Ionic Angular 8 on Angular 22.3.3. |
+| Desktop and mobile demo | Backup, deletion, restore, competing-history review and light/dark UI passed at 1440×1000 and 390×844. All four axe WCAG A/AA scans reported zero violations. |
+| Dependency and whitespace audit | Full and runtime npm audits reported zero vulnerabilities; `git diff --check` passed. |
+| Maven and Capacitor | Capacitor 8.7.1 discovered the tarball. Its Android inputs are byte-identical in the final archive and the tested Android build. Gradle resolved the three Maven 1.2.1 modules. AGP 8.13 built debug and minified variants. |
+| Optimized Android release | AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20 and JDK 21 built the optimized minified APK without the legacy R8 Kotlin metadata warnings. The isolated debug-signed release passed the API 35 smoke test. |
+| Synthetic API 35 smoke | The fixture rejected a mismatched configuration and stale source revision, accepted bounded and verified staging, performed a verified native backup, prepared a restore ticket and rejected reuse after dismissal. |
+| API 26 | The APK installed. The emulator had WebView 58 installed and no active WebView provider. Capacitor stopped before launching the fixture. Use an API 26 image with a supported WebView or a suitably updated device for this check. |
+| Protocol interoperability | The released Kotlin 1.2.1 codec decoded a Web Crypto ARDS v1 snapshot and Web Crypto decoded the Kotlin result using the same multilingual notes schema. This is codec-level validation. |
+
+The demo begins at 338.49 kB raw. The Dropbox demo grows from 88.50 kB to 116.05 kB raw after the additional panels and bridge contracts. Its transport chunks remain lazy.
+
+The updated `dist/ng-ar-dropbox-sync-22.0.0.tgz` is **89,658 bytes**. SHA-256 is `6b700286585ac4db551d9d546fd2e6713e5ac14dd979599bf2321353380b03d4`. Angular 22.0.0 partial-compiler metadata, Android files and upstream license notices are present. The npm version remains 22.0.0.
+
+The hosted workflow builds and exercises the synthetic APK. Its build path can be reproduced with `npm run fixture:dropbox-android -- --modern` followed by `bash scripts/dropbox-android-smoke.sh /path/to/app-release.apk` against a ready API 35 emulator. The fixture signs its test release with a debug key; host production signing remains separate.
+
+**Keep the publication gate.** Browser pruning, fixed-name replacement and forgotten-password reset are disabled. There is no live OAuth, real account-switch, process-recreation or closed-WebView WorkManager result in this run. There is no device-level cross-platform restore or end-to-end destructive native reset result. The Android restore fixture checks an upstream guarded review and dismissal, while a consuming native adapter must still provide and validate its real write transaction. Live tests require a separately authorized registration and directory.

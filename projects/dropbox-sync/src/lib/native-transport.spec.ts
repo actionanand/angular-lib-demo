@@ -8,6 +8,14 @@ const bridge = vi.hoisted(() => ({
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => bridge }));
 
 import { NativeDropboxSession } from './native-transport';
+const config = {
+  appName: 'Fixture', namespace: 'fixture', directory: '/fixture', prefix: 'Fixture',
+  adapter: {
+    async snapshot() { throw new Error('unused'); },
+    async preview() { throw new Error('unused'); },
+    async applyRestore() { throw new Error('unused'); },
+  },
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -15,7 +23,7 @@ beforeEach(() => {
 });
 
 it('fails closed before sending passwords or snapshot data to a logging bridge', async () => {
-  const native = new NativeDropboxSession('fixture');
+  const native = new NativeDropboxSession(config);
   await expect(native.password('unlock', 'fixture phrase')).rejects.toMatchObject({ code: 'configuration' });
   await expect(native.prepare({ revision: '1', fingerprint: 'example', bytes: new Blob(['sample']) },
     'fixture-v1', new AbortController().signal)).rejects.toMatchObject({ code: 'configuration' });

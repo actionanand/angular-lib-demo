@@ -19,10 +19,14 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.Instant
@@ -36,6 +40,8 @@ import java.util.UUID
 interface DropboxSyncHost {
     fun dropboxSync(namespace: String): DropboxSync<*>?
     fun preparedDropboxSnapshots(namespace: String): PreparedSnapshotStore? = null
+    fun allowsDropboxRestore(namespace: String): Boolean = false
+    fun allowsDropboxPasswordReset(namespace: String): Boolean = false
 }
 
 @CapacitorPlugin(name = "NgArDropboxSync")
@@ -46,7 +52,12 @@ class NgArDropboxSyncPlugin : Plugin() {
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var authorizing: DropboxSync<*>? = null
+    private val authorizationLock = Mutex()
+    private val reviews = NativeReviews()
+    private val progressJobs = mutableMapOf<String, Job>()
+    private val observed = mutableMapOf<String, DropboxSync<*>>()
+    private val sessionIds = mutableMapOf<String, String>()
+    private var authorizing: String? = null
     private var transfer: Transfer? = null
     private var staging = false
 
@@ -56,34 +67,51 @@ class NgArDropboxSyncPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun connect(call: PluginCall) = withSync(call) { sync, _ ->
+    fun connect(call: PluginCall) = withSync(call) { sync, namespace ->
         val current = activity ?: return@withSync call.reject("Android Activity unavailable", "SETUP_REQUIRED")
-        when (val result = sync.connect(current)) {
-            is SyncResult.Success -> {
-                authorizing = sync
-                call.resolve()
+        authorizationLock.withLock {
+            sessionIds.remove(namespace)
+            reviews.invalidate(namespace, sync)
+            authorizing = namespace
+            when (val result = sync.connect(current)) {
+                is SyncResult.Success -> {
+                    if (sync.state.value.connection.status != ConnectionStatus.AUTHORIZING) authorizing = null
+                    call.resolve()
+                }
+                is SyncResult.Failure -> {
+                    authorizing = null
+                    reject(call, result)
+                }
             }
-            is SyncResult.Failure -> reject(call, result)
         }
     }
 
     override fun handleOnResume() {
-        val sync = authorizing ?: return
-        authorizing = null
+        super.handleOnResume()
         scope.launch {
-            val result = sync.finishAuthorization()
-            if (result is SyncResult.Failure) {
-                notifyListeners("authorization", JSObject().put("code", result.error.name))
-            } else {
-                notifyListeners("authorization", JSObject())
+            authorizationLock.withLock {
+                authorizing = null
+                for ((namespace, sync) in observed.toMap()) {
+                    sessionIds.remove(namespace)
+                    reviews.invalidate(namespace, sync)
+                    val event = JSObject().put("namespace", namespace)
+                    val result = sync.finishAuthorization()
+                    if (result is SyncResult.Failure) event.put("code", result.error.name)
+                    notifyListeners("authorization", event)
+                }
             }
         }
     }
 
     @PluginMethod
     fun state(call: PluginCall) = withSync(call) { sync, namespace ->
+      authorizationLock.withLock {
         // The facade persists a pending marker. It can report lost SDK state after process recreation.
-        if (sync !== authorizing) {
+        if (namespace == authorizing) {
+            call.resolve(JSObject().put("account", JSONObject.NULL).put("backups", JSArray())
+                .put("lastVerified", JSONObject.NULL))
+            return@withLock
+        } else {
             val finished = sync.finishAuthorization()
             if (finished is SyncResult.Failure) return@withSync reject(call, finished)
         }
@@ -92,20 +120,44 @@ class NgArDropboxSyncPlugin : Plugin() {
         val state = sync.state.value
         val verified = state.connection.status == ConnectionStatus.VERIFIED
         val account = if (verified) {
-            JSObject().put("id", "android:" + namespace).put("name", state.connection.accountName ?: "")
-        } else JSONObject.NULL
+            JSObject().put("id", sessionIds.getOrPut(namespace) { UUID.randomUUID().toString() })
+                .put("name", state.connection.accountName ?: "")
+        } else {
+            sessionIds.remove(namespace)
+            JSONObject.NULL
+        }
         val files = if (verified) {
             when (val result = sync.listBackups()) {
                 is SyncResult.Success -> result.value
                 is SyncResult.Failure -> return@withSync reject(call, result)
             }
         } else emptyList()
+        val schedule = state.schedule
+        val upload = if (verified) prepared(namespace)?.uploadStatus() else null
         call.resolve(JSObject().put("account", account).put("backups", JSArray(files.map(::backupDto)))
-            .put("lastVerified", state.lastSuccessAt?.let { Instant.ofEpochMilli(it).toString() } ?: JSONObject.NULL))
+            .put("lastVerified", if (verified) state.lastSuccessAt?.let { Instant.ofEpochMilli(it).toString() }
+                ?: JSONObject.NULL else JSONObject.NULL)
+            .put("schedule", JSObject().put("frequency", schedule.frequency.name.lowercase(Locale.ROOT))
+                .put("time", schedule.time.toString()).put("weekday", schedule.weekday.value)
+                .put("network", schedule.network.name.lowercase(Locale.ROOT)))
+            .put("pendingChanges", verified && (upload?.pendingChanges ?: state.localDirty))
+            .put("passwordResetPending", verified && sync.passwordResetPending.value)
+            .put("restoreEnabled", (context.applicationContext as DropboxSyncHost).allowsDropboxRestore(namespace))
+            .put("passwordResetEnabled", (context.applicationContext as DropboxSyncHost).allowsDropboxPasswordReset(namespace))
+            .put("uploadStatus", upload?.let {
+                JSObject().put("stale", it.source.isStale).put("pendingChanges", it.pendingChanges)
+                    .put("sourceRevision", it.source.latestSourceRevision ?: JSONObject.NULL)
+                    .put("stagedRevision", it.source.staged?.sourceRevision ?: JSONObject.NULL)
+                    .put("lastUploadedRevision", it.lastUploadedRevision ?: JSONObject.NULL)
+            } ?: JSONObject.NULL)
+            .put("passwordStatus", if (verified) state.password.name else JSONObject.NULL))
+      }
     }
 
     @PluginMethod
-    fun disconnect(call: PluginCall) = withSync(call) { sync, _ ->
+    fun disconnect(call: PluginCall) = withSync(call) { sync, namespace ->
+        sessionIds.remove(namespace)
+        reviews.invalidate(namespace, sync)
         when (val result = sync.disconnect()) {
             is SyncResult.Success -> call.resolve()
             is SyncResult.Failure -> reject(call, result)
@@ -130,6 +182,19 @@ class NgArDropboxSyncPlugin : Plugin() {
     fun cancel(call: PluginCall) = withSync(call) { sync, _ ->
         sync.cancelActiveTransfer()
         call.resolve()
+    }
+
+    @PluginMethod
+    fun command(call: PluginCall) = withSync(call) { sync, namespace ->
+        authorizationLock.withLock {
+            val expected = sessionIds[namespace]
+            if (expected == null || call.getString("sessionId") != expected ||
+                sync.state.value.connection.status != ConnectionStatus.VERIFIED) {
+                return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
+            }
+            val host = context.applicationContext as DropboxSyncHost
+            reviews.execute(call, sync, namespace, host, !bridge.config.isLoggingEnabled)
+        }
     }
 
     @PluginMethod
@@ -165,7 +230,7 @@ class NgArDropboxSyncPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun beginSnapshot(call: PluginCall) = withSync(call) { _, namespace ->
+    fun beginSnapshot(call: PluginCall) = withSync(call) { sync, namespace ->
         if (bridge.config.isLoggingEnabled) return@withSync call.reject("Disable Capacitor bridge logging", "SETUP_REQUIRED")
         if (transfer != null || staging) return@withSync call.reject("Snapshot transfer already active", "BUSY")
         val revision = call.getString("revision")
@@ -178,6 +243,12 @@ class NgArDropboxSyncPlugin : Plugin() {
         val store = prepared(namespace) ?: return@withSync call.reject("Missing prepared snapshot store", "SETUP_REQUIRED")
         staging = true
         try {
+            when (val limits = sync.backupPreferences()) {
+                is SyncResult.Failure -> return@withSync reject(call, limits)
+                is SyncResult.Success -> if (limits.value.maxBackupBytes?.let { length > it } == true) {
+                    return@withSync call.reject("Snapshot exceeds native backup limit", "TOO_LARGE")
+                }
+            }
             // The native host must mark revisions before staging. The bridge never sets the source revision.
             if (store.status().latestSourceRevision != revision) {
                 return@withSync call.reject("Snapshot source changed", "LOCAL_CHANGED")
@@ -255,6 +326,35 @@ class NgArDropboxSyncPlugin : Plugin() {
         }
         scope.launch {
             try {
+                val requested = call.getObject("configuration")
+                val config = sync.config
+                if (requested == null || namespace != config.storageNamespace ||
+                    requested.optString("appKey") != config.appKey ||
+                    requested.optBoolean("enabled", false) != config.enabled ||
+                    requested.optString("directory") != config.dropboxDirectory ||
+                    requested.optString("prefix") != config.backupFilePrefix ||
+                    requested.optString("extension") != config.backupFileExtension ||
+                    requested.optBoolean("passwordProtection") != config.passwordProtectionEnabled ||
+                    (if (requested.isNull("retentionCount")) null else requested.optInt("retentionCount", Int.MIN_VALUE))
+                        != config.retentionCount ||
+                    requested.optString("retentionScope") != config.retentionScope.name ||
+                    (if (requested.isNull("maximumBytes")) null else requested.optLong("maximumBytes", -1L)) != config.maxBackupBytes
+                ) {
+                    call.reject("Angular configuration does not match the native Dropbox configuration", "SETUP_REQUIRED")
+                    return@launch
+                }
+                observed[namespace] = sync
+                progressJobs.getOrPut(namespace) {
+                    scope.launch {
+                        sync.transferProgress.collect { progress ->
+                            notifyListeners("transferProgress", JSObject().put("namespace", namespace)
+                                .put("progress", progress?.let {
+                                    JSObject().put("stage", it.stage.name).put("bytes", it.bytesTransferred)
+                                        .put("total", it.totalBytes)
+                                } ?: JSONObject.NULL))
+                        }
+                    }
+                }
                 action(sync, namespace)
             } catch (error: CancellationException) {
                 throw error
@@ -277,7 +377,8 @@ class NgArDropboxSyncPlugin : Plugin() {
     }
 
     private fun reject(call: PluginCall, result: SyncResult.Failure) {
-        call.reject("Dropbox operation failed", result.error.name)
+        call.reject("Dropbox operation failed", result.error.name,
+            JSObject().put("retryAfterMillis", result.retryAfterMillis ?: JSONObject.NULL))
     }
 
     private fun resolvePassword(call: PluginCall, result: SyncResult<*>) {

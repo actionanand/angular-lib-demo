@@ -31,7 +31,8 @@ it('verifies an encrypted backup, deduplicates sync and requires a fresh local r
   const password = 'Saffron meadow quiet';
   await service.connect();
   await expect(service.createBackup()).rejects.toMatchObject({ code: 'password-required' });
-  await service.createBackup(password);
+  await expect(service.createBackup(password, 'typo')).rejects.toMatchObject({ code: 'password-policy' });
+  await service.createBackup(password, password);
   expect(service.lastVerified()).not.toBeNull();
   await service.syncNow(password);
   expect(service.history().length).toBe(1);
@@ -49,7 +50,7 @@ it('verifies an encrypted backup, deduplicates sync and requires a fresh local r
 it('rotates after authenticating the previous head and preserves the old recovery point', async () => {
   const { service } = setup(undefined, true);
   await service.connect();
-  await service.createBackup('Saffron meadow quiet');
+  await service.createBackup('Saffron meadow quiet', 'Saffron meadow quiet');
   const original = service.history()[0];
   await expect(service.rotatePassword('wrong', 'Cardamom valley rains', 'Cardamom valley rains'))
     .rejects.toMatchObject({ code: 'wrong-password' });
@@ -66,9 +67,45 @@ it('requires the exact reviewed head and keeps previous history when resolving a
   const first = await remote.create('/test/test.ards', new Blob(['different']), new AbortController().signal);
   await expect(service.syncNow()).rejects.toMatchObject({ code: 'conflict' });
   await expect(service.keepLocal({ ...first, revision: 'wrong' })).rejects.toMatchObject({ code: 'conflict' });
+  await service.reviewKeepLocal(first);
   await service.keepLocal(first);
   expect(service.history().some(file => file.id === first.id)).toBe(true);
   expect(service.history().length).toBe(2);
+});
+
+it('rejects a keep-local confirmation if the local revision changes after review', async () => {
+  const { service, remote, change } = setup();
+  await service.connect();
+  const first = await remote.create('/test/test.ards', new Blob(['different']), new AbortController().signal);
+  await service.reviewKeepLocal(first);
+  change('edited after review');
+  await expect(service.keepLocal(first)).rejects.toMatchObject({ code: 'local-changed' });
+  expect(service.history()).toHaveLength(1);
+});
+
+it('reports cancellation even when the transport throws a provider error during abort', async () => {
+  let waiting!: () => void;
+  const started = new Promise<void>(resolve => { waiting = resolve; });
+  class DelayedRefresh extends MockDropboxTransport {
+    hold = false;
+    override async list(directory: string, signal: AbortSignal): Promise<readonly BackupEntry[]> {
+      if (!this.hold) return super.list(directory, signal);
+      return new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(new DropboxSyncError('provider')), { once: true });
+        waiting();
+      });
+    }
+  }
+  const remote = new DelayedRefresh();
+  const { service } = setup(remote);
+  await service.connect();
+  remote.hold = true;
+  const refresh = service.refresh();
+  const check = expect(refresh).rejects.toMatchObject({ code: 'cancelled' });
+  await started;
+  service.cancel();
+  await check;
+  expect(service.historyStale()).toBe(true);
 });
 
 it('rejects unverified receipts even after the provider claims the upload succeeded', async () => {
