@@ -1,5 +1,93 @@
 # Dropbox Sync implementation and validation
 
+## Android smoke timeout investigation
+
+The [successful workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/49100854452)
+reached the first restart checkpoint in about 121 seconds in debug and 40 seconds in the
+minified release. In the [documentation-only workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/49101853041),
+both attempts timed out in debug at the same reset screen, after about 134 and 139 seconds.
+The original runner used one UI polling budget for startup, all prior scenarios and the
+first reset. Its last screen covered review, encrypted recovery upload and verification,
+the injected deletion interruption, cached-state refresh, and the remote revision update.
+The original logs cannot locate the delay within that screen.
+
+The synthetic fixture now timestamps those operations in `DropboxFixture` logcat
+markers. The runner saves the allowlisted trace for each APK and uploads it for each
+hosted trial. The trace contains event names and elapsed times. It excludes bridge payloads,
+account and session IDs, passwords, backup contents and UI hierarchies. Host diagnostics
+report fixed failure categories. The first process has separate startup, prepared snapshot,
+restore, interoperability, review, confirmation and restart checkpoints. Cold recovery
+and WorkManager have their own deadlines. The first process also has a 360-second overall
+deadline. Cold recovery and WorkManager each default to 180 seconds. Each can be configured
+with the corresponding `DROPBOX_TIMEOUT_*` environment variable between 15 and 600 seconds.
+Timing summaries pair start and completion markers and report unfinished work on a timeout.
+
+Password setup in the fixture runs with scheduling off and restores the manual schedule
+before the explicit encrypted backup. This removes a redundant encrypted upload and
+verification while retaining explicit backup, unlock, rotation, guarded restore, verified
+recovery-before-deletion, renewed review and WorkManager coverage. The npm and Maven
+package code is unchanged. Continue to keep the publication gate closed pending
+authorized live Dropbox validation, and leave optional browser destructive operations off.
+
+Both [initial instrumented CI trials](https://github.com/actionanand/angular-lib-demo/actions/runs/49104614094)
+passed the full sequence in both APKs. These times come from the device's monotonic clock.
+
+| Operation | Debug range | Minified range |
+| --- | ---: | ---: |
+| Fixture JavaScript start to first restart checkpoint | 53.19–62.41 s | 12.85–14.42 s |
+| Fixture JavaScript start through guarded restores and rotation | 44.89–53.73 s | 9.89–11.18 s |
+| Initial reset review | 9–18 ms | 5–7 ms |
+| Confirm reset through the injected interruption and cached refresh | 5.15–5.19 s | 1.53–1.70 s |
+| Synthetic recovery upload | 3–5 ms | 2 ms |
+| Cached recovery-state bridge call | 16–17 ms | 1 ms |
+| Remote revision modification | 3 ms | 2 ms |
+
+The measured delays were in CPU-heavy backup and restore work, including the native
+recovery envelope encryption and verification that uses 600,000 PBKDF2 iterations,
+combined with the original watchdog timing every preceding test under one variable
+polling budget. The measured review, SQLite upload and interrupted-deletion return path
+completed promptly. These traces show no stalled coroutine, database write or bridge callback.
+The exact operation in progress at the old timeout is still unknown because neither old
+attempt had these markers.
+
+Both trials in the [second consecutive passing workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/49105294348)
+again passed in debug and optimized minified mode. Both APKs in each trial confirmed
+encrypted backups and transactional restores in both directions, handled process
+termination and renewed password reset, and verified a WorkManager upload without a WebView.
+The workflow retained both trials' logcat traces and timing summaries.
+
+| Initial reset operation | Debug range | Minified range |
+| --- | ---: | ---: |
+| Review | 10–16 ms | 4–6 ms |
+| Recovery snapshot and JSON encoding | <1 ms each | <1 ms each |
+| PBKDF2 and envelope encryption | 2.66–3.02 s | 0.77–0.91 s |
+| Recovery upload to synthetic SQLite remote | 3–4 ms | 1–3 ms |
+| Download and verify the encrypted recovery copy | 2.58–3.02 s | 0.76–0.95 s |
+| Injected deletion failure | 0–1 ms | <1 ms |
+| Cached recovery-state refresh | 17–21 ms | 0–1 ms |
+| Confirm reset through expected response | 5.30–6.10 s | 1.54–1.88 s |
+| Change the remote revision | 3 ms | 2 ms |
+| Persist the process-restart marker | 2–3 ms | 1–2 ms |
+| Confirm after process recreation and renewed review | 2.42–3.40 s | 0.80–1.00 s |
+
+Encryption and verification together accounted for about 99% of initial confirmation time.
+The fixture brackets these operations at the adapter and synthetic remote boundaries.
+The Maven 1.2.1 implementation, including key derivation, verification and recovery
+guards, is unchanged. The local debug trace also measured 2.52 seconds for encryption
+and 2.76 seconds for verification within a 5.47-second confirmation.
+
+The official Google APIs API 26 x86_64 revision 16 image booted with an active
+Chrome 69.0.3497.100 WebView. It installed and launched the debug APK, but the Angular
+fixture emitted no startup marker within 30 seconds. The existing API 26 image has
+WebView 58 installed and no active provider. Neither image supplies a supported runtime
+for the Angular 22 fixture. [Angular browser support policy](https://angular.dev/reference/versions#browser-support)
+
+The separate Android workflow dependency commit updated checkout, Node setup, Java setup
+and artifact upload to releases using Node 24. The Android setup and emulator runner
+were already on Node 24. The production build and all 85 Chromium tests passed.
+Repacking with Angular 22.0.0 Partial-Ivy reproduced the same 96,883-byte npm archive
+and SHA-256 `5f2580dc9c16a8fee2b2be22ee37ebfa21945be973753b6ecee9d7c906c20d85`.
+
 ## Final hardening release candidate
 
 - Browser restore records the verified remote head only after the adapter's guarded transaction
