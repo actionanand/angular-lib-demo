@@ -213,7 +213,9 @@ async function firstProcess(app, sync) {
   await trace('remote_change_begin');
   await fixture('remoteEdit', { id: review.files[0].id });
   await trace('remote_change_end');
+  await trace('restart_persist_begin');
   await fixture('record', { session: sync.account().id });
+  await trace('restart_persist_end');
   output.textContent = 'DROPBOX_RESTART_REQUIRED';
   await trace('restart_required');
 }

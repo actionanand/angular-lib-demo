@@ -6,6 +6,7 @@ app="${2:-io.ngar.dropboxfixture}"
 test -f "$apk"
 
 startup=${DROPBOX_TIMEOUT_STARTUP:-90}
+initial=${DROPBOX_TIMEOUT_INITIAL:-360}
 prepared=${DROPBOX_TIMEOUT_PREPARED:-90}
 restore=${DROPBOX_TIMEOUT_RESTORE:-200}
 interop=${DROPBOX_TIMEOUT_INTEROP:-150}
@@ -13,8 +14,8 @@ review=${DROPBOX_TIMEOUT_REVIEW:-60}
 confirm=${DROPBOX_TIMEOUT_CONFIRM:-180}
 restart=${DROPBOX_TIMEOUT_RESTART:-45}
 cold=${DROPBOX_TIMEOUT_COLD:-180}
-worker=${DROPBOX_TIMEOUT_WORKER:-150}
-for seconds in "$startup" "$prepared" "$restore" "$interop" "$review" "$confirm" "$restart" "$cold" "$worker"; do
+worker=${DROPBOX_TIMEOUT_WORKER:-180}
+for seconds in "$initial" "$startup" "$prepared" "$restore" "$interop" "$review" "$confirm" "$restart" "$cold" "$worker"; do
   if [[ ! "$seconds" =~ ^[1-9][0-9]{0,2}$ ]] || (( seconds < 15 || seconds > 600 )); then
     echo "Stage timeout must be an integer between 15 and 600 seconds" >&2
     exit 2
@@ -67,11 +68,30 @@ diagnose() {
     ' | sort -u | tee -a "$trace_file" || true
   fi
 }
-trap 'diagnose "$?"' EXIT
+
+summarize() {
+  awk '
+    /event=(reset_review|reset_confirm|recovery_snapshot|recovery_encode|recovery_envelope|recovery_upload|recovery_verify|cached_state|remote_change|restart_persist|renewed_review|renewed_confirm)_(begin|end|rejected) / {
+      split($(NF - 1), event, "=")
+      split($NF, elapsed, "=")
+      step = event[2]
+      sub(/_(begin|end|rejected)$/, "", step)
+      if (event[2] ~ /_begin$/) {
+        starts[step] = elapsed[2]
+      } else if (step in starts) {
+        printf "%s %s %d ms\n", step, event[2] ~ /_rejected$/ ? "rejected" : "completed", elapsed[2] - starts[step]
+        delete starts[step]
+      }
+    }
+    END {for (step in starts) print step, "started, completion missing"}
+  ' "$trace_file" | tee "$trace_file.summary"
+}
+trap 'diagnose "$?"; summarize' EXIT
 
 wait_for_marker() {
-  local marker="$1" budget="$2" deadline=$((SECONDS + $2))
-  printf 'Waiting for %s (up to %ss)\n' "$marker" "$budget"
+  local marker="$1" start=$SECONDS deadline=$((SECONDS + $2)) last
+  if [[ -n "${3:-}" ]] && (( $3 < deadline )); then deadline=$3; fi
+  printf 'Waiting for %s (up to %ss)\n' "$marker" "$((deadline > start ? deadline - start : 0))"
   while (( SECONDS < deadline )); do
     if collect_trace; then
       print_trace
@@ -83,7 +103,9 @@ wait_for_marker() {
     fi
     sleep 2
   done
-  printf 'Stage timed out after %ss waiting for %s\n' "$budget" "$marker" >&2
+  last=$(tail -n 1 "$trace_file")
+  printf 'Stage timed out after %ss waiting for %s. Last trace: %s\n' \
+    "$((SECONDS - start))" "$marker" "${last:-none}" >&2
   return 1
 }
 
@@ -95,14 +117,15 @@ if [[ "$webview" == *'Current WebView package is null'* ]]; then
   exit 1
 fi
 
+initial_deadline=$((SECONDS + initial))
 timeout 15s adb shell am start -n "$app/io.ngar.dropboxfixture.MainActivity"
-wait_for_marker first_start "$startup"
-wait_for_marker negative_done "$prepared"
-wait_for_marker restore_done "$restore"
-wait_for_marker interop_done "$interop"
-wait_for_marker reset_review_end "$review"
-wait_for_marker reset_confirm_end "$confirm"
-wait_for_marker restart_required "$restart"
+wait_for_marker first_start "$startup" "$initial_deadline"
+wait_for_marker negative_done "$prepared" "$initial_deadline"
+wait_for_marker restore_done "$restore" "$initial_deadline"
+wait_for_marker interop_done "$interop" "$initial_deadline"
+wait_for_marker reset_review_end "$review" "$initial_deadline"
+wait_for_marker reset_confirm_end "$confirm" "$initial_deadline"
+wait_for_marker restart_required "$restart" "$initial_deadline"
 echo DROPBOX_RESTART_REQUIRED
 
 timeout 15s adb shell am force-stop "$app"

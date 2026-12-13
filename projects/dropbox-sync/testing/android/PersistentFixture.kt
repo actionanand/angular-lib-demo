@@ -32,7 +32,8 @@ private fun marker(event: String) {
 private val webMarkers = setOf(
     "first_start", "negative_done", "restore_done", "interop_done", "reset_review_begin", "reset_review_end",
     "reset_confirm_begin", "reset_confirm_end", "cached_state_begin", "cached_state_end", "cached_state_rejected",
-    "recovery_asserted", "remote_change_begin", "remote_change_end", "restart_required", "cold_start",
+    "recovery_asserted", "remote_change_begin", "remote_change_end", "restart_persist_begin", "restart_persist_end",
+    "restart_required", "cold_start",
     "cold_refresh_end", "resume_conflict", "renewed_review_begin", "renewed_review_end", "renewed_confirm_begin",
     "renewed_confirm_end", "fixture_pass", "fixture_fail",
 )
@@ -64,6 +65,16 @@ internal class PersistentFixture(context: Context) {
     var rejectRestore = false
     @Volatile var interruptDeletion = false
     @Volatile var traceReset = false
+    @Volatile private var traceRecoverySnapshot = false
+    @Volatile private var traceRecoveryEncoding = false
+    private var traceRecoveryVerification = false
+    // The facade calls encode, protection.encode and decode on the same native thread.
+    private val tracingEnvelope = ThreadLocal<Boolean>()
+
+    fun beginRecoveryTrace() {
+        traceRecoverySnapshot = true
+        traceRecoveryEncoding = true
+    }
 
     private fun putLocal(db: SQLiteDatabase, notes: Notes) {
         val values = ContentValues().apply { put("id", 1); put("payload", notes.encode()) }
@@ -123,9 +134,22 @@ internal class PersistentFixture(context: Context) {
     }
 
     private val remote = object : BackupRemote {
-        override suspend fun list() = traced("remote_list") { files() }
+        override suspend fun list(): List<BackupFile> {
+            if (traceRecoveryVerification) {
+                traceRecoveryVerification = false
+                marker("recovery_verify_end")
+            }
+            return traced("remote_list") { files() }
+        }
         override suspend fun download(file: BackupFile, limit: Long) = traced("recovery_download") { read(file, limit) }
-        override suspend fun uploadNew(path: String, bytes: ByteArray) = traced("recovery_upload") { create(path, bytes) }
+        override suspend fun uploadNew(path: String, bytes: ByteArray): BackupFile {
+            val file = traced("recovery_upload") { create(path, bytes) }
+            if (traceReset) {
+                traceRecoveryVerification = true
+                marker("recovery_verify_begin")
+            }
+            return file
+        }
         override suspend fun deleteIfCurrent(file: BackupFile) {
             marker("reset_delete_entered")
             if (interruptDeletion) {
@@ -148,9 +172,28 @@ internal class PersistentFixture(context: Context) {
 
     private val adapter = object : BackupDataAdapter<Notes> {
         override val changes = localChanges
-        override suspend fun snapshot() = readLocal(database.readableDatabase)
-        override fun encode(data: Notes) = data.encode()
-        override fun decode(bytes: ByteArray) = Notes.decode(bytes)
+        override suspend fun snapshot(): Notes {
+            if (!traceRecoverySnapshot) return readLocal(database.readableDatabase)
+            traceRecoverySnapshot = false
+            return traced("recovery_snapshot") { readLocal(database.readableDatabase) }
+        }
+
+        override fun encode(data: Notes): ByteArray {
+            if (!traceRecoveryEncoding) return data.encode()
+            traceRecoveryEncoding = false
+            val payload = traced("recovery_encode") { data.encode() }
+            tracingEnvelope.set(true)
+            marker("recovery_envelope_begin")
+            return payload
+        }
+
+        override fun decode(bytes: ByteArray): Notes {
+            if (tracingEnvelope.get() == true) {
+                tracingEnvelope.remove()
+                marker("recovery_envelope_end")
+            }
+            return Notes.decode(bytes)
+        }
         override fun validate(data: Notes) { require(data.entries.size <= 64 && data.entries.all { it.length <= 500 }) }
         override fun fingerprint(data: Notes) = DropboxContentHash.of(data.encode())
         override fun isEmpty(data: Notes) = data.entries.isEmpty()
@@ -203,6 +246,7 @@ class FixtureControls : Plugin() {
                     val event = requireNotNull(call.getString("event"))
                     require(event in webMarkers)
                     if (event == "reset_review_begin" || event == "cold_start") fixture.traceReset = true
+                    if (event == "reset_confirm_begin") fixture.beginRecoveryTrace()
                     marker(event)
                     JSObject()
                 }
