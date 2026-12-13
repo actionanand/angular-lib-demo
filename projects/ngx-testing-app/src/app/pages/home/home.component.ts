@@ -6,13 +6,12 @@ import { BgSvgComponent } from '@ng-ar/bg-svg';
 import { MdInputComponent, InputRefDirective as MdInputRefDirective } from '@ng-ar/md-input';
 import { NgTemplateOutlet } from '@angular/common';
 import { email, form, FormField } from '@angular/forms/signals';
-import { RouterLink } from '@angular/router';
 
 @Component({
     selector: 'app-home',
     templateUrl: './home.component.html',
     styleUrls: ['./home.component.scss'],
-    imports: [BgSvgComponent, MdInputComponent, MdInputRefDirective, InputComponent, SvgInputRefDirective, SvgIconComponent, NgTemplateOutlet, FormField, RouterLink]
+    imports: [BgSvgComponent, MdInputComponent, MdInputRefDirective, InputComponent, SvgInputRefDirective, SvgIconComponent, NgTemplateOutlet, FormField]
 })
 export class HomeComponent  {
 
