@@ -129,154 +129,65 @@ class DemoNotes implements DropboxDataAdapter {
   styles: `
     :host { display: block; }
     main {
-      --demo-bg: #f5f6f1;
-      --demo-surface: #fff;
-      --demo-alt: #eef1eb;
-      --demo-text: #17251e;
-      --demo-muted: #5f6c65;
-      --demo-border: #dde3dd;
-      --demo-control-border: #71877b;
-      --demo-primary: #28684e;
-      --demo-hover: #17523b;
-      --demo-on-primary: #fff;
-      --demo-soft: #e2efe8;
-      --demo-danger: #a94440;
-      --demo-danger-soft: #fbe7e5;
-      --demo-shadow: 0 10px 30px #23362d0c;
-      box-sizing: border-box;
-      max-width: 75rem;
-      margin: auto;
-      padding: clamp(1rem, 4vw, 2.5rem);
+      --d-bg: #f5f6f1; --d-card: #fff; --d-soft: #eef1eb;
+      --d-text: #17251e; --d-muted: #5f6c65; --d-line: #dde3dd;
+      --d-edge: #71877b; --d-green: #28684e; --d-on: #fff;
+      --d-hover: #17523b; --d-tint: #e2efe8; --d-red: #a94440;
       color-scheme: light;
-      color: var(--demo-text);
-      background: var(--demo-bg);
-      font: 400 1rem/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 75rem; margin: auto; padding: clamp(1rem, 4vw, 2.5rem);
+      background: var(--d-bg); color: var(--d-text); font: 1rem/1.5 system-ui, sans-serif;
     }
     main[data-demo-theme="dark"] {
       color-scheme: dark;
-      --demo-bg: #101713;
-      --demo-surface: #17211c;
-      --demo-alt: #1f2c25;
-      --demo-text: #edf4ef;
-      --demo-muted: #a3b1a9;
-      --demo-border: #2e3d35;
-      --demo-control-border: #84998c;
-      --demo-primary: #65b890;
-      --demo-hover: #8fd0ae;
-      --demo-on-primary: #10291e;
-      --demo-soft: #203b2f;
-      --demo-danger: #efaaa5;
-      --demo-danger-soft: #472927;
-      --demo-shadow: none;
+      --d-bg: #101713; --d-card: #17211c; --d-soft: #1f2c25;
+      --d-text: #edf4ef; --d-muted: #a3b1a9; --d-line: #2e3d35;
+      --d-edge: #84998c; --d-green: #65b890; --d-on: #10291e;
+      --d-hover: #8fd0ae; --d-tint: #203b2f; --d-red: #efaaa5;
     }
     @media (prefers-color-scheme: dark) {
-      main[data-demo-theme="system"], main[data-demo-theme="host"] {
+      main:not([data-demo-theme="light"]) {
         color-scheme: dark;
-        --demo-bg: #101713;
-        --demo-surface: #17211c;
-        --demo-alt: #1f2c25;
-        --demo-text: #edf4ef;
-        --demo-muted: #a3b1a9;
-        --demo-border: #2e3d35;
-        --demo-control-border: #84998c;
-        --demo-primary: #65b890;
-        --demo-hover: #8fd0ae;
-        --demo-on-primary: #10291e;
-        --demo-soft: #203b2f;
-        --demo-danger: #efaaa5;
-        --demo-danger-soft: #472927;
-        --demo-shadow: none;
+        --d-bg: #101713; --d-card: #17211c; --d-soft: #1f2c25;
+        --d-text: #edf4ef; --d-muted: #a3b1a9; --d-line: #2e3d35;
+        --d-edge: #84998c; --d-green: #65b890; --d-on: #10291e;
+        --d-hover: #8fd0ae; --d-tint: #203b2f; --d-red: #efaaa5;
       }
     }
-    h1 { margin: 0; font-size: clamp(1.65rem, 4vw, 2rem); line-height: 1.25; }
-    main > p { color: var(--demo-muted); margin: .5rem 0 1.5rem; }
-    h2 { font-size: 1.15rem; line-height: 1.35; margin: 0 0 1rem; font-weight: 650; }
+    h1 { margin: 0; font-size: 1.8rem; }
+    main > p { color: var(--d-muted); margin: .5rem 0 1.5rem; }
+    h2 { margin: 0 0 1rem; font-size: 1.15rem; }
     .workspace { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap: 1.5rem; align-items: start; }
-    .workspace > section {
-      min-width: 0;
-      border: 1px solid var(--demo-border);
-      border-radius: 1rem;
-      padding: clamp(1rem, 3vw, 1.5rem);
-      background: var(--demo-surface);
-      box-shadow: var(--demo-shadow);
-    }
-    .note-editor { display: grid; gap: .65rem; }
+    section { min-width: 0; border: 1px solid var(--d-line); border-radius: 1rem; padding: 1.25rem; background: var(--d-card); }
+    .note-editor, label { display: grid; gap: .5rem; min-width: 0; }
     .note-editor > button { justify-self: end; }
-    label { display: grid; gap: .4rem; min-width: 0; font-size: .875rem; font-weight: 600; }
-    input, button, select { box-sizing: border-box; min-width: 0; font: inherit; color: inherit; }
-    input, select {
-      width: 100%;
-      min-height: 44px;
-      padding: .55rem .75rem;
-      border: 1px solid var(--demo-control-border);
-      border-radius: .6rem;
-      background: var(--demo-surface);
-      font-size: 1rem;
-      font-weight: 400;
-      accent-color: var(--demo-primary);
+    label { font-size: .875rem; font-weight: 600; }
+    input, select, button {
+      box-sizing: border-box; min-width: 0; min-height: 44px;
+      padding: .55rem .75rem; border: 1px solid var(--d-edge); border-radius: .6rem;
+      background: var(--d-card); color: inherit; font: inherit;
     }
-    input::placeholder { color: var(--demo-muted); }
-    input:hover, select:hover { border-color: var(--demo-primary); }
-    select { cursor: pointer; }
-    input[type="color"] { padding: .3rem; cursor: pointer; }
-    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
-    input[type="color"]::-webkit-color-swatch { border: 0; border-radius: .3rem; }
-    input[type="color"]::-moz-color-swatch { border: 0; border-radius: .3rem; }
-    input[type="range"] { padding: 0; border: 0; background: transparent; cursor: pointer; }
-    button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 44px;
-      padding: .55rem .9rem;
-      border: 1px solid var(--demo-control-border);
-      border-radius: .6rem;
-      background: var(--demo-alt);
-      color: var(--demo-text);
-      font-size: .9rem;
-      font-weight: 600;
-      text-align: center;
-      cursor: pointer;
-      transition: background-color .15s ease, border-color .15s ease;
-    }
-    button:not(:disabled):hover { background: var(--demo-soft); border-color: var(--demo-primary); }
-    button.primary { background: var(--demo-primary); color: var(--demo-on-primary); border-color: var(--demo-primary); }
-    button.primary:not(:disabled):hover { background: var(--demo-hover); border-color: var(--demo-hover); }
-    button.danger { color: var(--demo-danger); background: var(--demo-surface); border-color: var(--demo-danger); }
-    button.danger:not(:disabled):hover { color: var(--demo-danger); background: var(--demo-danger-soft); border-color: var(--demo-danger); }
-    button:disabled { color: var(--demo-muted); background: var(--demo-alt); border-color: var(--demo-border); cursor: not-allowed; }
-    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--demo-primary); outline-offset: 2px; }
+    input, select { width: 100%; font-size: 1rem; font-weight: 400; accent-color: var(--d-green); }
+    input::placeholder { color: var(--d-muted); }
+    select, input[type="color"], input[type="range"], button { cursor: pointer; }
+    input[type="color"] { padding: .3rem; }
+    input[type="range"] { padding: 0; border: 0; background: transparent; }
+    button { background: var(--d-soft); font-size: .9rem; font-weight: 600; }
+    button:hover:not(:disabled) { background: var(--d-tint); border-color: var(--d-green); }
+    button.primary { background: var(--d-green); color: var(--d-on); border-color: var(--d-green); }
+    button.primary:hover:not(:disabled) { background: var(--d-hover); }
+    button.danger { background: var(--d-card); color: var(--d-red); border-color: var(--d-red); }
+    button.danger:hover:not(:disabled) { border-color: var(--d-red); }
+    button:disabled { color: var(--d-muted); background: var(--d-soft); border-color: var(--d-line); cursor: not-allowed; }
+    :is(button, input, select):focus-visible { outline: 3px solid var(--d-green); outline-offset: 2px; }
     .note-list { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .65rem; }
-    .note-list li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: .65rem;
-      padding: .75rem;
-      border: 1px solid var(--demo-border);
-      border-radius: .75rem;
-      background: var(--demo-alt);
-    }
-    .note-list li > span { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
-    .note-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .note-actions button { background: var(--demo-surface); }
-    .simulate { width: 100%; margin: 0; }
-    .theme-heading { margin: 1.5rem 0 1rem; padding-top: 1.25rem; border-top: 1px solid var(--demo-border); }
-    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 1rem .75rem; align-items: start; }
-    pre {
-      margin: 1rem 0 0;
-      padding: .85rem;
-      border: 1px solid var(--demo-border);
-      border-radius: .6rem;
-      background: var(--demo-alt);
-      color: var(--demo-text);
-      overflow: auto;
-      font-size: .8rem;
-      line-height: 1.55;
-    }
-    @media (max-width: 730px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
-    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    .note-list li, .note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .note-list li { justify-content: space-between; padding: .75rem; border: 1px solid var(--d-line); border-radius: .75rem; background: var(--d-soft); }
+    .note-list span { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
+    .simulate { width: 100%; }
+    .theme-heading { margin: 1.5rem 0 1rem; padding-top: 1.25rem; border-top: 1px solid var(--d-line); }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; }
+    pre { padding: .85rem; margin: 1rem 0 0; border-radius: .6rem; background: var(--d-soft); overflow: auto; font-size: .8rem; }
+    @media (max-width: 730px) { .workspace { grid-template-columns: minmax(0,1fr); } }
   `,
 })
 export class DropboxSyncDemoComponent {
