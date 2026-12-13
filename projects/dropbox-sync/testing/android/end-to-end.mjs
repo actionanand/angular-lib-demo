@@ -7,6 +7,7 @@ import { DropboxSyncError, DropboxSyncService, provideDropboxSync } from '@ng-ar
 const native = registerPlugin('NgArDropboxSync');
 const controls = registerPlugin('FixtureControls');
 const fixture = (action, args) => controls.action({ ...args, action });
+const trace = event => fixture('mark', { event });
 const output = document.getElementById('result');
 const password = 'Saffron meadow quiet';
 const rotated = 'Cardamom valley rains';
@@ -14,6 +15,24 @@ const recovered = 'Apricot river afternoon';
 const config = {
   appName: 'Fixture', namespace: 'persistent', directory: '/persistent', prefix: 'Fixture',
   passwordProtection: true, retentionScope: 'managed-directory',
+};
+let tracingReset = false;
+
+// Observe the actual packed service's bridge round trip. The test never logs arguments or results.
+const capacitor = window.Capacitor;
+const nativePromise = capacitor.nativePromise.bind(capacitor);
+capacitor.nativePromise = (plugin, method, options) => {
+  if (!tracingReset || plugin !== 'NgArDropboxSync' || method !== 'cachedState') {
+    return nativePromise(plugin, method, options);
+  }
+  void trace('cached_state_begin').catch(() => undefined);
+  return nativePromise(plugin, method, options).then(result => {
+    void trace('cached_state_end').catch(() => undefined);
+    return result;
+  }, error => {
+    void trace('cached_state_rejected').catch(() => undefined);
+    throw error;
+  });
 };
 
 function check(condition, message) {
@@ -124,12 +143,18 @@ async function interop(app, android, nativeFile) {
 }
 
 async function firstProcess(app, sync) {
+  await trace('first_start');
   output.textContent = 'Review-only and prepared snapshot checks';
   await negativeChecks();
+  await trace('negative_done');
   output.textContent = 'Backup, password and restore checks';
   await sync.connect();
   const oldSession = sync.account().id;
+  const manual = sync.schedule();
+  // Exercise explicit encrypted backup without also generating the same backup during setup.
+  await sync.setAndroidSchedule({ ...manual, frequency: 'off' });
   await sync.setAndroidBackupPassword('create', password, password);
+  await sync.setAndroidSchedule(manual);
   await sync.createBackup();
   await sync.setAndroidBackupPassword('unlock', password);
   check(sync.history().length >= 1 && sync.lastVerified(), 'Encrypted backup not verified');
@@ -166,31 +191,51 @@ async function firstProcess(app, sync) {
   await sync.restore('replace');
   await sync.rotatePassword(password, rotated, rotated);
   check(sync.passwordStatus() === 'READY', 'Rotation state was not refreshed');
+  await trace('restore_done');
   output.textContent = 'Browser and native encrypted restore';
   await interop(app, sync, sync.history()[0]);
-  output.textContent = 'Review and interrupt password reset';
+  await trace('interop_done');
+  tracingReset = true;
+  output.textContent = 'Review password reset';
+  await trace('reset_review_begin');
   const review = await sync.androidAction('reviewReset', {});
+  await trace('reset_review_end');
   check(review.willBackUpLocalData && review.files.length > 0 && !review.pending, 'Reset review');
   await fixture('interruptDeletion');
+  output.textContent = 'Confirm password reset and interrupt deletion';
+  await trace('reset_confirm_begin');
   await rejects(() => sync.androidAction('confirmReset', { ticket: review.ticket, consent: true,
     password: recovered, confirmation: recovered }), 'network');
+  await trace('reset_confirm_end');
   check(sync.androidControls().resetPending, 'Interrupted reset was not reflected immediately');
   check((await fixture('list')).files.length > review.files.length, 'Reset did not save recovery before deletion');
+  await trace('recovery_asserted');
+  await trace('remote_change_begin');
   await fixture('remoteEdit', { id: review.files[0].id });
+  await trace('remote_change_end');
   await fixture('record', { session: sync.account().id });
   output.textContent = 'DROPBOX_RESTART_REQUIRED';
+  await trace('restart_required');
 }
 
 async function afterProcessRestart(sync, oldSession) {
+  tracingReset = true;
+  await trace('cold_start');
   output.textContent = 'Cold recovery and renewed reset review';
   await sync.refresh();
+  await trace('cold_refresh_end');
   check(sync.account() && sync.account().id !== oldSession, 'Cold start reused old session');
   check(sync.androidControls().resetPending, 'Cold start lost interrupted reset');
   await rejects(() => sync.androidAction('resumeReset', { consent: true }), 'conflict');
+  await trace('resume_conflict');
   check(sync.androidControls().resetPending, 'Changed listing lost pending reset');
+  await trace('renewed_review_begin');
   const review = await sync.androidAction('reviewReset', {});
+  await trace('renewed_review_end');
   check(review.pending && review.files.length > 0, 'Renewed review missing');
+  await trace('renewed_confirm_begin');
   const result = await sync.androidAction('confirmReset', { ticket: review.ticket, consent: true });
+  await trace('renewed_confirm_end');
   check(result.recovery && !sync.androidControls().resetPending, 'Renewed reset did not finish');
   await sync.refresh();
   check(sync.history().length === 1, 'Only the verified recovery should remain');
@@ -198,6 +243,7 @@ async function afterProcessRestart(sync, oldSession) {
   await sync.restore('replace');
   check((await fixture('local')).notes[0] === 'Browser backup संस्कृतम्', 'Verified recovery payload');
   output.textContent = 'DROPBOX_FIXTURE_PASS';
+  await trace('fixture_pass');
 }
 
 try {
@@ -209,5 +255,5 @@ try {
   else await firstProcess(app, sync);
 } catch (error) {
   output.textContent = 'DROPBOX_FIXTURE_FAIL ' + output.textContent + ': ' + (error.code || error.message);
-  console.error(error);
+  await trace('fixture_fail').catch(() => undefined);
 }

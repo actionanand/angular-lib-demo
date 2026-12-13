@@ -5,7 +5,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Base64
+import android.util.Log
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import com.actionanand.ar.dropboxsync.*
@@ -22,6 +24,18 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+
+private fun marker(event: String) {
+    Log.i("DropboxFixture", "event=$event elapsed_ms=${SystemClock.elapsedRealtime()}")
+}
+
+private val webMarkers = setOf(
+    "first_start", "negative_done", "restore_done", "interop_done", "reset_review_begin", "reset_review_end",
+    "reset_confirm_begin", "reset_confirm_end", "cached_state_begin", "cached_state_end", "cached_state_rejected",
+    "recovery_asserted", "remote_change_begin", "remote_change_end", "restart_required", "cold_start",
+    "cold_refresh_end", "resume_conflict", "renewed_review_begin", "renewed_review_end", "renewed_confirm_begin",
+    "renewed_confirm_end", "fixture_pass", "fixture_fail",
+)
 
 private data class Notes(val entries: List<String>) {
     fun encode() = JSONObject().put("schema", 1).put("notes", JSONArray(entries)).toString().toByteArray()
@@ -48,7 +62,8 @@ internal class PersistentFixture(context: Context) {
     val preferences = context.getSharedPreferences("synthetic-phase", Context.MODE_PRIVATE)
     private val localChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     var rejectRestore = false
-    var interruptDeletion = false
+    @Volatile var interruptDeletion = false
+    @Volatile var traceReset = false
 
     private fun putLocal(db: SQLiteDatabase, notes: Notes) {
         val values = ContentValues().apply { put("id", 1); put("payload", notes.encode()) }
@@ -108,18 +123,27 @@ internal class PersistentFixture(context: Context) {
     }
 
     private val remote = object : BackupRemote {
-        override suspend fun list() = files()
-        override suspend fun download(file: BackupFile, limit: Long) = read(file, limit)
-        override suspend fun uploadNew(path: String, bytes: ByteArray) = create(path, bytes)
+        override suspend fun list() = traced("remote_list") { files() }
+        override suspend fun download(file: BackupFile, limit: Long) = traced("recovery_download") { read(file, limit) }
+        override suspend fun uploadNew(path: String, bytes: ByteArray) = traced("recovery_upload") { create(path, bytes) }
         override suspend fun deleteIfCurrent(file: BackupFile) {
+            marker("reset_delete_entered")
             if (interruptDeletion) {
                 interruptDeletion = false
+                marker("reset_delete_interrupted")
                 throw SyncException(SyncError.NETWORK)
             }
             if (database.writableDatabase.delete("remote", "id=? AND revision=?", arrayOf(file.id, file.revision)) != 1) {
                 throw SyncException(SyncError.REMOTE_CHANGED)
             }
+            marker("reset_delete_committed")
         }
+    }
+
+    private inline fun <T> traced(event: String, action: () -> T): T {
+        if (!traceReset) return action()
+        marker("${event}_begin")
+        return action().also { marker("${event}_end") }
     }
 
     private val adapter = object : BackupDataAdapter<Notes> {
@@ -175,6 +199,13 @@ class FixtureControls : Plugin() {
         val fixture = (context.applicationContext as FixtureApplication).endToEnd
         val result = try {
             when (call.getString("action")) {
+                "mark" -> {
+                    val event = requireNotNull(call.getString("event"))
+                    require(event in webMarkers)
+                    if (event == "reset_review_begin" || event == "cold_start") fixture.traceReset = true
+                    marker(event)
+                    JSObject()
+                }
                 "local" -> JSObject().put("notes", JSArray(fixture.local()))
                 "write" -> {
                     val notes = requireNotNull(call.getArray("notes"))
@@ -215,6 +246,7 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
         super.onCreate(savedInstanceState)
         val result = TextView(this).apply { text = "Running synthetic Worker" }
         setContentView(result)
+        marker("worker_started")
         lifecycleScope.launch {
             try {
                 val fixture = (application as FixtureApplication).endToEnd
@@ -224,18 +256,21 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
                 val lastVerified = sync.state.value.lastSuccessAt
                 fixture.setLocal(listOf("WorkManager தமிழ்"))
                 check(sync.enqueueSync() is SyncResult.Success)
-                repeat(90) {
+                marker("worker_enqueued")
+                repeat(intent.getIntExtra("timeout_seconds", 150).coerceIn(15, 600)) {
                     if (fixture.files().any { it.id !in before } && sync.state.value.lastSuccessAt?.let {
                             lastVerified == null || it > lastVerified
                         } == true) {
                         result.text = "DROPBOX_WORKER_PASS"
+                        marker("worker_pass")
                         return@launch
                     }
                     delay(1000)
                 }
                 error("Timed out waiting for verified backup")
             } catch (error: Exception) {
-                result.text = "DROPBOX_FIXTURE_FAIL Worker ${error.message}"
+                result.text = "DROPBOX_FIXTURE_FAIL Worker"
+                marker("fixture_fail")
             }
         }
     }

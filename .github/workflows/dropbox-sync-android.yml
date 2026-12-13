@@ -19,6 +19,10 @@ jobs:
   android-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,8 +55,16 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run synthetic Dropbox bridge on API 35
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          DROPBOX_TRACE_DIR: ${{ runner.temp }}/dropbox-fixture-traces
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           script: bash scripts/dropbox-android-smoke.sh "$DROPBOX_DEBUG_APK" && bash scripts/dropbox-android-smoke.sh "$DROPBOX_FIXTURE_APK"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dropbox-android-traces-${{ matrix.trial }}
+          path: ${{ runner.temp }}/dropbox-fixture-traces/
+          if-no-files-found: ignore
