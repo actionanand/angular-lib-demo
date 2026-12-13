@@ -1,0 +1,75 @@
+:host {
+  display: block;
+  color-scheme: light;
+  --ds-primary: #28684e;
+  --ds-hover: #17523b;
+  --ds-contrast: #fff;
+  --ds-soft: #e2efe8;
+  --ds-bg: #f5f6f1;
+  --ds-surface: #fff;
+  --ds-alt: #eef1eb;
+  --ds-text: #17251e;
+  --ds-muted: #5f6c65;
+  --ds-border: #dde3dd;
+  --ds-danger: #a94440;
+  --ds-shadow: 0 12px 36px #10291e16;
+}
+:host([data-ds-theme="dark"]) {
+  color-scheme: dark;
+  --ds-primary: #65b890; --ds-hover: #8fd0ae; --ds-contrast: #10291e; --ds-soft: #203b2f;
+  --ds-bg: #101713; --ds-surface: #17211c; --ds-alt: #1f2c25; --ds-text: #edf4ef;
+  --ds-muted: #a3b1a9; --ds-border: #2e3d35; --ds-danger: #efaaa5; --ds-shadow: 0 12px 36px #0005;
+}
+@media (prefers-color-scheme: dark) {
+  :host([data-ds-theme="system"]) {
+    color-scheme: dark;
+    --ds-primary: #65b890; --ds-hover: #8fd0ae; --ds-contrast: #10291e; --ds-soft: #203b2f;
+    --ds-bg: #101713; --ds-surface: #17211c; --ds-alt: #1f2c25; --ds-text: #edf4ef;
+    --ds-muted: #a3b1a9; --ds-border: #2e3d35; --ds-danger: #efaaa5; --ds-shadow: 0 12px 36px #0005;
+  }
+}
+.panel, dialog {
+  color: var(--ng-ar-ds-text, var(--ds-text));
+  background: var(--ng-ar-ds-surface, var(--ds-surface));
+  border: 1px solid var(--ng-ar-ds-border, var(--ds-border));
+  padding: var(--ng-ar-ds-space, clamp(1rem, 4vw, 2rem));
+  border-radius: var(--ng-ar-ds-radius, 1rem);
+  box-shadow: var(--ng-ar-ds-shadow, var(--ds-shadow));
+  font-family: var(--ng-ar-ds-font, inherit);
+}
+header, .actions, .field, li { display: flex; align-items: center; gap: .65rem; }
+header { gap: 1rem; align-items: start; }
+.badge { display: grid; place-items: center; min-width: 2.75rem; aspect-ratio: 1; border-radius: .8rem;
+  background: var(--ng-ar-ds-primary-soft, var(--ds-soft)); color: var(--ng-ar-ds-primary, var(--ds-primary)); }
+h2, h3 { margin: 0; }
+p { margin: .6rem 0; }
+header p, footer, dt, small { color: var(--ng-ar-ds-muted, var(--ds-muted)); }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .6rem;
+  margin: 1rem 0; background: var(--ng-ar-ds-background, var(--ds-bg)); padding: .8rem; border-radius: .75rem; }
+dd { margin: .25rem 0 0; overflow-wrap: anywhere; font-weight: 600; }
+.actions { flex-wrap: wrap; margin-block: 1rem; }
+button, input { font: inherit; color: inherit; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+  min-height: var(--ng-ar-ds-control-height, 2.75rem); padding: .45rem .75rem;
+  border-radius: var(--ng-ar-ds-control-radius, .6rem); border: 1px solid var(--ng-ar-ds-border, var(--ds-border));
+  background: var(--ng-ar-ds-secondary-surface, var(--ds-alt)); cursor: pointer; }
+button.primary { background: var(--ng-ar-ds-primary, var(--ds-primary)); color: var(--ng-ar-ds-primary-contrast, var(--ds-contrast)); }
+button.primary:hover { background: var(--ng-ar-ds-primary-hover, var(--ds-hover)); }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ng-ar-ds-focus, var(--ds-primary)); outline-offset: 2px; }
+svg { width: var(--ng-ar-ds-icon-size, 1.1rem); height: var(--ng-ar-ds-icon-size, 1.1rem); flex: none; }
+label { display: grid; gap: .3rem; margin-block: .75rem; font-weight: 600; }
+input { min-width: 0; padding: .45rem .6rem; min-height: 2rem;
+  background: var(--ng-ar-ds-surface, var(--ds-surface)); border: 1px solid var(--ng-ar-ds-border, var(--ds-border));
+  border-radius: var(--ng-ar-ds-control-radius, .6rem); }
+.history { padding-block: 1rem; border-block: 1px solid var(--ng-ar-ds-border, var(--ds-border)); }
+ul { padding: 0; margin: .65rem 0 0; list-style: none; }
+li { justify-content: space-between; padding: .45rem 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+small, footer { display: block; margin-top: .35rem; }
+footer { margin-top: .8rem; }
+.error { color: var(--ng-ar-ds-danger, var(--ds-danger)); overflow-wrap: anywhere; }
+progress { accent-color: var(--ng-ar-ds-primary, var(--ds-primary)); max-width: 45%; }
+dialog { width: min(calc(100% - 2rem), var(--ng-ar-ds-dialog-width, 30rem)); box-sizing: border-box; }
+dialog::backdrop { background: #081911aa; }
+.dialog-actions { justify-content: end; margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { progress { animation: none; } }

@@ -12,6 +12,7 @@
     "noFallthroughCasesInSwitch": true,
     "sourceMap": true,
     "paths": {
+      "@ng-ar/dropbox-sync": ["./dist/dropbox-sync"],
       "@ng-ar/dropdown": [
         "./dist/dropdown"
       ],

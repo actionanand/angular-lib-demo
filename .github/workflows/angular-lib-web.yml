@@ -11,9 +11,11 @@ on:
       - upgrade/angular-20
       - upgrade/angular-21
       - upgrade/angular-22
+      - feature/dropbox-sync
   pull_request:
     branches:
       - main-github
+      - upgrade/angular-22
   workflow_dispatch:
     inputs:
       deploy:

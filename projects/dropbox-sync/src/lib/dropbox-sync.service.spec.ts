@@ -1,0 +1,94 @@
+import { TestBed } from '@angular/core/testing';
+import { BackupEntry, DropboxDataAdapter, DropboxSyncError } from './contracts';
+import { DropboxSyncService, foregroundSlot, provideDropboxSync } from './dropbox-sync.service';
+import { MockDropboxTransport } from './mock-transport';
+import { dropboxContentHash } from './protocol';
+
+function setup(remote = new MockDropboxTransport(), protectedBackups = false) {
+  let revision = 1;
+  let value = 'first';
+  const change = (text: string) => { value = text; revision++; };
+  const adapter: DropboxDataAdapter = {
+    async snapshot() { return { bytes: new Blob([value]), revision: String(revision), fingerprint: value }; },
+    async preview(bytes) { return { summary: await bytes.text() }; },
+    async applyRestore(bytes, mode, expected, signal) {
+      const restored = await bytes.text();
+      signal.throwIfAborted();
+      if (expected !== String(revision)) throw new DropboxSyncError('local-changed');
+      if (mode !== 'replace') throw new DropboxSyncError('configuration');
+      change(restored);
+    },
+  };
+  TestBed.configureTestingModule({ providers: provideDropboxSync({
+    appName: 'Backup regression', namespace: 'test', directory: '/test', prefix: 'Test',
+    adapter, passwordProtection: protectedBackups,
+  }, remote) });
+  return { service: TestBed.inject(DropboxSyncService), remote, change, value: () => value };
+}
+
+it('verifies an encrypted backup, deduplicates sync and requires a fresh local restore revision', async () => {
+  const { service, change, value } = setup(undefined, true);
+  const password = 'Saffron meadow quiet';
+  await service.connect();
+  await expect(service.createBackup()).rejects.toMatchObject({ code: 'password-required' });
+  await service.createBackup(password);
+  expect(service.lastVerified()).not.toBeNull();
+  await service.syncNow(password);
+  expect(service.history().length).toBe(1);
+  const [file] = service.history();
+  await expect(service.previewRestore(file, 'wrong')).rejects.toMatchObject({ code: 'wrong-password' });
+  await service.previewRestore(file, password);
+  change('during review');
+  await expect(service.restore('replace')).rejects.toMatchObject({ code: 'local-changed' });
+  expect(value()).toBe('during review');
+  await service.previewRestore(file, password);
+  await service.restore('replace');
+  expect(value()).toBe('first');
+});
+
+it('rotates after authenticating the previous head and preserves the old recovery point', async () => {
+  const { service } = setup(undefined, true);
+  await service.connect();
+  await service.createBackup('Saffron meadow quiet');
+  const original = service.history()[0];
+  await expect(service.rotatePassword('wrong', 'Cardamom valley rains', 'Cardamom valley rains'))
+    .rejects.toMatchObject({ code: 'wrong-password' });
+  expect(service.history().length).toBe(1);
+  await service.rotatePassword('Saffron meadow quiet', 'Cardamom valley rains', 'Cardamom valley rains');
+  expect(service.history().length).toBe(2);
+  await service.previewRestore(original, 'Saffron meadow quiet');
+  expect(service.restoreReview()?.summary).toBe('first');
+});
+
+it('requires the exact reviewed head and keeps previous history when resolving a conflict', async () => {
+  const { service, remote } = setup();
+  await service.connect();
+  const first = await remote.create('/test/test.ards', new Blob(['different']), new AbortController().signal);
+  await expect(service.syncNow()).rejects.toMatchObject({ code: 'conflict' });
+  await expect(service.keepLocal({ ...first, revision: 'wrong' })).rejects.toMatchObject({ code: 'conflict' });
+  await service.keepLocal(first);
+  expect(service.history().some(file => file.id === first.id)).toBe(true);
+  expect(service.history().length).toBe(2);
+});
+
+it('rejects unverified receipts even after the provider claims the upload succeeded', async () => {
+  class IncorrectReceipt extends MockDropboxTransport {
+    override async create(path: string, bytes: Blob, signal: AbortSignal): Promise<BackupEntry> {
+      const file = await super.create(path, bytes, signal);
+      return { ...file, contentHash: await dropboxContentHash(new Blob(['not the uploaded bytes'])) };
+    }
+  }
+  const { service } = setup(new IncorrectReceipt());
+  await service.connect();
+  await expect(service.createBackup()).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(service.lastVerified()).toBeNull();
+});
+
+it('selects a single local calendar slot per eligible day and respects weekly scheduling', () => {
+  const daily = { frequency: 'daily', network: 'connected', weekday: 7, time: '03:00' } as const;
+  const sunday = new Date(2026, 11, 13, 3);
+  expect(foregroundSlot(daily, new Date(2026, 11, 13, 2, 59))).toBeNull();
+  expect(foregroundSlot(daily, sunday)).toBe(foregroundSlot(daily, new Date(2026, 11, 13, 22)));
+  expect(foregroundSlot({ ...daily, frequency: 'weekly' }, sunday)).not.toBeNull();
+  expect(foregroundSlot({ ...daily, frequency: 'weekly' }, new Date(2026, 11, 14, 3))).toBeNull();
+});

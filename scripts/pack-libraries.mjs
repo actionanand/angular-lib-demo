@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-const packages = ['svg-icon', 'md-input', 'input', 'bg-svg', 'popover', 'dropdown', 'select', 'toggle', 'directives'];
+const packages = ['svg-icon', 'md-input', 'input', 'bg-svg', 'popover', 'dropdown', 'select', 'toggle', 'directives', 'dropbox-sync'];
 const requested = process.argv.slice(2);
 const selected = requested.length ? [...new Set(requested)] : packages;
 for (const name of selected) {
@@ -39,7 +39,15 @@ try {
     });
   }
   runNpm(['install', '--no-audit']);
-  runNpm(['run', 'build:libs']);
+  const required = new Set(selected);
+  if (required.has('input')) required.add('svg-icon');
+  if (required.size === packages.length) {
+    runNpm(['run', 'build:libs']);
+  } else {
+    for (const name of packages.filter(name => required.has(name))) {
+      runNpm(['exec', '--', 'ng', 'build', name, '--configuration', 'production']);
+    }
+  }
   const destination = join(root, 'dist');
   mkdirSync(destination, { recursive: true });
   runNpm(['pack', ...selected.map(name => `./dist/${name}`), '--pack-destination', destination]);

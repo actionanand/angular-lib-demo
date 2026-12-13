@@ -1,0 +1,32 @@
+{
+  "name": "@ng-ar/dropbox-sync",
+  "version": "22.0.0",
+  "description": "Dropbox backup and restore for Angular and Capacitor",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/actionanand/angular-lib-demo.git",
+    "directory": "projects/dropbox-sync"
+  },
+  "peerDependencies": {
+    "@angular/core": "^22.0.0",
+    "@angular/common": "^22.0.0",
+    "@lucide/angular": "^1.91.0",
+    "@capacitor/core": "^8.0.0"
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  },
+  "homepage": "https://actionanand.github.io/angular-lib-demo/",
+  "keywords": [
+    "Angular",
+    "Angular22",
+    "Dropbox",
+    "Capacitor"
+  ],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  }
+}

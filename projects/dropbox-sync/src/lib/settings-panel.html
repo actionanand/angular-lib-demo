@@ -1,0 +1,104 @@
+<section class="panel" [attr.aria-label]="text('title')">
+  <header>
+    <span class="badge"><svg lucideCloudBackup aria-hidden="true"></svg></span>
+    <div><h2>{{ text('title') }}</h2><p>{{ text('subtitle') }}</p></div>
+  </header>
+  @if (sync.account(); as account) {
+    <dl><div><dt>Dropbox</dt><dd>{{ account.name }}</dd></div>
+      <div><dt>{{ text('folder') }}</dt><dd>{{ sync.config.directory }}</dd></div>
+      <div><dt>{{ text('verified') }}</dt><dd>{{ sync.lastVerified() ?? text('unknown') }}</dd></div>
+    </dl>
+  }
+  <div class="actions">
+    @if (sync.account()) {
+      <button type="button" class="primary" [disabled]="sync.operation()" (click)="perform(() => sync.syncNow(password() || undefined))">
+        <svg lucideRefreshCw aria-hidden="true"></svg>{{ text('sync') }}
+      </button>
+      <button type="button" [disabled]="sync.operation()" (click)="perform(() => sync.createBackup(password() || undefined))">
+        <svg lucideCloudBackup aria-hidden="true"></svg>{{ text('backup') }}
+      </button>
+      <button type="button" [disabled]="sync.operation()" (click)="perform(() => disconnect())">
+        <svg lucideUnplug aria-hidden="true"></svg>{{ text('disconnect') }}
+      </button>
+    } @else {
+      <button type="button" class="primary" [disabled]="sync.operation()" (click)="perform(() => sync.connect())">
+        <svg lucideLink aria-hidden="true"></svg>{{ text('connect') }}
+      </button>
+    }
+    <button type="button" [disabled]="sync.operation()" (click)="perform(() => sync.refresh())">
+      <svg lucideRefreshCw aria-hidden="true"></svg>{{ text('refresh') }}
+    </button>
+    @if (sync.operation()) {
+      <button type="button" (click)="sync.cancel()"><svg lucideX aria-hidden="true"></svg>{{ text('cancel') }}</button>
+    }
+  </div>
+  @if (sync.account() && sync.capabilities.browserPassword) {
+    <label class="password">{{ text('password') }}
+      <span class="field">
+        <input [type]="passwordVisible() ? 'text' : 'password'" [value]="password()" maxlength="2048"
+          autocomplete="off" (input)="password.set($event.target.value)" />
+        <button type="button" (click)="passwordVisible.update(value => !value)"
+          [attr.aria-label]="text(passwordVisible() ? 'hide' : 'show')">
+          @if (passwordVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
+          @else { <svg lucideEye aria-hidden="true"></svg> }
+        </button>
+      </span>
+    </label>
+    @if (sync.history().length) {
+      <button type="button" [disabled]="sync.operation()" (click)="openDialog('rotation')">{{ text('rotate') }}</button>
+    }
+  }
+  <div aria-live="polite">
+    @if (sync.operation()) { <p><progress [attr.aria-label]="text('busy')"></progress> {{ text('busy') }}</p> }
+  </div>
+  @if (errorText(); as error) { <p class="error" role="alert">{{ error }}</p> }
+  @if (sync.error() === 'conflict' && sync.capabilities.hostRestore && sync.history()[0]; as head) {
+    <button type="button" (click)="localReview.set(head); openDialog('conflict')">{{ text('keep') }}</button>
+  }
+  <section class="history" [attr.aria-label]="text('history')">
+    <h3>{{ text('history') }}</h3>
+    @if (sync.history().length) {
+      <ul>
+        @for (file of sync.history(); track file.id) {
+          <li><div><strong>{{ file.path }}</strong><small>{{ file.modifiedAt }}</small></div>
+          @if (sync.capabilities.hostRestore) {
+            <button type="button" [disabled]="sync.operation()" (click)="perform(() => review(file))">
+              <svg lucideDownload aria-hidden="true"></svg>{{ text('preview') }}
+            </button>
+          }</li>
+        }
+      </ul>
+    } @else { <p>{{ text('empty') }}</p> }
+  </section>
+  @if (sync.capabilities.hostRestore) { <footer>{{ text('closed') }}</footer> }
+
+  <dialog #dialog (cancel)="dismiss()" [attr.aria-label]="text(screen() === 'restore' ? 'preview' : screen() === 'rotation' ? 'rotate' : 'keep')">
+    @switch (screen()) {
+      @case ('restore') {
+        <h3>{{ text('preview') }}</h3><p>{{ text('warning') }}</p>
+        <p>{{ sync.restoreReview()?.summary }}</p>
+      }
+      @case ('conflict') {
+        <h3>{{ text('keep') }}</h3><p>{{ text('keepHelp') }}</p>
+        <p>{{ localReview()?.path }}</p>
+      }
+      @case ('rotation') {
+        <h3>{{ text('rotate') }}</h3><p>{{ text('rotationHelp') }}</p>
+        <label>{{ text('next') }} <input type="password" autocomplete="new-password" [value]="nextPassword()" (input)="nextPassword.set($event.target.value)" /></label>
+        <label>{{ text('confirm') }} <input type="password" autocomplete="new-password" [value]="confirmation()" (input)="confirmation.set($event.target.value)" /></label>
+        <ul>@for (rule of passwordRules(); track rule) { <li>{{ text(rule) }}</li> }</ul>
+      }
+    }
+    <div class="actions dialog-actions">
+      <button type="button" autofocus (click)="dismiss()">{{ text('cancel') }}</button>
+      @if (screen() === 'restore' && sync.restoreReview()?.canMerge) {
+        <button type="button" (click)="dialog.close(); perform(() => sync.restore('merge'))">{{ text('merge') }}</button>
+      }
+      <button type="button" class="primary"
+        [disabled]="screen() === 'rotation' && (passwordRules().length > 0 || nextPassword() !== confirmation())"
+        (click)="perform(() => positiveAction())">
+        {{ text(screen() === 'restore' ? 'replace' : screen() === 'rotation' ? 'rotate' : 'backup') }}
+      </button>
+    </div>
+  </dialog>
+</section>

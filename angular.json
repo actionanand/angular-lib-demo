@@ -3,6 +3,38 @@
   "version": 1,
   "newProjectRoot": "projects",
   "projects": {
+    "dropbox-sync": {
+      "projectType": "library",
+      "root": "projects/dropbox-sync",
+      "sourceRoot": "projects/dropbox-sync/src",
+      "prefix": "ng-ar",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:ng-packagr",
+          "options": {
+            "project": "projects/dropbox-sync/ng-package.json"
+          },
+          "configurations": {
+            "production": {
+              "tsConfig": "projects/dropbox-sync/tsconfig.lib.prod.json"
+            },
+            "development": {
+              "tsConfig": "projects/dropbox-sync/tsconfig.lib.json"
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/dropbox-sync/tsconfig.spec.json",
+            "browsers": [
+              "ChromiumHeadless"
+            ]
+          }
+        }
+      }
+    },
     "ngx-testing-app": {
       "projectType": "application",
       "schematics": {

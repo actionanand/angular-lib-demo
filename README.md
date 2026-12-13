@@ -1,6 +1,6 @@
 # Angular Library Demo
 
-All nine libraries target Angular 22 from 22.0.0. The demo uses Angular 22’s default zoneless and OnPush behavior. Workspace builds support the official Node.js 22, 24 and 26 lines, with Node 24 LTS pinned in `.nvmrc`.
+The libraries target Angular 22 from 22.0.0. The demo uses Angular 22’s default zoneless and OnPush behavior. Workspace builds support the official Node.js 22, 24 and 26 lines, with Node 24 LTS pinned in `.nvmrc`.
 
 - [Angular 13 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-13)
 - [Angular 14 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-14)
@@ -14,6 +14,8 @@ All nine libraries target Angular 22 from 22.0.0. The demo uses Angular 22’s d
 - [Angular 22 source](https://github.com/actionanand/angular-lib-demo/tree/upgrade/angular-22)
 
 ## npm libraries
+
+The [Dropbox Sync library](projects/dropbox-sync/README.md) includes a browser backup engine, a Capacitor Android bridge and a credentials-free notes demo at `/dropbox-sync`.
 
 Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Browse the npm scope](https://www.npmjs.com/org/ng-ar) or open a package below for its registry versions, installation instructions and API examples.
 
