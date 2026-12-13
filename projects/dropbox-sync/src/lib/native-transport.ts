@@ -3,10 +3,11 @@ import { BackupEntry, DropboxAccount, DropboxSyncConfig, DropboxSyncError, SyncS
 import { dropboxContentHash } from './protocol';
 import { NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
 
-interface NativeState {
+export interface NativeState {
   readonly account: DropboxAccount | null;
   readonly backups: readonly BackupEntry[];
   readonly lastVerified: string | null;
+  readonly historyStale?: boolean;
   readonly schedule?: SyncSchedule;
   readonly pendingChanges?: boolean;
   readonly passwordStatus?: string;
@@ -18,6 +19,9 @@ interface NativeState {
 
 interface AndroidDropboxPlugin {
   addListener(event: 'authorization', listener: (event: { namespace: string; code?: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'syncState', listener: (event: {
+    namespace: string; sessionId: string; state: NativeState;
+  }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'transferProgress', listener: (event: { namespace: string; progress: TransferProgress | null }) => void): Promise<PluginListenerHandle>;
   command<A extends keyof NativeRequests>(options: NativeRequests[A] & {
     namespace: string; configuration: object; action: A; sessionId: string;
@@ -25,6 +29,7 @@ interface AndroidDropboxPlugin {
   bridgePrivacy(): Promise<{ private: boolean }>;
   connect(options: { namespace: string }): Promise<void>;
   state(options: { namespace: string }): Promise<NativeState>;
+  cachedState(options: { namespace: string; sessionId: string }): Promise<NativeState>;
   disconnect(options: { namespace: string }): Promise<void>;
   backup(options: { namespace: string; force: boolean }): Promise<void>;
   cancel(options: { namespace: string }): Promise<void>;
@@ -65,6 +70,12 @@ export class NativeDropboxSession {
     });
   }
 
+  onState(listener: (sessionId: string, state: NativeState) => void): Promise<PluginListenerHandle> {
+    return plugin.addListener('syncState', event => {
+      if (event.namespace === this.options.namespace) listener(event.sessionId, event.state);
+    });
+  }
+
   async command<A extends keyof NativeRequests>(action: A, request: NativeRequests[A], sessionId: string): Promise<NativeResults[A]> {
     if (action === 'validatePassword' || action === 'confirmReset' || 'password' in request) {
       await this.requirePrivateBridge();
@@ -78,6 +89,10 @@ export class NativeDropboxSession {
 
   state(): Promise<NativeState> {
     return this.call(() => plugin.state(this.options));
+  }
+
+  cachedState(sessionId: string): Promise<NativeState> {
+    return this.call(() => plugin.cachedState({ ...this.options, sessionId }));
   }
 
   disconnect(): Promise<void> {

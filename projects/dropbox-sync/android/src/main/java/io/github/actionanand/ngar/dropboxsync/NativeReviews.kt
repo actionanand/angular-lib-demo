@@ -30,6 +30,7 @@ internal class NativeReviews {
                 if (reviewed == null) conflicts.remove(namespace) else conflicts[namespace] = reviewed
                 JSObject().put("decision", check.decision.name).put("remote", check.remote?.let(::backupJson) ?: JSONObject.NULL)
                     .put("ticket", reviewed?.id ?: JSONObject.NULL)
+                    .put("details", check.conflictDetails?.let(::previewJson) ?: JSONObject.NULL)
             }
             "keepLocal" -> {
                 val ticket = consume(call, namespace, conflicts) ?: return
@@ -55,10 +56,7 @@ internal class NativeReviews {
                     result(call, sync.previewRestore(file, password)) { ticket ->
                         val review = Review(UUID.randomUUID().toString(), ticket)
                         restores[namespace] = review
-                        val preview = ticket.preview
-                        JSObject().put("ticket", review.id).put("summary", preview.summary)
-                            .put("details", JSArray(preview.details)).put("canMerge", preview.canMerge)
-                            .put("canReplace", preview.canReplace)
+                        previewJson(ticket.preview).put("ticket", review.id).put("file", backupJson(ticket.file))
                     }
                 } finally { password?.fill('\u0000') }
             }
@@ -82,6 +80,7 @@ internal class NativeReviews {
                 result(call, sync.restore(ticket, mode)) {
                     JSObject().put("changed", it.changed).put("summary", it.summary)
                         .put("localChangesPending", it.localChangesPending)
+                        .put("syncBaselineRecorded", it.syncBaselineRecorded ?: JSONObject.NULL)
                 }
             }
             "reviewReset", "confirmReset", "resumeReset" -> {
@@ -176,6 +175,10 @@ internal class NativeReviews {
 
     private fun resetOutcome(value: PasswordResetOutcome) =
         JSObject().put("recovery", value.recovery?.let(::backupJson) ?: JSONObject.NULL)
+
+    private fun previewJson(preview: RestorePreview) = JSObject().put("summary", preview.summary)
+        .put("details", JSArray(preview.details)).put("canMerge", preview.canMerge)
+        .put("canReplace", preview.canReplace)
 
     private fun preferences(sync: DropboxSync<*>, value: BackupPreferences) = JSObject()
         .put("maxBackupBytes", value.maxBackupBytes ?: JSONObject.NULL)

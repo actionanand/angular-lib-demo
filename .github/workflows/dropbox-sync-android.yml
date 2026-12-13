@@ -39,8 +39,11 @@ jobs:
         run: |
           npm run fixture:dropbox-android -- --modern | tee "$RUNNER_TEMP/dropbox-fixture.log"
           apk="$(sed -n 's/^Smoke test APK //p' "$RUNNER_TEMP/dropbox-fixture.log")"
+          debug="$(sed -n 's/^Debug APK //p' "$RUNNER_TEMP/dropbox-fixture.log")"
           test -f "$apk"
+          test -f "$debug"
           echo "DROPBOX_FIXTURE_APK=$apk" >> "$GITHUB_ENV"
+          echo "DROPBOX_DEBUG_APK=$debug" >> "$GITHUB_ENV"
       - name: Allow emulator access to KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -52,4 +55,4 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          script: bash scripts/dropbox-android-smoke.sh "$DROPBOX_FIXTURE_APK"
+          script: bash scripts/dropbox-android-smoke.sh "$DROPBOX_DEBUG_APK" && bash scripts/dropbox-android-smoke.sh "$DROPBOX_FIXTURE_APK"

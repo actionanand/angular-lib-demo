@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,19 +33,24 @@ function edit(name, transform) {
 copyFileSync(archive, join(root, 'dropbox-sync.tgz'));
 mkdirSync(join(root, 'www'));
 copyFileSync(join(fixture, 'index.html'), join(root, 'www/index.html'));
+copyFileSync(join(fixture, 'end-to-end.mjs'), join(root, 'end-to-end.mjs'));
 write('package.json', {
   name: 'dropbox-sync-android-fixture', version: '1.0.0', private: true,
   dependencies: {
-    '@angular/common': '22.0.0', '@angular/core': '22.0.0', '@capacitor/android': '8.7.1',
+    '@angular/common': '22.0.0', '@angular/core': '22.0.0', '@angular/compiler': '22.0.0',
+    '@angular/platform-browser': '22.0.0', '@capacitor/android': '8.7.1',
     '@capacitor/cli': '8.7.1', '@capacitor/core': '8.7.1', '@lucide/angular': '1.91.0',
     '@ng-ar/dropbox-sync': 'file:dropbox-sync.tgz', rxjs: '7.8.2', tslib: '2.9.1',
   },
+  devDependencies: { esbuild: '0.28.2' },
 });
 write('capacitor.config.json', {
   appId: 'io.ngar.dropboxfixture', appName: 'Dropbox Sync Fixture', webDir: 'www',
   loggingBehavior: 'none',
 });
 run(process.execPath, [npm, 'install', '--no-audit']);
+run(process.execPath, [npm, 'exec', '--', 'esbuild', 'end-to-end.mjs', '--bundle',
+  '--platform=browser', '--format=esm', '--outfile=www/end-to-end.js']);
 const cli = join(root, 'node_modules/@capacitor/cli/bin/capacitor');
 run(process.execPath, [cli, 'add', 'android']);
 edit('android/variables.gradle', text => text.replace('minSdkVersion = 24', 'minSdkVersion = 26'));
@@ -64,12 +69,16 @@ edit('android/app/build.gradle', text => text
   .replace("apply plugin: 'com.android.application'", modern ? "apply plugin: 'com.android.application'" :
     "apply plugin: 'com.android.application'\napply plugin: 'org.jetbrains.kotlin.android'\n\ntasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) }")
   .replace('defaultConfig {', "defaultConfig {\n        manifestPlaceholders['dropboxCallbackScheme'] = 'db-fixtureonly0000'")
-  .replace('minifyEnabled false', modern ? 'minifyEnabled true\n            signingConfig signingConfigs.debug' : 'minifyEnabled true')
+  .replace('minifyEnabled false', 'minifyEnabled true\n            signingConfig signingConfigs.debug')
   .replace("'proguard-android.txt'", "'proguard-android-optimize.txt'")
   .replace('dependencies {', "dependencies {\n    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'"));
-edit('android/app/src/main/AndroidManifest.xml', text => text.replace('<application', '<application android:name=".FixtureApplication"'));
-copyFileSync(join(fixture, 'FixtureApplication.kt'),
-  join(root, 'android/app/src/main/java/io/ngar/dropboxfixture/FixtureApplication.kt'));
+edit('android/app/src/main/AndroidManifest.xml', text => text
+  .replace('<application', '<application android:name=".FixtureApplication"')
+  .replace('</application>', '    <activity android:name=".WorkerActivity" android:exported="true" />\n    </application>'));
+for (const file of ['FixtureApplication.kt', 'PersistentFixture.kt']) {
+  copyFileSync(join(fixture, file), join(root, 'android/app/src/main/java/io/ngar/dropboxfixture', file));
+}
+unlinkSync(join(root, 'android/app/src/main/java/io/ngar/dropboxfixture/MainActivity.java'));
 run(process.execPath, [cli, 'sync', 'android']);
 const android = join(root, 'android');
 const tasks = ['--no-daemon', ':app:dependencies', '--configuration', 'debugRuntimeClasspath',
@@ -79,3 +88,4 @@ else run('bash', ['gradlew', ...tasks], android);
 console.log('Smoke test APK', modern
   ? join(android, 'app/build/outputs/apk/release/app-release.apk')
   : join(android, 'app/build/outputs/apk/debug/app-debug.apk'));
+console.log('Debug APK', join(android, 'app/build/outputs/apk/debug/app-debug.apk'));

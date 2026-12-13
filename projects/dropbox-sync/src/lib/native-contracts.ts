@@ -38,11 +38,12 @@ export interface NativeRequests {
 }
 
 export interface NativeResults {
-  check: { decision: 'CURRENT' | 'UPLOAD' | 'RESTORE_AVAILABLE' | 'CONFLICT'; remote: BackupEntry | null; ticket: string | null };
+  check: { decision: 'CURRENT' | 'UPLOAD' | 'RESTORE_AVAILABLE' | 'CONFLICT'; remote: BackupEntry | null;
+    ticket: string | null; details?: RestoreReview | null };
   keepLocal: { uploaded: BackupEntry | null; cleanupWarning: string | null };
-  preview: RestoreReview & Ticket & { details: readonly string[]; canReplace: boolean };
+  preview: RestoreReview & Ticket & { details: readonly string[]; canReplace: boolean; file?: BackupEntry };
   autoOffer: { offered: boolean };
-  restore: { changed: boolean; summary: string; localChangesPending: boolean };
+  restore: { changed: boolean; summary: string; localChangesPending: boolean; syncBaselineRecorded?: boolean | null };
   dismiss: void;
   reviewReset: Ticket & { accountName: string; files: readonly BackupEntry[]; willBackUpLocalData: boolean; pending: boolean };
   confirmReset: { recovery: BackupEntry | null };

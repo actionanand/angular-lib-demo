@@ -96,3 +96,75 @@ it('scopes persisted metadata by account and serializes same-scope writers', asy
     expect(trace).toEqual([1, 2, 3]);
   } finally { a.clear(); b.clear(); }
 });
+
+it.each(['latest', 'historical', 'merge'] as const)('records the verified head after a %s restore', async scenario => {
+  remote = new MockDropboxTransport();
+  let value = 'original';
+  let revision = 0;
+  const config = { ...fixture(), adapter: {
+    async snapshot() { return { revision: String(revision), fingerprint: value, bytes: new Blob([value]) }; },
+    async preview() { return { summary: 'Fixture', canMerge: true }; },
+    async applyRestore(bytes, mode, expected) {
+      expect(expected).toBe(String(revision));
+      value = mode === 'merge' ? value + '+' + await bytes.text() : await bytes.text();
+      revision++;
+    },
+  } satisfies DropboxDataAdapter };
+  const journal = await BrowserJournal.open(window, config, 'demo');
+  try {
+    const first = service(config);
+    await first.connect();
+    await first.syncNow();
+    const [original] = first.history();
+    // Seed another device's newer managed file, independent of the first client's journal.
+    const external = await remote.create('/journal/Fixture.ards', new Blob(['external']), signal());
+    // Avoid a same-millisecond tie making the original the head.
+    const list = remote.list.bind(remote);
+    remote.list = async (...args) => (await list(...args)).map(file =>
+      file.id === external.id ? { ...file, modifiedAt: '2090-01-01T00:00:00Z' } : file);
+    await expect(first.syncNow()).rejects.toMatchObject({ code: 'conflict' });
+    await first.previewRestore(scenario === 'historical' ? original : external);
+    await first.restore(scenario === 'merge' ? 'merge' : 'replace');
+    expect(value).toBe(scenario === 'latest' ? 'external' : scenario === 'historical' ? 'original' : 'original+external');
+    expect(journal.read()).toMatchObject({ pending: false, receipt: { contentHash: external.contentHash } });
+    await first.disconnect();
+    const reconnected = service(config);
+    await reconnected.connect();
+    expect(reconnected.error()).toBeNull();
+    await reconnected.syncNow();
+    expect(reconnected.history()).toHaveLength(scenario === 'latest' ? 2 : 3);
+  } finally { journal.clear(); }
+});
+
+it('enforces adapter restore capabilities even if the caller bypasses the panel', async () => {
+  remote = new MockDropboxTransport();
+  const sync = service({ ...fixture(), adapter: { ...adapter,
+    async preview() { return { summary: 'Preview only', canReplace: false, canMerge: false }; },
+  } });
+  await sync.connect();
+  const file = await remote.create('/journal/Fixture.ards', new Blob(['external']), signal());
+  await sync.previewRestore(file);
+  await expect(sync.restore('replace')).rejects.toMatchObject({ code: 'conflict' });
+  await sync.previewRestore(file);
+  await expect(sync.restore('merge')).rejects.toMatchObject({ code: 'conflict' });
+});
+
+it('preserves an unresolved upload through restore and a keep-local attempt', async () => {
+  remote = new MockDropboxTransport();
+  const config = { ...fixture(), adapter: { ...adapter, async applyRestore() {} } };
+  const journal = await BrowserJournal.open(window, config, 'demo');
+  try {
+    const pending = { pending: true, listing: '[]',
+      receipt: { path: '/journal/fixture-lost.ards', size: 1, contentHash: '0'.repeat(64) } };
+    journal.save(pending);
+    const sync = service(config);
+    await sync.connect();
+    const file = await remote.create('/journal/Fixture.ards', new Blob(['external']), signal());
+    await sync.previewRestore(file);
+    await sync.restore('replace');
+    expect(journal.read()).toEqual(pending);
+    await sync.reviewKeepLocal(file);
+    await expect(sync.keepLocal(file)).rejects.toMatchObject({ code: 'conflict' });
+    expect(journal.read()).toEqual(pending);
+  } finally { journal.clear(); }
+});

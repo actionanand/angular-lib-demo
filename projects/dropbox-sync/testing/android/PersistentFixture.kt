@@ -1,0 +1,242 @@
+package io.ngar.dropboxfixture
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.os.Bundle
+import android.util.Base64
+import android.widget.TextView
+import androidx.lifecycle.lifecycleScope
+import com.actionanand.ar.dropboxsync.*
+import com.getcapacitor.BridgeActivity
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import java.util.UUID
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private data class Notes(val entries: List<String>) {
+    fun encode() = JSONObject().put("schema", 1).put("notes", JSONArray(entries)).toString().toByteArray()
+    companion object {
+        fun decode(bytes: ByteArray): Notes {
+            val json = JSONObject(bytes.decodeToString())
+            require(json.getInt("schema") == 1)
+            val notes = json.getJSONArray("notes")
+            return Notes(List(notes.length()) { notes.getString(it) })
+        }
+    }
+}
+
+internal class PersistentFixture(context: Context) {
+    private val database = object : SQLiteOpenHelper(context, "synthetic-fixture.db", null, 1) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE local (id INTEGER PRIMARY KEY, payload BLOB NOT NULL)")
+            db.execSQL("CREATE TABLE remote (id TEXT PRIMARY KEY, revision TEXT NOT NULL, path TEXT UNIQUE COLLATE NOCASE, bytes BLOB NOT NULL, modified INTEGER NOT NULL)")
+            putLocal(db, Notes(listOf("Initial தமிழ் संस्कृतम्")))
+        }
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
+            error("Unexpected synthetic database version")
+    }
+    val preferences = context.getSharedPreferences("synthetic-phase", Context.MODE_PRIVATE)
+    private val localChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    var rejectRestore = false
+    var interruptDeletion = false
+
+    private fun putLocal(db: SQLiteDatabase, notes: Notes) {
+        val values = ContentValues().apply { put("id", 1); put("payload", notes.encode()) }
+        check(db.replaceOrThrow("local", null, values) != -1L)
+    }
+
+    private fun readLocal(db: SQLiteDatabase): Notes =
+        db.rawQuery("SELECT payload FROM local WHERE id=1", null).use {
+            check(it.moveToFirst())
+            Notes.decode(it.getBlob(0))
+        }
+
+    fun local(): List<String> = readLocal(database.readableDatabase).entries
+
+    fun setLocal(notes: List<String>) {
+        putLocal(database.writableDatabase, Notes(notes))
+        localChanges.tryEmit(Unit)
+    }
+
+    private data class Entry(val file: BackupFile, val bytes: ByteArray)
+
+    private fun entries(db: SQLiteDatabase): List<Entry> =
+        db.rawQuery("SELECT id,revision,path,bytes,modified FROM remote", null).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val bytes = cursor.getBlob(3)
+                    add(Entry(BackupFile(cursor.getString(0), cursor.getString(1), cursor.getString(2),
+                        bytes.size.toLong(), DropboxContentHash.of(bytes), cursor.getLong(4)), bytes))
+                }
+            }
+        }
+
+    fun files(): List<BackupFile> = entries(database.readableDatabase).map { it.file }
+
+    fun read(file: BackupFile, limit: Long): ByteArray {
+        val entry = entries(database.readableDatabase).singleOrNull { it.file == file }
+            ?: throw SyncException(SyncError.REMOTE_CHANGED)
+        if (entry.bytes.size.toLong() > limit) throw SyncException(SyncError.TOO_LARGE)
+        return entry.bytes
+    }
+
+    fun create(path: String, bytes: ByteArray): BackupFile {
+        val db = database.writableDatabase
+        val modified = maxOf(System.currentTimeMillis(), (files().maxOfOrNull { it.modifiedAtMillis } ?: 0L) + 1)
+        val file = BackupFile(UUID.randomUUID().toString(), UUID.randomUUID().toString(), path, bytes.size.toLong(),
+            DropboxContentHash.of(bytes), modified)
+        val values = ContentValues().apply {
+            put("id", file.id); put("revision", file.revision); put("path", path); put("bytes", bytes); put("modified", modified)
+        }
+        db.insertOrThrow("remote", null, values)
+        return file
+    }
+
+    fun remoteEdit(id: String) {
+        val values = ContentValues().apply { put("revision", UUID.randomUUID().toString()) }
+        check(database.writableDatabase.update("remote", values, "id=?", arrayOf(id)) == 1)
+    }
+
+    private val remote = object : BackupRemote {
+        override suspend fun list() = files()
+        override suspend fun download(file: BackupFile, limit: Long) = read(file, limit)
+        override suspend fun uploadNew(path: String, bytes: ByteArray) = create(path, bytes)
+        override suspend fun deleteIfCurrent(file: BackupFile) {
+            if (interruptDeletion) {
+                interruptDeletion = false
+                throw SyncException(SyncError.NETWORK)
+            }
+            if (database.writableDatabase.delete("remote", "id=? AND revision=?", arrayOf(file.id, file.revision)) != 1) {
+                throw SyncException(SyncError.REMOTE_CHANGED)
+            }
+        }
+    }
+
+    private val adapter = object : BackupDataAdapter<Notes> {
+        override val changes = localChanges
+        override suspend fun snapshot() = readLocal(database.readableDatabase)
+        override fun encode(data: Notes) = data.encode()
+        override fun decode(bytes: ByteArray) = Notes.decode(bytes)
+        override fun validate(data: Notes) { require(data.entries.size <= 64 && data.entries.all { it.length <= 500 }) }
+        override fun fingerprint(data: Notes) = DropboxContentHash.of(data.encode())
+        override fun isEmpty(data: Notes) = data.entries.isEmpty()
+        override suspend fun previewRestore(current: Notes, incoming: Notes) =
+            RestorePreview("Synthetic notes", listOf("${current.entries.size} local", "${incoming.entries.size} incoming"), canMerge = true)
+
+        override suspend fun applyRestore(incoming: Notes, mode: RestoreMode, guard: RestoreGuard): RestoreReport {
+            val db = database.writableDatabase
+            db.beginTransaction()
+            try {
+                val current = readLocal(db)
+                guard.check(fingerprint(current))
+                val next = if (mode == RestoreMode.MERGE) Notes((current.entries + incoming.entries).distinct()) else incoming
+                putLocal(db, next)
+                if (rejectRestore) {
+                    rejectRestore = false
+                    throw SyncException(SyncError.CAPACITY_OR_ADAPTER)
+                }
+                db.setTransactionSuccessful()
+                return RestoreReport(next != current, "Synthetic notes restored")
+            } finally {
+                db.endTransaction()
+            }
+        }
+    }
+
+    val sync: DropboxSync<*> = DropboxSync.initialize(context, DropboxSyncConfig(
+        appName = "Fixture", storageNamespace = "persistent", managedDirectory = "/persistent",
+        backupFilePrefix = "Fixture", backupFileExtension = "ards", passwordProtectionEnabled = true,
+        retentionScope = RetentionScope.MANAGED_DIRECTORY
+    ), adapter, demonstrationRemote = remote)
+}
+
+class MainActivity : BridgeActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        registerPlugin(FixtureControls::class.java)
+        super.onCreate(savedInstanceState)
+    }
+}
+
+/** Installed only in the synthetic fixture APK. */
+@CapacitorPlugin(name = "FixtureControls")
+class FixtureControls : Plugin() {
+    @PluginMethod
+    fun action(call: PluginCall) {
+        val fixture = (context.applicationContext as FixtureApplication).endToEnd
+        val result = try {
+            when (call.getString("action")) {
+                "local" -> JSObject().put("notes", JSArray(fixture.local()))
+                "write" -> {
+                    val notes = requireNotNull(call.getArray("notes"))
+                    fixture.setLocal(List(notes.length()) { notes.getString(it) })
+                    JSObject()
+                }
+                "rejectRestore" -> JSObject().also { fixture.rejectRestore = true }
+                "interruptDeletion" -> JSObject().also { fixture.interruptDeletion = true }
+                "remoteEdit" -> JSObject().also { fixture.remoteEdit(requireNotNull(call.getString("id"))) }
+                "list" -> JSObject().put("files", JSArray(fixture.files().map(::fileJson)))
+                "read" -> {
+                    val file = fixture.files().single { it.id == call.getString("id") && it.revision == call.getString("revision") }
+                    JSObject().put("bytes", Base64.encodeToString(fixture.read(file, 65536), Base64.NO_WRAP))
+                }
+                "create" -> fileJson(fixture.create(requireNotNull(call.getString("path")),
+                    Base64.decode(requireNotNull(call.getString("bytes")), Base64.NO_WRAP)))
+                "phase" -> JSObject().put("session", fixture.preferences.getString("session", null) ?: JSONObject.NULL)
+                "record" -> JSObject().also {
+                    check(fixture.preferences.edit().putString("session", call.getString("session")).commit())
+                }
+                else -> error("Unknown fixture action")
+            }
+        } catch (error: Exception) {
+            call.reject(error.message ?: "Fixture action failed")
+            return
+        }
+        call.resolve(result)
+    }
+
+    private fun fileJson(file: BackupFile) = JSObject().put("id", file.id).put("revision", file.revision)
+        .put("path", file.path).put("size", file.size).put("contentHash", file.contentHash)
+        .put("modifiedAt", java.time.Instant.ofEpochMilli(file.modifiedAtMillis).toString())
+}
+
+/** Starts and observes WorkManager without loading a Capacitor Activity or WebView. */
+class WorkerActivity : androidx.activity.ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val result = TextView(this).apply { text = "Running synthetic Worker" }
+        setContentView(result)
+        lifecycleScope.launch {
+            try {
+                val fixture = (application as FixtureApplication).endToEnd
+                val sync = fixture.sync
+                check(sync.refreshConnection() is SyncResult.Success)
+                val before = fixture.files().map { it.id }.toSet()
+                val lastVerified = sync.state.value.lastSuccessAt
+                fixture.setLocal(listOf("WorkManager தமிழ்"))
+                check(sync.enqueueSync() is SyncResult.Success)
+                repeat(90) {
+                    if (fixture.files().any { it.id !in before } && sync.state.value.lastSuccessAt?.let {
+                            lastVerified == null || it > lastVerified
+                        } == true) {
+                        result.text = "DROPBOX_WORKER_PASS"
+                        return@launch
+                    }
+                    delay(1000)
+                }
+                error("Timed out waiting for verified backup")
+            } catch (error: Exception) {
+                result.text = "DROPBOX_FIXTURE_FAIL Worker ${error.message}"
+            }
+        }
+    }
+}

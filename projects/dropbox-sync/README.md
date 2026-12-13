@@ -1,5 +1,45 @@
 # @ng-ar/dropbox-sync
 
+## Release candidate validation
+
+Browser restore checks adapter capabilities in the service. After a committed replacement
+of the latest backup, the journal records the verified remote head. Restoring an older
+backup or merging also records the head as the comparison point, while the restored or
+merged result is a local change for the next sync if its bytes differ. An unresolved
+upload keeps its recovery record through restore and keep-local. If the listing changes
+before that upload can be reconciled, automatic upload remains blocked. Reconnection
+revalidates journal receipts against the remote listing and downloaded bytes.
+
+Android observes synchronized state for the verified bridge session without refreshing
+Dropbox on every update. The settings panel exposes pending reset recovery even when the
+operation fails, with the last operation error preserved. Before approval, it displays
+the reviewed files and whether a verified encrypted recovery copy of local data is required.
+While a reset is pending, the panel offers resume and renewed review and hides incompatible
+actions. Password creation rules come from the actual native policy. Password rotation
+authenticates the existing password through the Maven facade.
+
+### Authorized live Dropbox validation
+
+Use a dedicated Dropbox test account and a new scoped **App Folder** registration. Restrict
+access to the account or explicitly approved test users. Enable `account_info.read`,
+`files.metadata.read`, `files.content.read` and `files.content.write`. Register the
+exact same-origin HTTPS browser callback selected by the harness, for example
+`https://sync-test.example.org/dropbox-callback`. Configure Angular with that
+`redirectUri`, the registration's public App Key, a fixture-only namespace and a new
+dedicated directory such as `/dropbox-sync-e2e-run-20261213`. The Android test build
+must use the same App Key, isolated directory and naming identity, plus the callback
+manifest placeholder `db-<app-key>`. Keep OAuth credentials and backup passwords out
+of configuration files and disable Capacitor bridge logging.
+
+Install the packed library in both test consumers and use only synthetic data. First
+verify connect, cancellation and reconnect in each runtime. Record the exact App Folder
+and managed paths, then back up and restore in each direction. On Android also
+test returning from the OAuth callback after a process restart and run a scheduled
+backup with the WebView closed. Enable native reset only in that isolated test host.
+Review the exact files before authorizing any destructive step. Confirm recovery remains
+available after interruption and that unrelated paths survive. Revoke test credentials and
+remove the isolated directory when the run is complete.
+
 Standalone Angular 22 backup and restore tools for Dropbox. Includes a browser transport, a Capacitor 8 Android bridge, and a credentials-free in-memory transport.
 
 ## Install and register

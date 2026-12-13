@@ -1,7 +1,7 @@
-import { Component, ElementRef, WritableSignal, afterNextRender, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, WritableSignal, afterNextRender, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { LucideCloudBackup, LucideDownload, LucideEye, LucideEyeOff, LucideLink, LucideRefreshCw,
   LucideUnplug, LucideX } from '@lucide/angular';
-import { BackupEntry, PasswordRule, SyncSchedule, SyncTheme, passwordFailures } from './contracts';
+import { BackupEntry, PasswordRule, RestoreReview, SyncSchedule, SyncTheme, passwordFailures } from './contracts';
 import { NativePreferences, NativeResults } from './native-contracts';
 import { DropboxSyncService } from './dropbox-sync.service';
 import { errorKeys, syncMessages, SyncLanguage, SyncMessage } from './messages';
@@ -25,10 +25,12 @@ export class DropboxSyncPanel {
   readonly confirmation = signal('');
   readonly browserConfirmation = signal('');
   readonly passwordVisible = signal(false);
+  readonly nextPasswordVisible = signal(false);
   readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   readonly screen = signal<'restore' | 'conflict' | 'rotation' | 'setup' | 'reset' | 'resume' | 'abandon'>('restore');
   readonly localReview = signal<BackupEntry | null>(null);
   readonly nativeConflict = signal<string | null>(null);
+  readonly conflictDetails = signal<RestoreReview | null>(null);
   readonly resetReview: WritableSignal<NativeResults['reviewReset'] | null> = signal(null);
   readonly scheduleDraft = linkedSignal(() => this.sync.schedule());
   readonly preferences = signal<NativePreferences | null>(null);
@@ -36,6 +38,10 @@ export class DropboxSyncPanel {
   readonly retentionDraft = signal('');
   readonly retentionConsent = signal(false);
   readonly nativePasswordRules = signal<readonly PasswordRule[] | null>(null);
+  readonly validationFailed = signal(false);
+  private readonly validatedSession = signal<string | undefined>(undefined);
+  private validationTimer?: ReturnType<typeof setTimeout>;
+  private validationSequence = 0;
   readonly androidPassword = computed(() => this.sync.platform === 'android' && !!this.sync.config.passwordProtection);
   readonly reviewTitle = computed<SyncMessage>(() => {
     switch (this.screen()) {
@@ -50,6 +56,15 @@ export class DropboxSyncPanel {
   });
   readonly passwordRules = computed(() => this.sync.platform === 'android' ? this.nativePasswordRules() ?? []
     : passwordFailures(this.nextPassword(), this.sync.config.passwordPolicy));
+  readonly requiresNewPassword = computed(() => this.screen() === 'rotation' || this.screen() === 'setup'
+    || (this.screen() === 'reset' && this.resetReview()?.pending === false));
+  readonly nativePasswordChecked = computed(() => this.nativePasswordRules() !== null
+    && this.validatedSession() === this.sync.account()?.id);
+  readonly canConfirm = computed(() => !this.sync.operation()
+    && (this.screen() !== 'rotation' || !!this.password())
+    && (!this.requiresNewPassword() || (!!this.nextPassword()
+      && this.nextPassword() === this.confirmation() && !this.passwordRules().length
+      && (this.sync.platform !== 'android' || this.nativePasswordChecked()))));
   readonly locale = computed<SyncLanguage>(() => {
     const language = this.language().toLowerCase().split('-')[0];
     return language === 'en' || language === 'ta' || language === 'sa' ? language : this.fallbackLanguage();
@@ -61,6 +76,7 @@ export class DropboxSyncPanel {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.resetPasswordValidation());
     afterNextRender(() => {
       if (this.sync.config.enabled === false) return;
       this.perform(async () => {
@@ -103,12 +119,19 @@ export class DropboxSyncPanel {
     if (!review.ticket || !review.remote) return;
     this.localReview.set(review.remote);
     this.nativeConflict.set(review.ticket);
+    this.conflictDetails.set(review.details ?? null);
     this.openDialog('conflict');
   }
 
   async reviewPasswordReset(): Promise<void> {
     this.resetReview.set(await this.sync.androidAction('reviewReset', {}));
     this.openDialog('reset');
+  }
+
+  async unlock(): Promise<void> {
+    await this.sync.setAndroidBackupPassword('unlock', this.password());
+    this.password.set('');
+    this.passwordVisible.set(false);
   }
 
   setFrequency(value: string): void {
@@ -132,20 +155,39 @@ export class DropboxSyncPanel {
   }
 
   setNewPassword(value: string): void {
-    this.nativePasswordRules.set(null);
+    this.resetPasswordValidation();
     this.nextPassword.set(value);
+    if (this.sync.platform === 'android' && value) {
+      this.validationTimer = setTimeout(() => void this.validateNativePassword(), 200);
+    }
   }
 
-  async validateNativePassword(): Promise<void> {
-    if (this.sync.platform !== 'android' || !this.nextPassword()) return;
+  private resetPasswordValidation(): void {
+    clearTimeout(this.validationTimer);
+    this.validationSequence++;
+    this.nativePasswordRules.set(null);
+    this.validatedSession.set(undefined);
+    this.validationFailed.set(false);
+  }
+
+  private async validateNativePassword(): Promise<void> {
+    const sequence = this.validationSequence;
     const value = this.nextPassword();
-    const validation = await this.sync.androidAction('validatePassword', { password: value });
-    if (this.nextPassword() !== value) return;
+    const session = this.sync.account()?.id;
+    const remainsCurrent = () => this.validationSequence === sequence && this.sync.account()?.id === session;
     const labels: Record<string, PasswordRule> = {
       UPPERCASE: 'uppercase', LOWERCASE: 'lowercase', NUMBER: 'number',
       SPECIAL_CHARACTER: 'special', WEAK_PASSWORD: 'weak',
     };
-    this.nativePasswordRules.set([...new Set(validation.failures.map(rule => labels[rule] ?? 'length'))]);
+    try {
+      const validation = await this.sync.validateAndroidBackupPassword(value);
+      if (remainsCurrent()) {
+        this.validatedSession.set(session);
+        this.nativePasswordRules.set([...new Set(validation.failures.map(rule => labels[rule] ?? 'length'))]);
+      }
+    } catch {
+      if (remainsCurrent()) this.validationFailed.set(true);
+    }
   }
 
   saveSchedule(): Promise<void> {
@@ -178,6 +220,7 @@ export class DropboxSyncPanel {
   }
 
   async positiveAction(): Promise<void> {
+    if (!this.canConfirm()) return;
     const screen = this.screen();
     this.dialog().nativeElement.close();
     if (screen === 'rotation' || screen === 'setup' || screen === 'reset') {
@@ -194,14 +237,16 @@ export class DropboxSyncPanel {
         else await this.sync.rotatePassword(old, next, confirmation);
         this.password.set(this.sync.platform === 'android' ? '' : next);
       } finally {
-        this.nextPassword.set('');
+        this.setNewPassword('');
         this.confirmation.set('');
+        this.nextPasswordVisible.set(false);
       }
     } else if (screen === 'conflict') {
       const file = this.localReview();
       const nativeTicket = this.nativeConflict();
       this.localReview.set(null);
       this.nativeConflict.set(null);
+      this.conflictDetails.set(null);
       if (nativeTicket) await this.sync.androidAction('keepLocal', { ticket: nativeTicket, consent: true });
       else if (file) await this.sync.keepLocal(file, this.password() || undefined, this.browserConfirmation());
     } else if (screen === 'resume') {
@@ -219,10 +264,11 @@ export class DropboxSyncPanel {
     this.sync.dismissRestore();
     this.localReview.set(null);
     this.nativeConflict.set(null);
+    this.conflictDetails.set(null);
     this.resetReview.set(null);
-    this.nextPassword.set('');
+    this.setNewPassword('');
     this.confirmation.set('');
-    this.nativePasswordRules.set(null);
+    this.nextPasswordVisible.set(false);
   }
 
   openDialog(screen: ReturnType<typeof this.screen>): void {

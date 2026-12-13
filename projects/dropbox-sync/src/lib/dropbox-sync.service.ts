@@ -6,7 +6,7 @@ import {
   passwordFailures, SyncSchedule,
 } from './contracts';
 import { browserLimit, dropboxContentHash, isProtectedBackup, openBackup, sealBackup } from './protocol';
-import type { NativeDropboxSession } from './native-transport';
+import type { NativeDropboxSession, NativeState } from './native-transport';
 import { BrowserJournal } from './browser-journal';
 import { BROWSER_TRANSPORT_FACTORY } from './browser-transport-provider';
 import { NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
@@ -45,6 +45,7 @@ export class DropboxSyncService {
   private readonly errorState = signal<SyncErrorCode | null>(null);
   private readonly verifiedState = signal<string | null>(null);
   private readonly reviewState = signal<RestoreReview | null>(null);
+  private readonly reviewFileState = signal<BackupEntry | null>(null);
   private readonly scheduleState = signal<SyncSchedule>(this.config.initialSchedule ?? manualSchedule);
   private readonly pendingState = signal(false);
   private readonly passwordState = signal<string | null>(null);
@@ -58,6 +59,7 @@ export class DropboxSyncService {
   readonly error = this.errorState.asReadonly();
   readonly lastVerified = this.verifiedState.asReadonly();
   readonly restoreReview = this.reviewState.asReadonly();
+  readonly restoreFile = this.reviewFileState.asReadonly();
   readonly schedule = this.scheduleState.asReadonly();
   readonly pendingChanges = this.pendingState.asReadonly();
   readonly passwordStatus = this.passwordState.asReadonly();
@@ -134,17 +136,22 @@ export class DropboxSyncService {
         this.nativeRefresh = { error };
         this.flushNativeRefresh();
       });
-      let progress: PluginListenerHandle;
+      const listeners = [authorization];
       try {
-        progress = await native.onProgress(value => {
+        listeners.push(await native.onProgress(value => {
           if (!this.destroyed && this.account()) this.progressState.set(value);
-        });
+        }));
+        listeners.push(await native.onState((sessionId, state) => {
+          if (!this.destroyed && this.account()?.id === sessionId && (!state.account || state.account.id === sessionId)) {
+            this.applyNativeState(state);
+          }
+        }));
       } catch (error) {
-        await authorization.remove();
+        await Promise.allSettled(listeners.map(listener => listener.remove()));
         throw error;
       }
-      if (this.destroyed) await Promise.all([authorization.remove(), progress.remove()]);
-      else this.listeners = [authorization, progress];
+      if (this.destroyed) await Promise.allSettled(listeners.map(listener => listener.remove()));
+      else this.listeners = listeners;
       return native;
     }).catch(error => {
       this.native = undefined;
@@ -224,7 +231,10 @@ export class DropboxSyncService {
   /** Verify the existing head with the old password before creating a separate encrypted revision. */
   rotatePassword(old: string, next: string, confirmation: string): Promise<void> {
     if (this.platform === 'android') {
-      return this.run('password', async () => (await this.android()).password('rotate', old, confirmation, next));
+      return this.run('password', async signal => {
+        const id = this.requireAccount().id;
+        await this.withNativeState(id, signal, async native => native.password('rotate', old, confirmation, next));
+      });
     }
     return this.upload(old, true, undefined, { next, confirmation });
   }
@@ -253,9 +263,16 @@ export class DropboxSyncService {
   setAndroidBackupPassword(action: 'create' | 'unlock', password: string, confirmation?: string): Promise<void> {
     return this.run('password', async signal => {
       if (this.platform !== 'android') throw new DropboxSyncError('unsupported-platform');
-      await (await this.android()).password(action, password, confirmation);
-      await this.readAccount(signal);
+      const id = this.requireAccount().id;
+      await this.withNativeState(id, signal, async native => native.password(action, password, confirmation));
     });
+  }
+
+  /** Evaluate the native creation policy without starting or cancelling a sync operation. */
+  async validateAndroidBackupPassword(password: string): Promise<NativeResults['validatePassword']> {
+    if (this.platform !== 'android') throw new DropboxSyncError('unsupported-platform');
+    const id = this.requireAccount().id;
+    return (await this.android()).command('validatePassword', { password }, id);
   }
 
   /** Call an upstream operation. Destructive commands require the exact opaque review and explicit consent. */
@@ -263,13 +280,13 @@ export class DropboxSyncService {
     return this.run(action, async signal => {
       if (this.platform !== 'android') throw new DropboxSyncError('unsupported-platform');
       const account = this.requireAccount();
-      const result = await (await this.android()).command(action, request, account.id);
-      signal.throwIfAborted();
-      if (action !== 'validatePassword' && action !== 'preview' && action !== 'check'
-          && action !== 'autoOffer' && action !== 'reviewReset' && action !== 'preferences') {
-        await this.readAccount(signal);
+      if (action === 'validatePassword' || action === 'preview' || action === 'check'
+          || action === 'autoOffer' || action === 'reviewReset' || action === 'preferences') {
+        const result = await (await this.android()).command(action, request, account.id);
+        signal.throwIfAborted();
+        return result;
       }
-      return result;
+      return this.withNativeState(account.id, signal, native => native.command(action, request, account.id));
     });
   }
 
@@ -329,8 +346,7 @@ export class DropboxSyncService {
       const account = this.requireAccount();
       if (this.platform === 'android') {
         if (reviewed || rotation) throw new DropboxSyncError('unsupported-platform');
-        await (await this.android()).backup(force);
-        await this.readAccount(signal);
+        await this.withNativeState(account.id, signal, native => native.backup(force));
         return;
       }
       const view = this.document.defaultView;
@@ -355,7 +371,7 @@ export class DropboxSyncService {
       const listingKey = this.listIdentity(listing);
       if (journal) {
         const error = await this.reconcileJournal(journal, remote, listing, signal);
-        if (error && !reviewed) throw new DropboxSyncError(error);
+        if (error && (!reviewed || journal.read()?.pending)) throw new DropboxSyncError(error);
       }
       const previous = this.lastUpload;
       if (reviewed) {
@@ -432,7 +448,9 @@ export class DropboxSyncService {
         signal.throwIfAborted();
         if (generation !== this.nativeGeneration) throw new DropboxSyncError('conflict');
         this.nativeRestore = { ticket: result.ticket, accountId: account.id };
-        this.reviewState.set({ summary: result.summary, canMerge: result.canMerge, canReplace: result.canReplace });
+        this.reviewState.set({ summary: result.summary, details: result.details,
+          canMerge: result.canMerge, canReplace: result.canReplace });
+        this.reviewFileState.set(result.file ?? file);
         return;
       }
       const remote = await this.transport();
@@ -449,6 +467,7 @@ export class DropboxSyncService {
       this.reviewed = { file: verified, bytes, accountId: account.id, revision: current.revision, review,
         listing: this.listIdentity(listing) };
       this.reviewState.set(review);
+      this.reviewFileState.set(verified);
     });
   }
 
@@ -458,23 +477,48 @@ export class DropboxSyncService {
         const review = this.nativeRestore;
         this.nativeRestore = undefined;
         this.reviewState.set(null);
+        this.reviewFileState.set(null);
         if (!review || review.accountId !== this.requireAccount().id) throw new DropboxSyncError('conflict');
-        await (await this.android()).command('restore', { ticket: review.ticket, mode, consent: true }, review.accountId);
-        await this.readAccount(signal);
+        await this.withNativeState(review.accountId, signal, native =>
+          native.command('restore', { ticket: review.ticket, mode, consent: true }, review.accountId));
         return;
       }
       const ticket = this.reviewed;
       this.dismissRestore();
-      if (!ticket || ticket.accountId !== this.requireAccount().id || (mode === 'merge' && !ticket.review.canMerge)) {
+      if (!ticket || ticket.accountId !== this.requireAccount().id
+          || (mode === 'merge' && !ticket.review.canMerge)
+          || (mode === 'replace' && ticket.review.canReplace === false)) {
         throw new DropboxSyncError('conflict');
       }
-      const remote = await this.transport();
-      if ((await remote.account(signal))?.id !== ticket.accountId) throw new DropboxSyncError('disconnected');
-      const listing = await this.list(remote, signal);
-      if (this.listIdentity(listing) !== ticket.listing) throw new DropboxSyncError('conflict');
-      signal.throwIfAborted();
-      await this.config.adapter.applyRestore(ticket.bytes, mode, ticket.revision, signal);
-      if (mode === 'replace') this.lastUpload = { id: ticket.file.id, revision: ticket.file.revision, listing: ticket.listing };
+      const view = this.document.defaultView;
+      const journal = this.platform === 'web' && view?.navigator.locks
+        ? await BrowserJournal.open(view, this.config, ticket.accountId) : undefined;
+      const apply = async () => {
+        const remote = await this.transport();
+        if ((await remote.account(signal))?.id !== ticket.accountId) throw new DropboxSyncError('disconnected');
+        const listing = await this.list(remote, signal);
+        if (this.listIdentity(listing) !== ticket.listing) throw new DropboxSyncError('conflict');
+        const head = listing[0];
+        // Historical and merged data remain local changes relative to the current verified head.
+        if (head !== undefined && head.id !== ticket.file.id) await this.verifiedDownload(remote, head, signal);
+        if (journal?.read()?.pending) await this.reconcileJournal(journal, remote, listing, signal);
+        const pending = journal?.read()?.pending === true;
+        signal.throwIfAborted();
+        await this.config.adapter.applyRestore(ticket.bytes, mode, ticket.revision, signal);
+        if (pending || !head) return;
+        const baseline = { id: head.id, revision: head.revision, listing: ticket.listing };
+        this.lastUpload = baseline;
+        this.verifiedState.set(new Date().toISOString());
+        try {
+          journal?.save({ pending: false, listing: baseline.listing,
+            receipt: { path: head.path.toLowerCase(), size: head.size, contentHash: head.contentHash } });
+        } catch {
+          // The host transaction has already committed. Surface the journal failure without reporting a rollback.
+          this.errorState.set('configuration');
+        }
+      };
+      if (journal) await journal.lock(signal, apply);
+      else await apply();
     });
   }
 
@@ -486,6 +530,7 @@ export class DropboxSyncService {
     this.reviewed = undefined;
     this.keepReview = undefined;
     this.reviewState.set(null);
+    this.reviewFileState.set(null);
   }
 
   private async readAccount(signal: AbortSignal): Promise<void> {
@@ -496,17 +541,7 @@ export class DropboxSyncService {
       const state = await native.state();
       signal.throwIfAborted();
       if (generation !== this.nativeGeneration) return;
-      if (state.account?.id !== this.accountState()?.id) this.clearSession();
-      this.accountState.set(state.account);
-      this.historyState.set(state.backups);
-      this.staleState.set(false);
-      this.verifiedState.set(state.lastVerified);
-      if (state.schedule) this.scheduleState.set(state.schedule);
-      this.pendingState.set(state.pendingChanges ?? false);
-      this.passwordState.set(state.passwordStatus ?? null);
-      this.uploadStatusState.set(state.uploadStatus ?? null);
-      this.nativeControls.set({ restore: !!state.restoreEnabled, reset: !!state.passwordResetEnabled,
-        resetPending: !!state.passwordResetPending });
+      this.applyNativeState(state);
       return;
     }
     const remote = await this.transport();
@@ -525,6 +560,38 @@ export class DropboxSyncService {
         });
       } else await this.list(remote, signal);
     }
+  }
+
+  private async withNativeState<T>(id: string, signal: AbortSignal,
+    operation: (native: NativeDropboxSession) => Promise<T>): Promise<T> {
+    const native = await this.android();
+    try {
+      const result = await operation(native);
+      signal.throwIfAborted();
+      return result;
+    } finally {
+      // Read in-process recovery state even after an interruption. Keep the original operation result.
+      if (!this.destroyed && this.account()?.id === id) {
+        const state = await native.cachedState(id).catch(() => undefined);
+        if (state && this.account()?.id === id && (!state.account || state.account.id === id)) {
+          this.applyNativeState(state);
+        }
+      }
+    }
+  }
+
+  private applyNativeState(state: NativeState): void {
+    if (state.account?.id !== this.accountState()?.id) this.clearSession();
+    this.accountState.set(state.account);
+    this.historyState.set(state.backups);
+    this.staleState.set(state.historyStale ?? false);
+    this.verifiedState.set(state.lastVerified);
+    if (state.schedule) this.scheduleState.set(state.schedule);
+    this.pendingState.set(state.pendingChanges ?? false);
+    this.passwordState.set(state.passwordStatus ?? null);
+    this.uploadStatusState.set(state.uploadStatus ?? null);
+    this.nativeControls.set({ restore: !!state.restoreEnabled, reset: !!state.passwordResetEnabled,
+      resetPending: !!state.passwordResetPending });
   }
 
   private async reconcileJournal(journal: BrowserJournal, remote: DropboxTransport, files: readonly BackupEntry[],

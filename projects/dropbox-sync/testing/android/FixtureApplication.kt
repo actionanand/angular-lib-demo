@@ -34,7 +34,12 @@ class FixtureApplication : DropboxSyncApplication() {
             backupFilePrefix = "Fixture", backupFileExtension = "ards"
         ), codec, demonstrationRemote = FixtureRemote(cacheDir))
         dropboxRegistry.register(sync, store, allowRestore = true)
+        endToEnd = PersistentFixture(this)
+        dropboxRegistry.register(endToEnd.sync, allowRestore = true, allowPasswordReset = true)
     }
+
+    internal lateinit var endToEnd: PersistentFixture
+        private set
 }
 
 private class FixtureRemote(private val cache: File) : FileBackupRemote {

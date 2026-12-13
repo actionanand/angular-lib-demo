@@ -8,6 +8,7 @@ export interface SyncSnapshot {
 
 export interface RestoreReview {
   readonly summary: string;
+  readonly details?: readonly string[];
   readonly canMerge?: boolean;
   readonly canReplace?: boolean;
 }

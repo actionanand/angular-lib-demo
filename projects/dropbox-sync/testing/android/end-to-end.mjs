@@ -1,0 +1,208 @@
+import '@angular/compiler';
+import { createEnvironmentInjector } from '@angular/core';
+import { createApplication } from '@angular/platform-browser';
+import { registerPlugin } from '@capacitor/core';
+import { DropboxSyncError, DropboxSyncService, provideDropboxSync } from '@ng-ar/dropbox-sync';
+
+const native = registerPlugin('NgArDropboxSync');
+const controls = registerPlugin('FixtureControls');
+const fixture = (action, args) => controls.action({ ...args, action });
+const output = document.getElementById('result');
+const password = 'Saffron meadow quiet';
+const rotated = 'Cardamom valley rains';
+const recovered = 'Apricot river afternoon';
+const config = {
+  appName: 'Fixture', namespace: 'persistent', directory: '/persistent', prefix: 'Fixture',
+  passwordProtection: true, retentionScope: 'managed-directory',
+};
+
+function check(condition, message) {
+  if (!condition) throw Error(message);
+}
+
+async function rejects(action, code) {
+  try {
+    await action();
+  } catch (error) {
+    check(error.code === code, 'Expected ' + code + ', received ' + (error.code || error.message));
+    return;
+  }
+  throw Error('Expected failure ' + code);
+}
+
+async function negativeChecks() {
+  const scope = { namespace: 'fixture', configuration: {
+    appKey: '', enabled: true, directory: '/fixture', prefix: 'Fixture', extension: 'ards', maximumBytes: null,
+    passwordProtection: false, retentionCount: null, retentionScope: 'OWNED_ONLY',
+  } };
+  check((await native.bridgePrivacy()).private, 'Privacy configuration');
+  await rejects(() => native.state({ ...scope, configuration: { ...scope.configuration, passwordProtection: true } }),
+    'SETUP_REQUIRED');
+  await native.connect(scope);
+  const text = 'source-1';
+  const bytes = new TextEncoder().encode(text);
+  const block = await crypto.subtle.digest('SHA-256', bytes);
+  const digest = await crypto.subtle.digest('SHA-256', block);
+  const contentHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  const metadata = { ...scope, revision: text, format: 'fixture-v1', length: bytes.length, contentHash };
+  await rejects(() => native.beginSnapshot({ ...metadata, revision: 'old' }), 'LOCAL_CHANGED');
+  const { id } = await native.beginSnapshot(metadata);
+  await native.appendSnapshot({ ...scope, id, offset: 0, chunk: btoa(text) });
+  await native.finishSnapshot({ ...scope, id });
+  await native.backup({ ...scope, force: true });
+  const state = await native.state(scope);
+  check(state.account && state.lastVerified && state.backups.length === 1, 'Unverified prepared backup');
+  const [file] = state.backups;
+  const session = { ...scope, sessionId: state.account.id };
+  const preview = () => native.command({ ...session, action: 'preview', fileId: file.id, revision: file.revision });
+  const restore = ticket => native.command({ ...session, action: 'restore', ticket, mode: 'replace', consent: true });
+  const denied = await preview();
+  check(denied.ticket && !denied.canReplace, 'Native adapter capability');
+  await rejects(() => restore(denied.ticket), 'INVALID_SELECTION');
+  const dismissed = await preview();
+  await native.command({ ...session, action: 'dismiss', ticket: dismissed.ticket });
+  await rejects(() => restore(dismissed.ticket), 'INVALID_SELECTION');
+}
+
+const noJsAdapter = {
+  async snapshot() { throw Error('Unexpected JavaScript native snapshot'); },
+  async preview() { throw Error('Unexpected JavaScript native preview'); },
+  async applyRestore() { throw Error('Unexpected JavaScript native restore'); },
+};
+
+async function interop(app, android, nativeFile) {
+  let browserNotes = ['Browser placeholder'];
+  let revision = 1;
+  const account = { id: 'same-synthetic-remote', name: 'Synthetic shared remote' };
+  const transport = {
+    async connect() {},
+    async disconnect() {},
+    async account() { return account; },
+    async list() { return (await fixture('list')).files; },
+    async create(path, blob) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      return fixture('create', { path, bytes: btoa(String.fromCharCode(...bytes)) });
+    },
+    async download(file) {
+      return new Blob([Uint8Array.from(atob((await fixture('read', file)).bytes), byte => byte.charCodeAt(0))]);
+    },
+  };
+  const adapter = {
+    async snapshot() {
+      const bytes = JSON.stringify({ schema: 1, notes: browserNotes });
+      return { bytes: new Blob([bytes]), revision: String(revision), fingerprint: bytes };
+    },
+    async preview(bytes) {
+      const value = JSON.parse(await bytes.text());
+      check(value.schema === 1 && Array.isArray(value.notes), 'Browser payload schema');
+      return { summary: value.notes.join(', ') };
+    },
+    async applyRestore(bytes, mode, expected) {
+      if (String(revision) !== expected || mode !== 'replace') throw new DropboxSyncError('local-changed');
+      browserNotes = JSON.parse(await bytes.text()).notes;
+      revision++;
+    },
+  };
+  const injector = createEnvironmentInjector(provideDropboxSync({ ...config, retentionScope: 'owned-only', adapter }, transport), app.injector);
+  try {
+    const browser = injector.get(DropboxSyncService);
+    await browser.connect();
+    await browser.previewRestore(nativeFile, rotated);
+    await browser.restore('replace');
+    check(browserNotes.includes('Initial தமிழ் संस्कृतम्'), 'Native-to-browser replacement');
+    browserNotes = ['Browser backup संस्कृतम्'];
+    revision++;
+    await browser.createBackup(rotated);
+    const [browserFile] = browser.history();
+    check(browserFile.id !== nativeFile.id, 'Browser backup did not become head');
+    await android.previewRestore(browserFile, rotated);
+    await android.restore('replace');
+    check((await fixture('local')).notes[0] === browserNotes[0], 'Browser-to-native replacement');
+  } finally {
+    injector.destroy();
+  }
+}
+
+async function firstProcess(app, sync) {
+  await negativeChecks();
+  await sync.connect();
+  const oldSession = sync.account().id;
+  await sync.setAndroidBackupPassword('create', password, password);
+  await sync.createBackup();
+  await sync.setAndroidBackupPassword('unlock', password);
+  check(sync.history().length >= 1 && sync.lastVerified(), 'Encrypted backup not verified');
+  const [original] = sync.history();
+  await fixture('write', { notes: ['Local change'] });
+  await sync.previewRestore(original, password);
+  check(sync.restoreReview().details.includes('1 incoming'), 'Missing preview details');
+  await sync.refresh();
+  await sync.restore('replace');
+  check((await fixture('local')).notes[0].startsWith('Initial'), 'Replacement did not commit');
+  await rejects(() => sync.restore('replace'), 'conflict');
+  await fixture('write', { notes: ['Merge me'] });
+  await sync.previewRestore(original, password);
+  await sync.restore('merge');
+  check((await fixture('local')).notes.length === 2, 'Merge did not commit');
+  await sync.previewRestore(original, password);
+  await fixture('write', { notes: ['Stale local'] });
+  await rejects(() => sync.restore('replace'), 'local-changed');
+  await sync.previewRestore(original, password);
+  await fixture('remoteEdit', { id: original.id });
+  await rejects(() => sync.restore('replace'), 'conflict');
+  await sync.refresh();
+  const [updated] = sync.history();
+  await sync.previewRestore(updated, password);
+  await fixture('rejectRestore');
+  await rejects(() => sync.restore('replace'), 'provider');
+  check((await fixture('local')).notes[0] === 'Stale local', 'Failed transaction did not roll back');
+  await sync.previewRestore(updated, password);
+  sync.dismissRestore();
+  await rejects(() => sync.restore('replace'), 'conflict');
+  await sync.connect();
+  check(sync.account().id !== oldSession, 'Session survived reauthorization');
+  await sync.previewRestore(updated, password);
+  await sync.restore('replace');
+  await sync.rotatePassword(password, rotated, rotated);
+  check(sync.passwordStatus() === 'READY', 'Rotation state was not refreshed');
+  await interop(app, sync, sync.history()[0]);
+  const review = await sync.androidAction('reviewReset', {});
+  check(review.willBackUpLocalData && review.files.length > 0 && !review.pending, 'Reset review');
+  await fixture('interruptDeletion');
+  await rejects(() => sync.androidAction('confirmReset', { ticket: review.ticket, consent: true,
+    password: recovered, confirmation: recovered }), 'network');
+  check(sync.androidControls().resetPending, 'Interrupted reset was not reflected immediately');
+  check((await fixture('list')).files.length > review.files.length, 'Reset did not save recovery before deletion');
+  await fixture('remoteEdit', { id: review.files[0].id });
+  await fixture('record', { session: sync.account().id });
+  output.textContent = 'DROPBOX_RESTART_REQUIRED';
+}
+
+async function afterProcessRestart(sync, oldSession) {
+  await sync.refresh();
+  check(sync.account() && sync.account().id !== oldSession, 'Cold start reused old session');
+  check(sync.androidControls().resetPending, 'Cold start lost interrupted reset');
+  await rejects(() => sync.androidAction('resumeReset', { consent: true }), 'conflict');
+  check(sync.androidControls().resetPending, 'Changed listing lost pending reset');
+  const review = await sync.androidAction('reviewReset', {});
+  check(review.pending && review.files.length > 0, 'Renewed review missing');
+  const result = await sync.androidAction('confirmReset', { ticket: review.ticket, consent: true });
+  check(result.recovery && !sync.androidControls().resetPending, 'Renewed reset did not finish');
+  await sync.refresh();
+  check(sync.history().length === 1, 'Only the verified recovery should remain');
+  await sync.previewRestore(result.recovery, recovered);
+  await sync.restore('replace');
+  check((await fixture('local')).notes[0] === 'Browser backup संस्कृतम्', 'Verified recovery payload');
+  output.textContent = 'DROPBOX_FIXTURE_PASS';
+}
+
+try {
+  const app = await createApplication();
+  const injector = createEnvironmentInjector(provideDropboxSync({ ...config, adapter: noJsAdapter }), app.injector);
+  const sync = injector.get(DropboxSyncService);
+  const { session } = await fixture('phase');
+  if (session) await afterProcessRestart(sync, session);
+  else await firstProcess(app, sync);
+} catch (error) {
+  output.textContent = 'DROPBOX_FIXTURE_FAIL ' + (error.code || error.message);
+  console.error(error);
+}
