@@ -80,22 +80,24 @@ class DemoNotes implements DropboxDataAdapter {
     }), () => inject(DemoDropbox)),
   ],
   template: `
-    <main>
+    <main [attr.data-demo-theme]="theme()">
       <h1>Dropbox Sync</h1>
       <p>Try backing up and restoring sample notes. This sandbox stores backups in memory and uses no Dropbox account.</p>
       <div class="workspace">
         <section aria-label="Sample notes">
           <h2>Sample notes</h2>
-          <label>Note <input [value]="draft()" (input)="draft.set($event.target.value)" maxlength="500"></label>
-          <button type="button" [disabled]="!draft().trim()" (click)="save()">{{ editing() ? 'Save note' : 'Add note' }}</button>
-          <ul>@for (note of demo.notes(); track note.id) {
-            <li><span>{{ note.text }}</span><div><button type="button" (click)="edit(note)">Edit</button>
-              <button type="button" (click)="demo.remove(note.id)">Delete</button></div></li>
+          <div class="note-editor">
+            <label>Note <input type="text" placeholder="Write a sample note" [value]="draft()" (input)="draft.set($event.target.value)" maxlength="500"></label>
+            <button class="primary" type="button" [disabled]="!draft().trim()" (click)="save()">{{ editing() ? 'Save note' : 'Add note' }}</button>
+          </div>
+          <ul class="note-list">@for (note of demo.notes(); track note.id) {
+            <li><span>{{ note.text }}</span><div class="note-actions"><button type="button" (click)="edit(note)">Edit</button>
+              <button class="danger" type="button" (click)="demo.remove(note.id)">Delete</button></div></li>
           }</ul>
-          <button type="button" [disabled]="!sync.account() || sync.operation()" (click)="simulateRemoteChange()">
+          <button class="simulate" type="button" [disabled]="!sync.account() || sync.operation()" (click)="simulateRemoteChange()">
             Simulate another device’s backup
           </button>
-          <h2>Theme playground</h2>
+          <h2 class="theme-heading">Theme playground</h2>
           <div class="controls">
             <label>Mode <select #mode (change)="changeMode(mode.value)">
               <option value="host">Host</option><option value="system">System</option>
@@ -106,7 +108,7 @@ class DemoNotes implements DropboxDataAdapter {
               <option value="#65428c">Purple</option><option value="#176c6a">Teal</option>
             </select></label>
             <label>Custom primary <input type="color" [value]="primary() || '#28684e'" (input)="primary.set($event.target.value)"></label>
-            <label>Corner radius <input type="range" min="0" max="32" [value]="radius()" (input)="radius.set($event.target.valueAsNumber)"></label>
+            <label>Corner radius ({{ radius() }}px) <input type="range" min="0" max="32" [value]="radius()" (input)="radius.set($event.target.valueAsNumber)"></label>
             <label>Language <select #locale (change)="language.set(locale.value)">
               <option value="en">English</option><option value="ta">Tamil</option><option value="sa">Sanskrit</option>
             </select></label>
@@ -125,17 +127,156 @@ class DemoNotes implements DropboxDataAdapter {
     </main>
   `,
   styles: `
-    main { max-width: 75rem; margin: auto; padding: clamp(1rem, 4vw, 2.5rem); }
-    h1 { margin: 0; }
+    :host { display: block; }
+    main {
+      --demo-bg: #f5f6f1;
+      --demo-surface: #fff;
+      --demo-alt: #eef1eb;
+      --demo-text: #17251e;
+      --demo-muted: #5f6c65;
+      --demo-border: #dde3dd;
+      --demo-control-border: #71877b;
+      --demo-primary: #28684e;
+      --demo-hover: #17523b;
+      --demo-on-primary: #fff;
+      --demo-soft: #e2efe8;
+      --demo-danger: #a94440;
+      --demo-danger-soft: #fbe7e5;
+      --demo-shadow: 0 10px 30px #23362d0c;
+      box-sizing: border-box;
+      max-width: 75rem;
+      margin: auto;
+      padding: clamp(1rem, 4vw, 2.5rem);
+      color-scheme: light;
+      color: var(--demo-text);
+      background: var(--demo-bg);
+      font: 400 1rem/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    main[data-demo-theme="dark"] {
+      color-scheme: dark;
+      --demo-bg: #101713;
+      --demo-surface: #17211c;
+      --demo-alt: #1f2c25;
+      --demo-text: #edf4ef;
+      --demo-muted: #a3b1a9;
+      --demo-border: #2e3d35;
+      --demo-control-border: #84998c;
+      --demo-primary: #65b890;
+      --demo-hover: #8fd0ae;
+      --demo-on-primary: #10291e;
+      --demo-soft: #203b2f;
+      --demo-danger: #efaaa5;
+      --demo-danger-soft: #472927;
+      --demo-shadow: none;
+    }
+    @media (prefers-color-scheme: dark) {
+      main[data-demo-theme="system"], main[data-demo-theme="host"] {
+        color-scheme: dark;
+        --demo-bg: #101713;
+        --demo-surface: #17211c;
+        --demo-alt: #1f2c25;
+        --demo-text: #edf4ef;
+        --demo-muted: #a3b1a9;
+        --demo-border: #2e3d35;
+        --demo-control-border: #84998c;
+        --demo-primary: #65b890;
+        --demo-hover: #8fd0ae;
+        --demo-on-primary: #10291e;
+        --demo-soft: #203b2f;
+        --demo-danger: #efaaa5;
+        --demo-danger-soft: #472927;
+        --demo-shadow: none;
+      }
+    }
+    h1 { margin: 0; font-size: clamp(1.65rem, 4vw, 2rem); line-height: 1.25; }
+    main > p { color: var(--demo-muted); margin: .5rem 0 1.5rem; }
+    h2 { font-size: 1.15rem; line-height: 1.35; margin: 0 0 1rem; font-weight: 650; }
     .workspace { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap: 1.5rem; align-items: start; }
-    .workspace > section { border: 1px solid #dde3dd; border-radius: 1rem; padding: 1rem; }
-    .controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .75rem; }
-    label { display: grid; gap: .25rem; }
-    input, button, select { font: inherit; min-height: 2.5rem; }
-    button { margin: .35rem .35rem 0 0; }
-    li { margin-bottom: .6rem; overflow-wrap: anywhere; }
-    pre { overflow: auto; }
+    .workspace > section {
+      min-width: 0;
+      border: 1px solid var(--demo-border);
+      border-radius: 1rem;
+      padding: clamp(1rem, 3vw, 1.5rem);
+      background: var(--demo-surface);
+      box-shadow: var(--demo-shadow);
+    }
+    .note-editor { display: grid; gap: .65rem; }
+    .note-editor > button { justify-self: end; }
+    label { display: grid; gap: .4rem; min-width: 0; font-size: .875rem; font-weight: 600; }
+    input, button, select { box-sizing: border-box; min-width: 0; font: inherit; color: inherit; }
+    input, select {
+      width: 100%;
+      min-height: 44px;
+      padding: .55rem .75rem;
+      border: 1px solid var(--demo-control-border);
+      border-radius: .6rem;
+      background: var(--demo-surface);
+      font-size: 1rem;
+      font-weight: 400;
+      accent-color: var(--demo-primary);
+    }
+    input::placeholder { color: var(--demo-muted); }
+    input:hover, select:hover { border-color: var(--demo-primary); }
+    select { cursor: pointer; }
+    input[type="color"] { padding: .3rem; cursor: pointer; }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: 0; border-radius: .3rem; }
+    input[type="color"]::-moz-color-swatch { border: 0; border-radius: .3rem; }
+    input[type="range"] { padding: 0; border: 0; background: transparent; cursor: pointer; }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: .55rem .9rem;
+      border: 1px solid var(--demo-control-border);
+      border-radius: .6rem;
+      background: var(--demo-alt);
+      color: var(--demo-text);
+      font-size: .9rem;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease;
+    }
+    button:not(:disabled):hover { background: var(--demo-soft); border-color: var(--demo-primary); }
+    button.primary { background: var(--demo-primary); color: var(--demo-on-primary); border-color: var(--demo-primary); }
+    button.primary:not(:disabled):hover { background: var(--demo-hover); border-color: var(--demo-hover); }
+    button.danger { color: var(--demo-danger); background: var(--demo-surface); border-color: var(--demo-danger); }
+    button.danger:not(:disabled):hover { color: var(--demo-danger); background: var(--demo-danger-soft); border-color: var(--demo-danger); }
+    button:disabled { color: var(--demo-muted); background: var(--demo-alt); border-color: var(--demo-border); cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--demo-primary); outline-offset: 2px; }
+    .note-list { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .65rem; }
+    .note-list li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .65rem;
+      padding: .75rem;
+      border: 1px solid var(--demo-border);
+      border-radius: .75rem;
+      background: var(--demo-alt);
+    }
+    .note-list li > span { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
+    .note-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .note-actions button { background: var(--demo-surface); }
+    .simulate { width: 100%; margin: 0; }
+    .theme-heading { margin: 1.5rem 0 1rem; padding-top: 1.25rem; border-top: 1px solid var(--demo-border); }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 1rem .75rem; align-items: start; }
+    pre {
+      margin: 1rem 0 0;
+      padding: .85rem;
+      border: 1px solid var(--demo-border);
+      border-radius: .6rem;
+      background: var(--demo-alt);
+      color: var(--demo-text);
+      overflow: auto;
+      font-size: .8rem;
+      line-height: 1.55;
+    }
     @media (max-width: 730px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
   `,
 })
 export class DropboxSyncDemoComponent {
