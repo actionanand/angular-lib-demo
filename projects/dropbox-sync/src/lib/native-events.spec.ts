@@ -27,6 +27,7 @@ beforeEach(() => {
   bridge.bridgePrivacy.mockResolvedValue({ private: true });
   TestBed.configureTestingModule({ providers: provideDropboxSync({
     appName: 'Native events', namespace: 'fixture', directory: '/test', prefix: 'Test',
+    showAndroidRetentionSettings: true,
     adapter: {
       async snapshot() { throw new Error('unused'); },
       async preview() { throw new Error('unused'); },
@@ -149,7 +150,7 @@ it('shows recovery copy details and hides incompatible controls while a reset is
   await panel.reviewPasswordReset();
   await fixture.whenStable();
   expect(host.querySelector('dialog')?.textContent).toContain('verified encrypted recovery backup');
-  expect(host.querySelector('dialog')?.textContent).toContain(backup.modifiedAt);
+  expect(host.querySelector('dialog')?.textContent).toContain(panel.formatDate(backup.modifiedAt));
   panel.dismiss();
 });
 
@@ -163,4 +164,28 @@ it('hides native account history when a refresh fails', async () => {
   await expect(sync.refresh()).rejects.toMatchObject({ code: 'network' });
   expect(sync.historyStale()).toBe(true);
   expect(sync.history()).toEqual([]);
+});
+
+it('keeps the native retention checkbox compact with a full-sized label target', async () => {
+  bridge.state.mockResolvedValueOnce(connected);
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  const panel = fixture.componentInstance;
+  await vi.waitFor(() => expect(panel.sync.account()).toEqual(account));
+  panel.openDialog('settings');
+  bridge.command.mockResolvedValueOnce({
+    maxBackupBytes: null, retentionCount: 3, showSize: false, showRetention: true,
+  });
+  await panel.loadPreferences();
+  await fixture.whenStable();
+
+  const host: HTMLElement = fixture.nativeElement;
+  const label = host.querySelector<HTMLLabelElement>('dialog label.checkbox')!;
+  const checkbox = label.querySelector('input')!;
+  expect(checkbox.getBoundingClientRect().width).toBe(19);
+  expect(checkbox.getBoundingClientRect().height).toBe(19);
+  expect(label.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  expect(checkbox.checked).toBe(false);
+  label.click();
+  expect(panel.retentionConsent()).toBe(true);
+  panel.dismiss();
 });

@@ -160,6 +160,10 @@ class NgArDropboxSyncPlugin : Plugin() {
             .put("historyStale", !verified || state.backupListStale || resetPending)
             .put("lastVerified", if (verified) state.lastSuccessAt?.let { Instant.ofEpochMilli(it).toString() }
                 ?: JSONObject.NULL else JSONObject.NULL)
+            .put("lastAttempted", if (verified) state.lastAttemptAt?.let { Instant.ofEpochMilli(it).toString() }
+                ?: JSONObject.NULL else JSONObject.NULL)
+            .put("lastRestored", if (verified) state.lastRestoredAt?.let { Instant.ofEpochMilli(it).toString() }
+                ?: JSONObject.NULL else JSONObject.NULL)
             .put("schedule", JSObject().put("frequency", schedule.frequency.name.lowercase(Locale.ROOT))
                 .put("time", schedule.time.toString()).put("weekday", schedule.weekday.value)
                 .put("network", schedule.network.name.lowercase(Locale.ROOT)))
@@ -267,7 +271,7 @@ class NgArDropboxSyncPlugin : Plugin() {
         try {
             when (val limits = sync.backupPreferences()) {
                 is SyncResult.Failure -> return@withSync reject(call, limits)
-                is SyncResult.Success -> if (limits.value.maxBackupBytes?.let { length > it } == true) {
+                is SyncResult.Success -> if (configDecodedLimit(sync, limits.value.maxBackupBytes)?.let { length > it } == true) {
                     return@withSync call.reject("Snapshot exceeds native backup limit", "TOO_LARGE")
                 }
             }
@@ -357,6 +361,9 @@ class NgArDropboxSyncPlugin : Plugin() {
                     requested.optString("prefix") != config.backupFilePrefix ||
                     requested.optString("extension") != config.backupFileExtension ||
                     requested.optBoolean("passwordProtection") != config.passwordProtectionEnabled ||
+                    requested.optBoolean("compressionEnabled") != config.compressionEnabled ||
+                    (if (requested.isNull("maxDecodedBackupBytes")) null else requested.optLong("maxDecodedBackupBytes", -1L))
+                        != config.maxDecodedBackupBytes ||
                     (if (requested.isNull("retentionCount")) null else requested.optInt("retentionCount", Int.MIN_VALUE))
                         != config.retentionCount ||
                     requested.optString("retentionScope") != config.retentionScope.name ||
@@ -408,6 +415,9 @@ class NgArDropboxSyncPlugin : Plugin() {
             }
         }
     }
+
+    private fun configDecodedLimit(sync: DropboxSync<*>, storedLimit: Long?): Long? =
+        sync.config.maxDecodedBackupBytes ?: storedLimit.takeUnless { sync.config.compressionEnabled }
 
     private fun prepared(namespace: String): PreparedSnapshotStore? =
         (context.applicationContext as? DropboxSyncHost)?.preparedDropboxSnapshots(namespace)

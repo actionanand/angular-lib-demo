@@ -23,7 +23,8 @@ interface Ticket { readonly ticket: string; }
 export interface NativeRequests {
   check: Record<string, never>;
   keepLocal: Ticket & Consent;
-  preview: { fileId: string; revision: string; password?: string };
+  preview: { fileId: string; revision: string; contentHash?: string; password?: string; current?: boolean };
+  unlockHead: { fileId: string; revision: string; contentHash: string; password: string };
   autoOffer: { fileId: string; revision: string };
   restore: Ticket & Consent & { mode: 'replace' | 'merge' };
   dismiss: Ticket;
@@ -42,13 +43,15 @@ export interface NativeResults {
     ticket: string | null; details?: RestoreReview | null };
   keepLocal: { uploaded: BackupEntry | null; cleanupWarning: string | null };
   preview: RestoreReview & Ticket & { details: readonly string[]; canReplace: boolean; file?: BackupEntry };
+  unlockHead: void;
   autoOffer: { offered: boolean };
   restore: { changed: boolean; summary: string; localChangesPending: boolean; syncBaselineRecorded?: boolean | null };
   dismiss: void;
   reviewReset: Ticket & { accountName: string; files: readonly BackupEntry[]; willBackUpLocalData: boolean; pending: boolean };
   confirmReset: { recovery: BackupEntry | null };
   resumeReset: { recovery: BackupEntry | null };
-  validatePassword: { characterCount: number; failures: readonly string[] };
+  validatePassword: { characterCount: number; failures: readonly string[]; rules?: readonly string[];
+    minimumLength?: number | null; maximumLength?: number | null };
   abandonUpload: void;
   preferences: NativePreferences;
   retention: NativePreferences;

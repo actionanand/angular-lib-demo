@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { BackupEntry, DropboxDataAdapter, DropboxSyncError } from './contracts';
 import { DropboxSyncService, foregroundSlot, provideDropboxSync } from './dropbox-sync.service';
 import { MockDropboxTransport } from './mock-transport';
 import { dropboxContentHash } from './protocol';
 
-function setup(remote = new MockDropboxTransport(), protectedBackups = false) {
+function setup(remote = new MockDropboxTransport(), protectedBackups = false, memoryJournal = false) {
   let revision = 1;
   let value = 'first';
   const change = (text: string) => { value = text; revision++; };
@@ -22,7 +23,7 @@ function setup(remote = new MockDropboxTransport(), protectedBackups = false) {
   TestBed.configureTestingModule({ providers: provideDropboxSync({
     appName: 'Backup regression', namespace: 'test', directory: '/test', prefix: 'Test',
     adapter, passwordProtection: protectedBackups,
-  }, remote) });
+  }, remote, { memoryJournal }) });
   return { service: TestBed.inject(DropboxSyncService), remote, change, value: () => value };
 }
 
@@ -59,6 +60,74 @@ it('rotates after authenticating the previous head and preserves the old recover
   expect(service.history().length).toBe(2);
   await service.previewRestore(original, 'Saffron meadow quiet');
   expect(service.restoreReview()?.summary).toBe('first');
+  await expect(service.previewRestore(original, 'Saffron meadow quiet', true)).rejects.toMatchObject({ code: 'conflict' });
+  await service.previewRestore(service.history()[0]);
+  expect(service.restoreReview()?.summary).toBe('first');
+});
+
+it('scopes the browser password to host access and preserves the selected schedule on lock', async () => {
+  const { service } = setup(undefined, true);
+  await service.connect();
+  const password = 'Saffron meadow quiet';
+  await service.setBrowserSessionPassword(password, password);
+  expect(service.history()).toHaveLength(0);
+  await service.createBackup();
+  await service.previewRestore(service.history()[0]);
+  const schedule = { frequency: 'weekly', time: '04:10', weekday: 2, network: 'connected' } as const;
+  service.setForegroundSchedule(schedule);
+  service.setHostAccess(false);
+  expect(service.account()).toBeNull();
+  expect(service.restoreReview()).toBeNull();
+  expect(service.hasSessionPassword()).toBe(false);
+  expect(service.schedule()).toEqual(schedule);
+  await expect(service.createBackup()).rejects.toMatchObject({ code: 'disconnected' });
+  service.setHostAccess(true);
+  await service.refresh();
+  await expect(service.previewRestore(service.history()[0])).rejects.toMatchObject({ code: 'password-required' });
+});
+
+it('offers the verified journal head for unlock on reconnect without repeating a dismissed review', async () => {
+  const { service, remote } = setup(undefined, true, true);
+  const password = 'Saffron meadow quiet';
+  const upload = vi.spyOn(remote, 'create');
+  await service.connect();
+  expect(service.claimHeadReview()).toBeUndefined();
+  await service.createBackup(password, password);
+  const [head] = service.history();
+  expect(service.claimHeadReview()).toBeUndefined();
+  await service.disconnect();
+  await service.connect();
+  expect(service.claimHeadReview()).toEqual(head);
+  await expect(service.previewRestore(head, undefined, true)).rejects.toMatchObject({ code: 'password-required' });
+  await service.previewRestore(head, password, true);
+  await service.previewRestore(head, undefined, true);
+  service.dismissRestore();
+  expect(service.claimHeadReview()).toBeUndefined();
+  expect(upload).toHaveBeenCalledTimes(1);
+});
+
+it('resumes the selected foreground schedule once on visibility return', async () => {
+  const { service, remote } = setup();
+  await service.connect();
+  const create = vi.spyOn(remote, 'create');
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  try {
+    const schedule = { frequency: 'daily', time: '00:00', weekday: 3, network: 'connected' } as const;
+    service.setForegroundSchedule(schedule);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(create).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(service.history()).toHaveLength(1));
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(service.schedule()).toEqual(schedule);
+  } finally {
+    visibility.mockRestore();
+  }
 });
 
 it('requires the exact reviewed head and keeps previous history when resolving a conflict', async () => {

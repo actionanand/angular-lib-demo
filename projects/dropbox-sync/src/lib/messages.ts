@@ -1,7 +1,39 @@
 import { SyncErrorCode } from './contracts';
 
 export const syncMessages = {
-  settings: ["Schedule settings","அட்டவணை அமைப்புகள்","समयसारणि-सेटिङ्ग्स्"],
+  statusConnected: ['Connected', 'இணைக்கப்பட்டது', 'संयोजितम्'],
+  statusDisconnected: ['Disconnected', 'இணைக்கப்படவில்லை', 'असंयोजितम्'],
+  protectionEnabled: ['Password protection enabled', 'கடவுச்சொல் பாதுகாப்பு இயக்கப்பட்டுள்ளது', 'गुप्तशब्दरक्षा सक्रियास्ति'],
+  connectHelp: ['Connect Dropbox to create and restore backups. Password protection depends on your app settings.',
+    'காப்புப்பிரதிகளை உருவாக்கவும் மீட்டெடுக்கவும் Dropbox உடன் இணையுங்கள். கடவுச்சொல் பாதுகாப்பு செயலி அமைப்புகளைப் பொறுத்தது.',
+    'सञ्चयप्रतयः निर्मातुं पुनःस्थापयितुं च Dropbox संयोजयन्तु। गुप्तशब्दरक्षा अनुप्रयोगस्य विन्यासाधीना।'],
+  hostLocked: ['Unlock the app to access Dropbox Sync.', 'Dropbox ஒத்திசைவைப் பயன்படுத்த செயலியைத் திறக்கவும்.', 'Dropbox समन्वयाय अनुप्रयोगम् उद्घाटयन्तु।'],
+  lastAttempt: ['Last attempt', 'கடைசி முயற்சி', 'अन्तिमः प्रयासः'],
+  lastRestore: ['Last restore', 'கடைசி மீட்டமைப்பு', 'अन्तिमं पुनःस्थापनम्'],
+  latest: ['Latest', 'சமீபத்தியது', 'नवीनतमा'],
+  unknownDate: ['Date unavailable', 'தேதி கிடைக்கவில்லை', 'दिनाङ्कः अनुपलब्धः'],
+  settingsUnavailable: ['Connect Dropbox to edit backup settings.', 'காப்புப்பிரதி அமைப்புகளை மாற்ற Dropbox உடன் இணையுங்கள்.', 'सञ्चयविन्यासं परिवर्तयितुं Dropbox संयोजयन्तु।'],
+  readOnly: ['Your app permits preview only.', 'உங்கள் செயலியில் முன்னோட்டம் மட்டுமே அனுமதிக்கப்படுகிறது.', 'अनुप्रयोगे पूर्वावलोकनमेव अनुमतम्।'],
+  setupHelp: ['Keep the password somewhere safe. You will need it to restore this backup.',
+    'கடவுச்சொல்லைப் பாதுகாப்பாக வையுங்கள். இந்தக் காப்புப்பிரதியை மீட்டெடுக்க அது தேவைப்படும்.',
+    'गुप्तशब्दं सुरक्षितस्थाने रक्षन्तु। अस्याः सञ्चयप्रतेः पुनःस्थापनाय सः आवश्यकः।'],
+  unlockHelp: ['Enter the original password for this backup.', 'இந்தக் காப்புப்பிரதியின் அசல் கடவுச்சொல்லை உள்ளிடவும்.', 'अस्याः सञ्चयप्रतेः मूलगुप्तशब्दं लिखन्तु।'],
+  disconnectHelp: ['Disconnect this device from Dropbox. Existing Dropbox backups remain available.',
+    'இந்தச் சாதனத்தின் Dropbox இணைப்பைத் துண்டிக்கவும். ஏற்கனவே உள்ள காப்புப்பிரதிகள் Dropbox இல் தொடரும்.',
+    'अस्य उपकरणस्य Dropbox सम्बन्धं विच्छिन्दन्तु। विद्यमानाः सञ्चयप्रतयः Dropbox मध्ये तिष्ठन्ति।'],
+  workingBackup: ['Checking and backing up', 'சரிபார்த்துக் காப்பெடுக்கிறது', 'परीक्षणं सञ्चयनं च प्रचलति'],
+  workingPreview: ['Verifying selected backup', 'தேர்ந்த காப்புப்பிரதியைச் சரிபார்க்கிறது', 'चिता सञ्चयप्रतिः सत्याप्यते'],
+  workingRestore: ['Restoring backup', 'காப்புப்பிரதியை மீட்டெடுக்கிறது', 'सञ्चयप्रतिः पुनःस्थाप्यते'],
+  workingConnection: ['Checking Dropbox connection', 'Dropbox இணைப்பைச் சரிபார்க்கிறது', 'Dropbox सम्बन्धः परीक्ष्यते'],
+  showNew: ['Show new password', 'புதிய கடவுச்சொல்லைக் காட்டு', 'नूतनगुप्तशब्दं दर्शयन्तु'],
+  hideNew: ['Hide new password', 'புதிய கடவுச்சொல்லை மறை', 'नूतनगुप्तशब्दं गोपयन्तु'],
+  showConfirm: ['Show confirmation password', 'உறுதிப்படுத்தும் கடவுச்சொல்லைக் காட்டு', 'पुष्टिगुप्तशब्दं दर्शयन्तु'],
+  hideConfirm: ['Hide confirmation password', 'உறுதிப்படுத்தும் கடவுச்சொல்லை மறை', 'पुष्टिगुप्तशब्दं गोपयन्तु'],
+  met: ['Met', 'பூர்த்தியானது', 'पूर्णम्'],
+  match: ['Passwords match', 'கடவுச்சொற்கள் பொருந்துகின்றன', 'गुप्तशब्दौ समानौ'],
+  mismatch: ['Passwords differ', 'கடவுச்சொற்கள் பொருந்தவில்லை', 'गुप्तशब्दौ भिन्नौ'],
+  permissionError: ['Dropbox denied access to this operation.', 'இந்தச் செயலைச் செய்ய Dropbox அனுமதிக்கவில்லை.', 'Dropbox अस्य कार्यस्य अनुमतिं न दत्तवान्।'],
+  settings: ["Settings","அமைப்புகள்","विन्यासः"],
   frequency: ["Frequency","அடிக்கடி","आवृत्तिः"],
   manual: ["Manual","கைமுறை","हस्तचालितम्"],
   off: ["Off","நிறுத்தப்பட்டது","निष्क्रियम्"],
@@ -37,7 +69,7 @@ export const syncMessages = {
   abandon: ["Abandon pending upload","நிலுவைப் பதிவேற்றத்தைக் கைவிடு","अपूर्णम् आरोहणं त्यजन्तु"],
   abandonWarning: ["This clears the local recovery record for the interrupted upload. Review the remote history first.","தடைப்பட்ட பதிவேற்றத்தின் உள்ளூர் மீட்புப் பதிவு அழிக்கப்படும். முதலில் தொலைதூர வரலாற்றைச் சரிபார்க்கவும்.","अवरुद्धारोहणस्य स्थानीयपुनर्प्राप्तिलेखः अपसार्यते। प्रथमं दूरस्थवृत्तान्तं समीक्षन्ताम्।"],
   "title": [
-    "Dropbox backup",
+    "Dropbox Sync",
     "Dropbox காப்புப்பிரதி",
     "Dropbox सञ्चयप्रतिः"
   ],
@@ -267,6 +299,7 @@ export type SyncMessage = keyof typeof syncMessages;
 export type SyncLanguage = 'en' | 'ta' | 'sa';
 
 export const errorKeys: Record<SyncErrorCode, SyncMessage> = {
+  permission: 'permissionError',
   configuration: 'configuration', disconnected: 'disconnected', authorization: 'disconnected',
   'authorization-cancelled': 'cancelled', network: 'provider', provider: 'provider', 'too-large': 'tooLarge',
   'invalid-backup': 'wrong', 'unsupported-encryption': 'unsupported', 'password-required': 'required',

@@ -37,13 +37,16 @@ internal class NativeReviews {
                 if (call.getBoolean("consent") != true) return invalid(call)
                 result(call, sync.keepLocal(ticket), ::outcome)
             }
-            "preview", "autoOffer" -> {
-                if (!host.allowsDropboxRestore(namespace)) return unavailable(call)
+            "preview", "autoOffer", "unlockHead" -> {
+                if (action != "unlockHead" && !host.allowsDropboxRestore(namespace)) return unavailable(call)
                 val id = call.getString("fileId")
                 val revision = call.getString("revision")
                 val files = sync.listBackups()
                 if (files is SyncResult.Failure) return reject(call, files)
-                val file = (files as SyncResult.Success).value.firstOrNull { it.id == id && it.revision == revision }
+                val hash = call.getString("contentHash")
+                val file = (files as SyncResult.Success).value.firstOrNull {
+                    it.id == id && it.revision == revision && (hash == null || it.contentHash == hash)
+                }
                     ?: return invalid(call)
                 if (action == "autoOffer") {
                     call.resolve(JSObject().put("offered", sync.claimAutomaticRestoreOffer(file)))
@@ -52,8 +55,16 @@ internal class NativeReviews {
                 if (call.data.has("password") && !privateBridge) return unavailable(call)
                 val password = call.getString("password")?.toCharArray()
                 try {
+                    if (action == "unlockHead") {
+                        if (password == null || hash == null) return invalid(call)
+                        result(call, sync.unlockBackupPassword(password, file)) { JSObject() }
+                        return
+                    }
                     restores.remove(namespace)?.let { sync.dismissRestore(it.value) }
-                    result(call, sync.previewRestore(file, password)) { ticket ->
+                    val preview = if (call.getBoolean("current") == true) {
+                        if (password == null) sync.previewCurrentRestore(file) else sync.previewCurrentRestore(file, password)
+                    } else sync.previewRestore(file, password)
+                    result(call, preview) { ticket ->
                         val review = Review(UUID.randomUUID().toString(), ticket)
                         restores[namespace] = review
                         previewJson(ticket.preview).put("ticket", review.id).put("file", backupJson(ticket.file))
@@ -121,7 +132,10 @@ internal class NativeReviews {
                 try {
                     val policy = sync.validateNewBackupPassword(password)
                     call.resolve(JSObject().put("characterCount", policy.characterCount)
-                        .put("failures", JSArray(policy.failures.map { it.name })))
+                        .put("failures", JSArray(policy.failures.map { it.name }))
+                        .put("rules", JSArray(sync.passwordPolicy.configuredRules(sync.config.minimumPasswordLength).map { it.name }))
+                        .put("minimumLength", sync.passwordPolicy.minimumLength ?: JSONObject.NULL)
+                        .put("maximumLength", sync.passwordPolicy.maximumLength ?: JSONObject.NULL))
                 } finally { password.fill('\u0000') }
             }
             "abandonUpload" -> {

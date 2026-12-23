@@ -1,241 +1,281 @@
 <section class="panel" [attr.aria-label]="text('title')">
   <header>
-    <span class="badge"><svg lucideCloudBackup aria-hidden="true"></svg></span>
-    <div><h2>{{ text('title') }}</h2><p>{{ text('subtitle') }}</p></div>
+    <div>
+      <h2>{{ text('title') }}</h2>
+      <span class="status" [class.connected]="!!sync.account()">{{ text(sync.account() ? 'statusConnected' : 'statusDisconnected') }}</span>
+    </div>
+    <button class="icon" type="button" [attr.aria-label]="text('settings')" [disabled]="!sync.hostAccess() || !!sync.operation()"
+      (click)="openDialog('settings')"><svg lucideSettings aria-hidden="true"></svg></button>
   </header>
+
   @if (sync.account(); as account) {
-    <dl><div><dt>Dropbox</dt><dd>{{ account.name }}</dd></div>
-      <div><dt>{{ text('folder') }}</dt><dd>{{ sync.config.directory }}</dd></div>
-      <div><dt>{{ text('verified') }}</dt><dd>{{ sync.lastVerified() ?? text('unknown') }}</dd></div>
+    <div class="account">
+      <strong [title]="account.name">{{ account.name }}</strong>
+      @if (sync.config.passwordProtection || sync.passwordStatus() === 'READY' || sync.hasSessionPassword()) {
+        <span class="protection"><svg lucideShieldCheck aria-hidden="true"></svg>{{ text('protectionEnabled') }}</span>
+      }
+    </div>
+    <dl>
+      <div><dt>{{ text('verified') }}</dt><dd>{{ sync.lastVerified() ? formatDate(sync.lastVerified()!) : text('unknown') }}</dd></div>
+      @if (sync.lastAttempted(); as attempted) { <div><dt>{{ text('lastAttempt') }}</dt><dd>{{ formatDate(attempted) }}</dd></div> }
+      @if (sync.lastRestored(); as restored) { <div><dt>{{ text('lastRestore') }}</dt><dd>{{ formatDate(restored) }}</dd></div> }
     </dl>
-  }
-  <div class="actions">
-    @if (sync.account()) {
+    <div class="actions">
       @if (!sync.androidControls().resetPending) {
-      <button type="button" class="primary" [disabled]="sync.operation()" (click)="perform(() => sync.syncNow(password() || undefined, browserConfirmation()))">
-        <svg lucideRefreshCw aria-hidden="true"></svg>{{ text('sync') }}
-      </button>
-      <button type="button" [disabled]="sync.operation()" (click)="perform(() => sync.createBackup(password() || undefined, browserConfirmation()))">
-        <svg lucideCloudBackup aria-hidden="true"></svg>{{ text('backup') }}
-      </button>
-      }
-      <button type="button" [disabled]="sync.operation()" (click)="perform(() => disconnect())">
-        <svg lucideUnplug aria-hidden="true"></svg>{{ text('disconnect') }}
-      </button>
-    } @else {
-      <button type="button" class="primary" [disabled]="sync.operation()" (click)="perform(() => sync.connect())">
-        <svg lucideLink aria-hidden="true"></svg>{{ text('connect') }}
-      </button>
-    }
-    <button type="button" [disabled]="sync.operation()" (click)="perform(() => sync.refresh())">
-      <svg lucideRefreshCw aria-hidden="true"></svg>{{ text('refresh') }}
-    </button>
-    @if (sync.operation()) {
-      <button type="button" (click)="sync.cancel()"><svg lucideX aria-hidden="true"></svg>{{ text('cancel') }}</button>
-    }
-  </div>
-  @if (sync.account() && !sync.androidControls().resetPending && (sync.capabilities.browserPassword || androidPassword())) {
-    <label class="password">{{ text('password') }}
-      <span class="field">
-        <input [type]="passwordVisible() ? 'text' : 'password'" [value]="password()" maxlength="2048"
-          autocomplete="off" (input)="password.set($event.target.value)" />
-        <button type="button" (click)="passwordVisible.update(value => !value)"
-          [attr.aria-label]="text(passwordVisible() ? 'hide' : 'show')">
-          @if (passwordVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
-          @else { <svg lucideEye aria-hidden="true"></svg> }
+        <button type="button" class="primary" [disabled]="sync.operation()" (click)="perform(() => requestBackup(false))">
+          <svg lucideRefreshCw aria-hidden="true"></svg>{{ text('sync') }}
         </button>
-      </span>
-    </label>
-    @if (sync.capabilities.browserPassword && password()) {
-      <label>{{ text('confirm') }}
-        <input type="password" autocomplete="new-password" [value]="browserConfirmation()"
-          (input)="browserConfirmation.set($event.target.value)" />
-      </label>
-    }
-    @if (androidPassword()) {
-      @if (sync.passwordStatus() === 'NOT_CONFIGURED') {
-        <button type="button" [disabled]="sync.operation()" (click)="openDialog('setup')">{{ text('setup') }}</button>
+        <button type="button" [disabled]="sync.operation()" (click)="perform(() => requestBackup(true))">
+          <svg lucideCloudBackup aria-hidden="true"></svg>{{ text('backup') }}
+        </button>
       }
-      @if (sync.passwordStatus() === 'REQUIRED' || (sync.passwordStatus() === 'NOT_CONFIGURED' && sync.history().length)) {
-        <button type="button" [disabled]="sync.operation() || !password()"
-          (click)="perform(() => unlock())">{{ text('unlock') }}</button>
-      }
-    }
-    @if ((sync.capabilities.browserPassword && sync.history().length) || (androidPassword() && sync.passwordStatus() === 'READY')) {
-      <button type="button" [disabled]="sync.operation()" (click)="openDialog('rotation')">{{ text('rotate') }}</button>
-    }
+      <button type="button" class="icon refresh" [disabled]="sync.operation()" [attr.aria-label]="text('refresh')" (click)="perform(() => refresh())">
+        <svg lucideRefreshCw aria-hidden="true"></svg>
+      </button>
+    </div>
+  } @else {
+    <div class="connection">
+      <svg lucideCloudBackup aria-hidden="true"></svg>
+      <p>{{ text(sync.hostAccess() ? 'connectHelp' : 'hostLocked') }}</p>
+      <button type="button" class="primary" [disabled]="sync.operation() || !sync.hostAccess() || sync.config.enabled === false"
+        (click)="perform(() => connect())"><svg lucideLink aria-hidden="true"></svg>{{ text('connect') }}</button>
+    </div>
   }
-  @if (sync.account() && sync.androidControls().reset) {
-    <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewPasswordReset())">
-      {{ text(sync.androidControls().resetPending ? 'filesAgain' : 'forgot') }}
-    </button>
-    @if (sync.androidControls().resetPending) {
-      <button type="button" [disabled]="sync.operation()" (click)="openDialog('resume')">{{ text('resume') }}</button>
-    }
-  }
-  @if (sync.account() && !sync.androidControls().resetPending &&
-      (sync.capabilities.foregroundScheduling || sync.capabilities.backgroundScheduling)) {
-    <details>
-      <summary>{{ text('settings') }}</summary>
-      <label>{{ text('frequency') }}
-        <select #frequency [value]="scheduleDraft().frequency" (change)="setFrequency(frequency.value)">
-          <option value="off">{{ text('off') }}</option><option value="manual">{{ text('manual') }}</option>
-          <option value="daily">{{ text('daily') }}</option><option value="weekly">{{ text('weekly') }}</option>
-        </select>
-      </label>
-      @if (scheduleDraft().frequency === 'daily' || scheduleDraft().frequency === 'weekly') {
-        <label>{{ text('time') }}
-          <input #timeInput type="time" [value]="scheduleDraft().time" (input)="setDraftTime(timeInput.value)" />
-        </label>
-        @if (scheduleDraft().frequency === 'weekly') {
-          <label>{{ text('weekday') }} (1–7)
-            <input #weekdayInput type="number" min="1" max="7" [value]="scheduleDraft().weekday"
-              (input)="setDraftWeekday(weekdayInput.valueAsNumber)" />
-          </label>
+
+  @if (sync.transferProgress() || sync.operation() || sync.pendingChanges()) {
+    <div class="progress" aria-live="polite">
+      @if (sync.transferProgress(); as progress) {
+        @if (progress.total > 0) {
+          <span class="ring" [style.--ds-progress]="(progress.bytes * 100 / progress.total) + '%'" aria-hidden="true"></span>
+          <span>{{ text(busyLabel()) }} {{ (progress.bytes * 100 / progress.total).toFixed(0) }}%</span>
         }
+      } @else if (sync.operation()) {
+        <span class="ring indeterminate" aria-hidden="true"></span><span>{{ text(busyLabel()) }}</span>
+      } @else { <span>{{ text('pending') }}</span> }
+      @if (sync.operation() === 'backup' || sync.operation() === 'preview') {
+        <button class="icon" type="button" [attr.aria-label]="text('cancel')" (click)="sync.cancel()">
+          <svg lucideX aria-hidden="true"></svg>
+        </button>
       }
-      @if (sync.capabilities.backgroundScheduling) {
-        <label>{{ text('network') }}
-          <select #network [value]="scheduleDraft().network" (change)="setNetwork(network.value)">
-            <option value="connected">{{ text('connected') }}</option><option value="wifi">{{ text('wifi') }}</option>
-            <option value="unmetered">{{ text('unmetered') }}</option>
-          </select>
-        </label>
-      }
-      <button type="button" [disabled]="sync.operation()" (click)="perform(() => saveSchedule())">{{ text('save') }}</button>
-    </details>
+    </div>
   }
-  @if (sync.account() && sync.platform === 'android' && !sync.androidControls().resetPending &&
-      (sync.config.showAndroidSizeSettings || sync.config.showAndroidRetentionSettings)) {
-    <button type="button" [disabled]="sync.operation()" (click)="perform(() => loadPreferences())">{{ text('limits') }}</button>
-    @if (preferences(); as limits) {
-      @if (limits.showSize && sync.config.showAndroidSizeSettings) {
-        <label>{{ text('size') }}<input type="number" min="1" [value]="sizeDraft()" (input)="sizeDraft.set($event.target.value)" /></label>
-        <button type="button" [disabled]="sync.operation()" (click)="perform(() => saveSize())">{{ text('save') }}</button>
-      }
-      @if (limits.showRetention && sync.config.showAndroidRetentionSettings) {
-        <label>{{ text('retention') }}<input type="number" min="1" [value]="retentionDraft()" (input)="retentionDraft.set($event.target.value)" /></label>
-        <label><input type="checkbox" [checked]="retentionConsent()" (change)="retentionConsent.set($event.target.checked)" />
-          {{ text('retentionWarning') }}</label>
-        <button type="button" [disabled]="!retentionConsent() || sync.operation()" (click)="perform(() => saveRetention())">{{ text('save') }}</button>
-      }
+
+  @if (!dialogVisible() && errorText(); as error) {
+    <p class="error" role="alert">{{ error }}</p>
+    @if (sync.error() === 'network' || sync.error() === 'provider') {
+      <button type="button" [disabled]="sync.operation()" (click)="perform(() => refresh())">{{ text('refresh') }}</button>
     }
   }
-  <div aria-live="polite">
-    @if (sync.transferProgress(); as progress) {
-      @if (progress.total > 0) {
-        <p><progress [max]="progress.total" [value]="progress.bytes" [attr.aria-label]="text('busy')"></progress>
-          {{ (progress.bytes * 100 / progress.total).toFixed(0) }}% · {{ progress.bytes }} / {{ progress.total }} {{ text('bytes') }}</p>
-      }
-    } @else if (sync.operation()) { <p><progress [attr.aria-label]="text('busy')"></progress> {{ text('busy') }}</p> }
-    @if (sync.pendingChanges()) { <p>{{ text('pending') }}</p> }
-  </div>
-  @if (errorText(); as error) { <p class="error" role="alert">{{ error }}</p> }
-  @if (sync.error() === 'conflict' && sync.capabilities.hostRestore) {
-    @if (sync.history()[0]; as head) {
-      <button type="button" (click)="perform(() => reviewLocal(head))">{{ text('keep') }}</button>
-    }
+  @if (sync.androidControls().resetPending) {
+    <div class="actions">
+      <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewPasswordReset())">{{ text('filesAgain') }}</button>
+      <button type="button" [disabled]="sync.operation()" (click)="openDialog('resume')">{{ text('resume') }}</button>
+    </div>
   }
-  @if (sync.error() === 'conflict' && sync.platform === 'android' && sync.account() && !sync.androidControls().resetPending) {
-    <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewAndroidConflict())">{{ text('keep') }}</button>
+  @if (sync.error() === 'conflict' && !sync.androidControls().resetPending) {
+    @if (sync.capabilities.hostRestore) {
+      @if (sync.history()[0]; as head) {
+        <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewLocal(head))">{{ text('keep') }}</button>
+      }
+    } @else if (sync.platform === 'android' && sync.account()) {
+      <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewAndroidConflict())">{{ text('keep') }}</button>
+    }
   }
   @if (sync.error() === 'pending-upload' && sync.account() && !sync.androidControls().resetPending) {
     <button type="button" [disabled]="sync.operation()" (click)="openDialog('abandon')">{{ text('abandon') }}</button>
   }
-  <section class="history" [attr.aria-label]="text('history')">
-    <h3>{{ text('history') }}</h3>
-    @if (sync.history().length) {
-      <ul>
-        @for (file of sync.history(); track file.id) {
-          <li><div><strong>{{ file.path }}</strong><small>{{ file.modifiedAt }}</small></div>
-          @if (sync.capabilities.hostRestore || (sync.androidControls().restore && !sync.androidControls().resetPending)) {
-            <button type="button" [disabled]="sync.operation()" (click)="perform(() => review(file))">
-              <svg lucideDownload aria-hidden="true"></svg>{{ text('preview') }}
-            </button>
-          }</li>
-        }
-      </ul>
-    } @else { <p>{{ text(sync.historyStale() && sync.account() ? 'stale' : 'empty') }}</p> }
-  </section>
-  @if (sync.capabilities.hostRestore) { <footer>{{ text('closed') }}</footer> }
 
-  <dialog #dialog (cancel)="dismiss()" [attr.aria-label]="text(reviewTitle())">
-    @switch (screen()) {
-      @case ('restore') {
-        <h3>{{ text('preview') }}</h3><p>{{ text('warning') }}</p>
-        @if (sync.restoreFile(); as file) { <p>{{ file.path }} · {{ file.modifiedAt }} · {{ file.size }} {{ text('bytes') }}</p> }
-        @if (sync.restoreReview(); as review) {
-          <p>{{ review.summary }}</p>
-          @if (review.details?.length) {
-            <ul>@for (detail of review.details; track $index) { <li>{{ detail }}</li> }</ul>
+  @if (sync.account()) {
+    <section class="history" [attr.aria-label]="text('history')">
+      <h3>{{ text('history') }}</h3>
+      @if (sync.history().length) {
+        <ul class="history-list">
+          @for (file of sync.history(); track file.id; let first = $first) {
+            <li>
+              @if (sync.capabilities.hostRestore || (sync.androidControls().restore && !sync.androidControls().resetPending)) {
+                <button class="history-row" type="button" [disabled]="sync.operation()" [title]="file.path" (click)="perform(() => review(file))">
+                  <span><strong>{{ formatDate(file.modifiedAt) }}</strong><small>{{ formatSize(file.size) }} · {{ file.path.split('.').at(-1) }} @if (first) { · {{ text('latest') }} }</small></span>
+                  <svg lucideChevronRight aria-hidden="true"></svg>
+                </button>
+              } @else {
+                <div class="history-row" [title]="file.path"><span>{{ formatDate(file.modifiedAt) }}<small>{{ formatSize(file.size) }}</small></span></div>
+              }
+            </li>
           }
+        </ul>
+      } @else { <p>{{ text(sync.historyStale() ? 'stale' : 'empty') }}</p> }
+    </section>
+  }
+
+  <dialog #dialog (cancel)="$event.preventDefault(); dismiss()" [attr.aria-label]="text(reviewTitle())">
+    <h3 tabindex="-1">{{ text(reviewTitle()) }}</h3>
+    @switch (screen()) {
+      @case ('settings') {
+        @if (sync.account() && !sync.androidControls().resetPending) {
+          <label>{{ text('frequency') }}
+            <select #frequency [value]="scheduleDraft().frequency" (change)="setFrequency(frequency.value)">
+              <option value="off">{{ text('off') }}</option><option value="manual">{{ text('manual') }}</option>
+              <option value="daily">{{ text('daily') }}</option><option value="weekly">{{ text('weekly') }}</option>
+            </select>
+          </label>
+          @if (scheduleDraft().frequency === 'daily' || scheduleDraft().frequency === 'weekly') {
+            <label>{{ text('time') }}<input type="time" [value]="scheduleDraft().time" (input)="setDraftTime($event.target.value)" /></label>
+          }
+          @if (scheduleDraft().frequency === 'weekly') {
+            <fieldset><legend>{{ text('weekday') }}</legend>
+              <div class="weekdays">
+                @for (day of weekdays; track day) {
+                  <button type="button" [attr.aria-label]="weekday(day, 'long')" [attr.aria-pressed]="scheduleDraft().weekday === day"
+                    (click)="setDraftWeekday(day)">{{ weekday(day, 'short') }}</button>
+                }
+              </div>
+            </fieldset>
+          }
+          @if (sync.capabilities.backgroundScheduling) {
+            <label>{{ text('network') }}
+              <select #network [value]="scheduleDraft().network" (change)="setNetwork(network.value)">
+                <option value="connected">{{ text('connected') }}</option><option value="wifi">{{ text('wifi') }}</option>
+                <option value="unmetered">{{ text('unmetered') }}</option>
+              </select>
+            </label>
+          } @else if (sync.capabilities.foregroundScheduling) { <p class="muted">{{ text('closed') }}</p> }
+          <div class="actions settings-actions">
+            @if (!sync.history().length && ((androidPassword() && sync.passwordStatus() === 'NOT_CONFIGURED')
+                  || (sync.capabilities.browserPassword && !sync.hasSessionPassword()))) {
+              <button type="button" [disabled]="sync.operation()" (click)="openDialog('setup')">{{ text('setup') }}</button>
+            }
+            @if ((sync.capabilities.browserPassword && sync.history().length) || (androidPassword() && sync.passwordStatus() === 'READY')) {
+              <button type="button" [disabled]="sync.operation()" (click)="openDialog('rotation')">{{ text('rotate') }}</button>
+            }
+            @if (sync.androidControls().reset) {
+              <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewPasswordReset())">{{ text('forgot') }}</button>
+            }
+            <button type="button" [disabled]="sync.operation()" (click)="openDialog('disconnect')">
+              <svg lucideUnplug aria-hidden="true"></svg>{{ text('disconnect') }}
+            </button>
+          </div>
+          @if (sync.platform === 'android' && (sync.config.showAndroidSizeSettings || sync.config.showAndroidRetentionSettings)) {
+            <button type="button" [disabled]="sync.operation()" (click)="perform(() => loadPreferences())">{{ text('limits') }}</button>
+            @if (preferences(); as limits) {
+              @if (limits.showSize && sync.config.showAndroidSizeSettings) {
+                <label>{{ text('size') }}<input type="number" min="1" [value]="sizeDraft()" (input)="sizeDraft.set($event.target.value)" /></label>
+                <button type="button" [disabled]="sync.operation()" (click)="perform(() => saveSize())">{{ text('save') }}</button>
+              }
+              @if (limits.showRetention && sync.config.showAndroidRetentionSettings) {
+                <label>{{ text('retention') }}<input type="number" min="1" [value]="retentionDraft()" (input)="retentionDraft.set($event.target.value)" /></label>
+                <label class="checkbox"><input type="checkbox" [checked]="retentionConsent()" (change)="retentionConsent.set($event.target.checked)" />
+                  {{ text('retentionWarning') }}</label>
+                <button type="button" [disabled]="!retentionConsent() || sync.operation()" (click)="perform(() => saveRetention())">{{ text('save') }}</button>
+              }
+            }
+          }
+        } @else { <p>{{ text('settingsUnavailable') }}</p> }
+      }
+      @case ('restore') {
+        @if (sync.restoreFile(); as file) {
+          <p class="muted">{{ formatDate(file.modifiedAt) }} · {{ formatSize(file.size) }}</p>
+          <p class="file-path">{{ file.path }}</p>
+        }
+        @if (sync.restoreReview(); as review) {
+          <p>{{ text(review.canReplace === false && !review.canMerge ? 'readOnly' : 'warning') }}</p>
+          <p>{{ review.summary }}</p>
+          @if (review.details?.length) { <ul>@for (detail of review.details; track $index) { <li>{{ detail }}</li> }</ul> }
         }
       }
       @case ('conflict') {
-        <h3>{{ text('keep') }}</h3><p>{{ text('keepHelp') }}</p>
-        @if (localReview(); as file) { <p>{{ file.path }} · {{ file.modifiedAt }} · {{ file.size }} {{ text('bytes') }}</p> }
+        <p>{{ text('keepHelp') }}</p>
+        @if (localReview(); as file) {
+          <p>{{ formatDate(file.modifiedAt) }} · {{ formatSize(file.size) }}</p><p class="file-path">{{ file.path }}</p>
+        }
         @if (conflictDetails(); as review) {
           <p>{{ review.summary }}</p>
-          @if (review.details?.length) {
-            <ul>@for (detail of review.details; track $index) { <li>{{ detail }}</li> }</ul>
-          }
+          @if (review.details?.length) { <ul>@for (detail of review.details; track $index) { <li>{{ detail }}</li> }</ul> }
         }
       }
-      @case ('rotation') {
-        <h3>{{ text('rotate') }}</h3><p>{{ text('rotationHelp') }}</p>
-        <label>{{ text('currentPassword') }}
-          <input type="password" autocomplete="current-password" [value]="password()"
-            (input)="password.set($event.target.value)" />
-        </label>
-      }
-      @case ('setup') { <h3>{{ text('setup') }}</h3> }
+      @case ('rotation') { <p>{{ text('rotationHelp') }}</p> }
+      @case ('setup') { <p>{{ text('setupHelp') }}</p> }
+      @case ('unlock') { <p>{{ text('unlockHelp') }}</p> }
+      @case ('disconnect') { <p>{{ text('disconnectHelp') }}</p> }
       @case ('reset') {
-        <h3>{{ text('reset') }}</h3><p>{{ text('resetWarning') }}</p>
+        <p>{{ text('resetWarning') }}</p>
         @if (resetReview(); as review) {
-          <p>{{ review.accountName }}</p>
-          <p>{{ text(review.willBackUpLocalData ? 'resetWillBackUp' : 'resetNoNewBackup') }}</p>
-          <ul>@for (file of review.files; track file.id) {
-            <li>{{ file.path }} · {{ file.modifiedAt }} · {{ file.size }} {{ text('bytes') }}</li>
-          }</ul>
+          <p>{{ review.accountName }}</p><p>{{ text(review.willBackUpLocalData ? 'resetWillBackUp' : 'resetNoNewBackup') }}</p>
+          <ul>@for (file of review.files; track file.id) { <li class="file-path">{{ file.path }} · {{ formatDate(file.modifiedAt) }} · {{ formatSize(file.size) }}</li> }</ul>
         }
       }
-      @case ('resume') { <h3>{{ text('resume') }}</h3><p>{{ text('resetWarning') }}</p> }
-      @case ('abandon') { <h3>{{ text('abandon') }}</h3><p>{{ text('abandonWarning') }}</p> }
+      @case ('resume') { <p>{{ text('resetWarning') }}</p> }
+      @case ('abandon') { <p>{{ text('abandonWarning') }}</p> }
+    }
+    @if (screen() === 'unlock' || (screen() === 'rotation' && !sync.hasSessionPassword())) {
+      <div class="password-field">
+        <label><span>{{ text(screen() === 'unlock' ? 'password' : 'currentPassword') }}</span>
+          <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="current-password"
+            [value]="password()" (input)="password.set($event.target.value)" />
+        </label>
+        <button type="button" class="icon" [attr.aria-label]="text(passwordVisible() ? 'hide' : 'show')"
+          (click)="passwordVisible.update(value => !value)">
+          @if (passwordVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
+          @else { <svg lucideEye aria-hidden="true"></svg> }
+        </button>
+      </div>
     }
     @if (requiresNewPassword()) {
-      <label>{{ text('next') }}
-        <span class="field">
-          <input [type]="nextPasswordVisible() ? 'text' : 'password'" autocomplete="new-password"
-            [value]="nextPassword()" (input)="setNewPassword($event.target.value)" />
-          <button type="button" (click)="nextPasswordVisible.update(value => !value)"
-            [attr.aria-label]="text(nextPasswordVisible() ? 'hide' : 'show')">
-            @if (nextPasswordVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
-            @else { <svg lucideEye aria-hidden="true"></svg> }
-          </button>
-        </span>
-      </label>
-      <label>{{ text('confirm') }} <input type="password" autocomplete="new-password" [value]="confirmation()" (input)="confirmation.set($event.target.value)" /></label>
-      <div aria-live="polite">
-        @if (passwordRules().length) {
-          <ul>@for (rule of passwordRules(); track rule) { <li>{{ text(rule) }}</li> }</ul>
-        } @else if (nextPassword() && sync.platform === 'android') {
-          @if (validationFailed()) {
-            <p>{{ text('passwordCheckFailed') }}</p>
-            <button type="button" (click)="setNewPassword(nextPassword())">{{ text('refresh') }}</button>
-          } @else { <p>{{ text(nativePasswordChecked() ? 'passwordAccepted' : 'checkingPassword') }}</p> }
-        }
+      <div class="password-field">
+        <label><span>{{ text('next') }}</span><input [type]="nextPasswordVisible() ? 'text' : 'password'" autocomplete="new-password"
+          [value]="nextPassword()" (input)="setNewPassword($event.target.value)" /></label>
+        <button type="button" class="icon" [attr.aria-label]="text(nextPasswordVisible() ? 'hideNew' : 'showNew')"
+          (click)="nextPasswordVisible.update(value => !value)">
+          @if (nextPasswordVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
+          @else { <svg lucideEye aria-hidden="true"></svg> }
+        </button>
       </div>
+      <div class="password-field">
+        <label><span>{{ text('confirm') }}</span>
+          <input [type]="confirmationVisible() ? 'text' : 'password'" autocomplete="new-password" [value]="confirmation()"
+            (input)="confirmation.set($event.target.value)" /></label>
+        <button type="button" class="icon" [attr.aria-label]="text(confirmationVisible() ? 'hideConfirm' : 'showConfirm')"
+          (click)="confirmationVisible.update(value => !value)">
+          @if (confirmationVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
+          @else { <svg lucideEye aria-hidden="true"></svg> }
+        </button>
+      </div>
+      <ul class="rules" aria-live="polite">
+        @for (rule of displayedRules(); track rule) {
+          @let passed = !!nextPassword() && (sync.platform !== 'android' || nativePasswordChecked()) && !passwordRules().includes(rule);
+          <li [class.met]="passed">
+            @if (passed) { <svg lucideCheck aria-hidden="true"></svg><span class="sr-only">{{ text('met') }} </span> }
+            <span>{{ text(rule) }}{{ rule === 'length' ? lengthRange() : '' }}</span>
+          </li>
+        }
+      </ul>
+      @if (confirmation()) {
+        <p class="match" aria-live="polite">{{ text(nextPassword() === confirmation() ? 'match' : 'mismatch') }}</p>
+      }
+      @if (validationFailed()) { <p class="error" role="alert">{{ text('passwordCheckFailed') }}</p> }
+      @else if (nextPassword() && sync.platform === 'android' && !nativePasswordChecked()) {
+        <p class="muted" aria-live="polite">{{ text('checkingPassword') }}</p>
+      }
+    }
+    @if (errorText(); as error) {
+      @if (screen() === 'unlock' || screen() === 'setup' || screen() === 'rotation') {
+        <p class="error" role="alert">{{ error }}</p>
+      }
     }
     <div class="actions dialog-actions">
       <button type="button" autofocus (click)="dismiss()">{{ text('cancel') }}</button>
-      @if (screen() === 'restore' && sync.restoreReview()?.canMerge) {
-        <button type="button" [disabled]="sync.operation()" (click)="dialog.close(); perform(() => sync.restore('merge'))">{{ text('merge') }}</button>
+      @if (screen() === 'restore' && comparingHead() && sync.capabilities.hostRestore && !sync.androidControls().resetPending) {
+        @if (sync.restoreFile()) {
+          <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewCurrentLocal())">{{ text('keep') }}</button>
+        }
       }
-      @if (screen() !== 'restore' || (sync.restoreReview() && sync.restoreReview()?.canReplace !== false)) {
-        <button type="button" class="primary"
-          [disabled]="!canConfirm()"
-          (click)="perform(() => positiveAction())">
-          {{ text(screen() === 'restore' ? 'replace' : screen() === 'conflict' ? 'backup' : reviewTitle()) }}
+      @if (screen() === 'restore' && sync.restoreReview()?.canMerge) {
+        <button type="button" [disabled]="sync.operation()" (click)="perform(() => merge())">{{ text('merge') }}</button>
+      }
+      @if ((screen() === 'restore' && sync.restoreReview() && sync.restoreReview()?.canReplace !== false)
+          || (screen() === 'settings' && sync.account() && !sync.androidControls().resetPending)
+          || (screen() !== 'restore' && screen() !== 'settings')) {
+        <button type="button" class="primary" [disabled]="!canConfirm()" (click)="perform(() => positiveAction())">
+          {{ text(screen() === 'restore' ? 'replace' : screen() === 'conflict' ? 'backup' : screen() === 'settings' ? 'save' : reviewTitle()) }}
         </button>
       }
     </div>

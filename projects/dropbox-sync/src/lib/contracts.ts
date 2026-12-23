@@ -44,6 +44,10 @@ export interface DropboxSyncConfig {
   readonly passwordProtection?: boolean;
   readonly passwordPolicy?: BackupPasswordPolicy;
   readonly maximumBytes?: number;
+  /** Enables ARGZ or encrypted ARDS v3 for new backups. */
+  readonly compressionEnabled?: boolean;
+  /** Maximum application payload size after decompression. */
+  readonly maxDecodedBackupBytes?: number;
   readonly retentionCount?: number;
   readonly retentionScope?: 'owned-only' | 'managed-directory';
   readonly showAndroidSizeSettings?: boolean;
@@ -95,7 +99,7 @@ export interface BackupEntry {
 }
 
 export type SyncErrorCode = 'configuration' | 'disconnected' | 'authorization' | 'authorization-cancelled'
-  | 'network' | 'provider' | 'too-large' | 'invalid-backup' | 'unsupported-encryption'
+  | 'network' | 'permission' | 'provider' | 'too-large' | 'invalid-backup' | 'unsupported-encryption'
   | 'password-required' | 'password-policy' | 'wrong-password' | 'conflict' | 'local-changed' | 'cancelled' | 'busy'
   | 'unsupported-platform' | 'pending-upload';
 
@@ -108,6 +112,8 @@ export class DropboxSyncError extends Error {
 
 /** Transport boundary. Implementations must never perform an unconditional replacement. */
 export interface DropboxTransport {
+  /** Drops local authorization state when host access is revoked. */
+  clearLocalAuthorization?(): void;
   connect(signal: AbortSignal): Promise<void>;
   account(signal: AbortSignal): Promise<DropboxAccount | null>;
   disconnect(signal: AbortSignal): Promise<void>;

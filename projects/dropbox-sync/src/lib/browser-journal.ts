@@ -14,14 +14,15 @@ export interface UploadJournal {
 
 /** Stores remote metadata only. The caller must verify any receipt read from storage. */
 export class BrowserJournal {
-  constructor(private readonly browser: Window, private readonly key: string) {}
+  constructor(private readonly browser: Window, private readonly key: string, private readonly memory?: Map<string, string>) {}
 
-  static async open(browser: Window, config: DropboxSyncConfig, accountId: string): Promise<BrowserJournal> {
+  static async open(browser: Window, config: DropboxSyncConfig, accountId: string,
+    memory?: Map<string, string>): Promise<BrowserJournal> {
     const scope = JSON.stringify([accountId, config.appKey, config.namespace, config.directory.toLowerCase(),
       config.prefix.toLowerCase(), (config.extension ?? 'ards').toLowerCase()]);
     const digest = new Uint8Array(await browser.crypto.subtle.digest('SHA-256', new TextEncoder().encode(scope)));
     const key = 'ng-ar-ds-journal:v1:' + Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
-    return new BrowserJournal(browser, key);
+    return new BrowserJournal(browser, key, memory);
   }
 
   async lock<T>(signal: AbortSignal, action: () => Promise<T>): Promise<T> {
@@ -31,7 +32,7 @@ export class BrowserJournal {
 
   read(): UploadJournal | undefined {
     try {
-      const raw = this.browser.localStorage.getItem(this.key);
+      const raw = this.memory ? this.memory.get(this.key) : this.browser.localStorage.getItem(this.key);
       if (!raw) return undefined;
       const entry = JSON.parse(raw) as Partial<UploadJournal> | null;
       const receipt = entry?.receipt;
@@ -48,7 +49,8 @@ export class BrowserJournal {
 
   save(entry: UploadJournal): void {
     try {
-      this.browser.localStorage.setItem(this.key, JSON.stringify(entry));
+      if (this.memory) this.memory.set(this.key, JSON.stringify(entry));
+      else this.browser.localStorage.setItem(this.key, JSON.stringify(entry));
     } catch {
       throw new DropboxSyncError('configuration');
     }
@@ -56,7 +58,8 @@ export class BrowserJournal {
 
   clear(): void {
     try {
-      this.browser.localStorage.removeItem(this.key);
+      if (this.memory) this.memory.delete(this.key);
+      else this.browser.localStorage.removeItem(this.key);
     } catch {
       throw new DropboxSyncError('configuration');
     }

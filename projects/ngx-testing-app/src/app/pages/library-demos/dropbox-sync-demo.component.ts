@@ -1,13 +1,46 @@
 import { Component, inject, signal } from '@angular/core';
 import {
-  DropboxDataAdapter, DropboxSyncError, DropboxSyncPanel, DropboxSyncService, MockDropboxTransport, provideDropboxSync,
+  BackupEntry, DropboxDataAdapter, DropboxSyncError, DropboxSyncPanel, DropboxSyncService, MockDropboxTransport, provideDropboxSync,
   SyncTheme,
 } from '@ng-ar/dropbox-sync';
 
 interface Note { id: string; text: string; }
 
 class DemoDropbox extends MockDropboxTransport {
+  readonly offline = signal(false);
+  readonly slow = signal(false);
+  readonly interrupt = signal(false);
+  readonly compression = signal(false);
+  readonly protected = signal(false);
   constructor() { super('Sandbox account'); }
+
+  override async list(directory: string, abort: AbortSignal): Promise<readonly BackupEntry[]> {
+    if (this.offline()) throw new DropboxSyncError('network');
+    return super.list(directory, abort);
+  }
+
+  override async create(path: string, bytes: Blob, abort: AbortSignal): Promise<BackupEntry> {
+    if (this.offline()) throw new DropboxSyncError('network');
+    if (this.interrupt()) {
+      this.interrupt.set(false);
+      throw new DropboxSyncError('network');
+    }
+    if (this.slow()) {
+      await new Promise<void>((resolve, reject) => {
+        abort.throwIfAborted();
+        const timer = setTimeout(() => {
+          abort.removeEventListener('abort', cancel);
+          resolve();
+        }, 2600);
+        function cancel() {
+          clearTimeout(timer);
+          reject(new DropboxSyncError('cancelled'));
+        }
+        abort.addEventListener('abort', cancel, { once: true });
+      });
+    }
+    return super.create(path, bytes, abort);
+  }
 }
 
 class DemoNotes implements DropboxDataAdapter {
@@ -74,16 +107,29 @@ class DemoNotes implements DropboxDataAdapter {
   providers: [
     { provide: DemoNotes, useFactory: () => new DemoNotes() },
     { provide: DemoDropbox, useFactory: () => new DemoDropbox() },
-    ...provideDropboxSync(() => ({
-      appName: 'Notes demo', namespace: 'notes-demo', directory: '/notes-demo',
-      prefix: 'Notes', maximumBytes: 1024 * 1024, adapter: inject(DemoNotes),
-    }), () => inject(DemoDropbox)),
+    ...provideDropboxSync(() => {
+      const remote = inject(DemoDropbox);
+      return {
+        appName: 'Notes demo', namespace: 'notes-demo', directory: '/notes-demo',
+        prefix: 'Notes', maximumBytes: 1024 * 1024, maxDecodedBackupBytes: 2 * 1024 * 1024,
+        passwordPolicy: { minimumLength: 8, maximumLength: 18, requireUppercase: true, requireLowercase: true,
+          requireNumber: true, requireSpecialCharacter: true, rejectWeakPasswords: true },
+        get passwordProtection() { return remote.protected(); },
+        get compressionEnabled() { return remote.compression(); },
+        adapter: inject(DemoNotes),
+      };
+    }, () => inject(DemoDropbox), { memoryJournal: true }),
   ],
   template: `
     <main [attr.data-demo-theme]="theme()">
-      <h1>Dropbox Sync</h1>
+      <h1>Dropbox Sync demo</h1>
       <p>Try backing up and restoring sample notes. This sandbox stores backups in memory and uses no Dropbox account.</p>
       <div class="workspace">
+        <ng-ar-dropbox-sync [themeMode]="theme()" [language]="language()"
+            [style.--ng-ar-ds-primary]="primary() || null"
+            [style.--ng-ar-ds-primary-contrast]="primary() ? '#fff' : null"
+            [style.--ng-ar-ds-primary-hover]="primary() || null"
+            [style.--ng-ar-ds-radius]="radius() + 'px'" />
         <section aria-label="Sample notes">
           <h2>Sample notes</h2>
           <div class="note-editor">
@@ -97,6 +143,15 @@ class DemoNotes implements DropboxDataAdapter {
           <button class="simulate" type="button" [disabled]="!sync.account() || sync.operation()" (click)="simulateRemoteChange()">
             Simulate another device’s backup
           </button>
+          <div class="scenario" aria-label="Backup scenarios">
+            <label><input type="checkbox" [checked]="remote.protected()" (change)="remote.protected.set($event.target.checked)" /> Require password</label>
+            <label><input type="checkbox" [checked]="remote.compression()" (change)="remote.compression.set($event.target.checked)" /> Compress backups</label>
+            <label><input type="checkbox" [checked]="remote.offline()" (change)="remote.offline.set($event.target.checked)" /> Simulate network error</label>
+            <label><input type="checkbox" [checked]="remote.slow()" (change)="remote.slow.set($event.target.checked)" /> Slow backup</label>
+            <label><input type="checkbox" [checked]="remote.interrupt()" (change)="remote.interrupt.set($event.target.checked)" /> Interrupt next backup</label>
+            <button type="button" [disabled]="sync.operation() || historySeeded() || remote.offline()" (click)="seedHistory()">Create password-protected demo history</button>
+            @if (historySeeded()) { <small>Demo passwords are <code>Orbit!Demo7</code> for the latest and <code>Maple!Demo5</code> for the older backup.</small> }
+          </div>
           <h2 class="theme-heading">Theme playground</h2>
           <div class="controls">
             <label>Mode <select #mode (change)="changeMode(mode.value)">
@@ -118,11 +173,6 @@ class DemoNotes implements DropboxDataAdapter {
   --ng-ar-ds-radius: {{ radius() }}px;
 {{ '}' }}</code></pre>
         </section>
-        <ng-ar-dropbox-sync [themeMode]="theme()" [language]="language()"
-            [style.--ng-ar-ds-primary]="primary() || null"
-            [style.--ng-ar-ds-primary-contrast]="primary() ? '#fff' : null"
-            [style.--ng-ar-ds-primary-hover]="primary() || null"
-            [style.--ng-ar-ds-radius]="radius() + 'px'" />
       </div>
     </main>
   `,
@@ -156,7 +206,7 @@ class DemoNotes implements DropboxDataAdapter {
     h1 { margin: 0; font-size: 1.8rem; }
     main > p { color: var(--d-muted); margin: .5rem 0 1.5rem; }
     h2 { margin: 0 0 1rem; font-size: 1.15rem; }
-    .workspace { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap: 1.5rem; align-items: start; }
+    .workspace { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 1.5rem; align-items: start; }
     section { min-width: 0; border: 1px solid var(--d-line); border-radius: 1rem; padding: 1.25rem; background: var(--d-card); }
     .note-editor, label { display: grid; gap: .5rem; min-width: 0; }
     .note-editor > button { justify-self: end; }
@@ -184,6 +234,9 @@ class DemoNotes implements DropboxDataAdapter {
     .note-list li { justify-content: space-between; padding: .75rem; border: 1px solid var(--d-line); border-radius: .75rem; background: var(--d-soft); }
     .note-list span { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
     .simulate { width: 100%; }
+    .scenario { display: grid; gap: .35rem; margin-block: .8rem; }
+    .scenario label { display: flex; align-items: center; min-height: 44px; }
+    .scenario input { width: 19px; height: 19px; min-height: 19px; margin: 0; }
     .theme-heading { margin: 1.5rem 0 1rem; padding-top: 1.25rem; border-top: 1px solid var(--d-line); }
     .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; }
     pre { padding: .85rem; margin: 1rem 0 0; border-radius: .6rem; background: var(--d-soft); overflow: auto; font-size: .8rem; }
@@ -193,7 +246,8 @@ class DemoNotes implements DropboxDataAdapter {
 export class DropboxSyncDemoComponent {
   readonly demo = inject(DemoNotes);
   readonly sync = inject(DropboxSyncService);
-  private readonly remote = inject(DemoDropbox);
+  readonly remote = inject(DemoDropbox);
+  readonly historySeeded = signal(false);
   readonly draft = signal('');
   readonly editing = signal<string | null>(null);
   readonly theme = signal<SyncTheme>('host');
@@ -217,12 +271,32 @@ export class DropboxSyncDemoComponent {
     this.draft.set(note.text);
   }
 
+  async seedHistory(): Promise<void> {
+    try {
+      if (!this.sync.account()) await this.sync.connect();
+      if (this.sync.history().length) return;
+      this.remote.protected.set(true);
+      const older = 'Maple!Demo5';
+      const latest = 'Orbit!Demo7';
+      await this.sync.createBackup(older, older);
+      this.demo.save(null, 'A second revision from this demo.');
+      await this.sync.rotatePassword(older, latest, latest);
+      await this.sync.disconnect();
+      this.historySeeded.set(true);
+    } catch {
+      // The component renders the service error for retry.
+    }
+  }
+
   async simulateRemoteChange(): Promise<void> {
     const signal = new AbortController().signal;
     const payload = new Blob([JSON.stringify({
       schema: 'demo-notes', version: 1, notes: [{ id: 'other-device', text: 'A note from another device.' }],
     })]);
-    await this.remote.create('/notes-demo/Notes-' + Date.now() + '-' + crypto.randomUUID() + '.ards', payload, signal);
-    await this.sync.syncNow().catch(() => undefined);
+    try {
+      await this.remote.create('/notes-demo/Notes-' + Date.now() + '-' + crypto.randomUUID() + '.ards', payload, signal);
+    } finally {
+      await this.sync.syncNow().catch(() => undefined);
+    }
   }
 }

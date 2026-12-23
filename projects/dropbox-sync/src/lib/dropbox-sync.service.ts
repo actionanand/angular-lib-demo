@@ -5,7 +5,7 @@ import {
   BackupEntry, DropboxAccount, DropboxSyncConfig, DropboxSyncError, DropboxTransport, RestoreReview, SyncErrorCode,
   passwordFailures, SyncSchedule,
 } from './contracts';
-import { browserLimit, dropboxContentHash, isProtectedBackup, openBackup, sealBackup } from './protocol';
+import { browserLimit, dropboxContentHash, encodeBackup, isProtectedBackup, openBackup } from './protocol';
 import type { NativeDropboxSession, NativeState } from './native-transport';
 import { BrowserJournal } from './browser-journal';
 import { BROWSER_TRANSPORT_FACTORY } from './browser-transport-provider';
@@ -13,13 +13,15 @@ import { NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } f
 
 export const DROPBOX_SYNC_CONFIG = new InjectionToken<DropboxSyncConfig>('Dropbox sync configuration');
 const TRANSPORT = new InjectionToken<DropboxTransport>('Dropbox sync transport');
+const MEMORY_JOURNAL = new InjectionToken<boolean>('Dropbox sync in-memory journal');
 const manualSchedule: SyncSchedule = { frequency: 'manual', time: '03:00', weekday: 7, network: 'connected' };
 
 export function provideDropboxSync(config: DropboxSyncConfig | (() => DropboxSyncConfig),
-  transport?: DropboxTransport | (() => DropboxTransport)): Provider[] {
+  transport?: DropboxTransport | (() => DropboxTransport), options?: { readonly memoryJournal?: boolean }): Provider[] {
   return [
     { provide: DROPBOX_SYNC_CONFIG, useFactory: typeof config === 'function' ? config : () => config },
     ...(transport ? [{ provide: TRANSPORT, useFactory: typeof transport === 'function' ? transport : () => transport }] : []),
+    { provide: MEMORY_JOURNAL, useValue: !!transport && options?.memoryJournal === true },
     { provide: DropboxSyncService, useFactory: () => new DropboxSyncService() },
   ];
 }
@@ -37,6 +39,7 @@ export class DropboxSyncService {
   readonly config = inject(DROPBOX_SYNC_CONFIG);
   private readonly document = inject(DOCUMENT);
   private readonly overrideTransport = inject(TRANSPORT, { optional: true });
+  private readonly memoryJournal = inject(MEMORY_JOURNAL, { optional: true }) ? new Map<string, string>() : undefined;
   private readonly createBrowserTransport = inject(BROWSER_TRANSPORT_FACTORY);
   private readonly accountState = signal<DropboxAccount | null>(null);
   private readonly historyState = signal<readonly BackupEntry[]>([]);
@@ -44,9 +47,14 @@ export class DropboxSyncService {
   private readonly operationState = signal<string | null>(null);
   private readonly errorState = signal<SyncErrorCode | null>(null);
   private readonly verifiedState = signal<string | null>(null);
+  private readonly attemptedState = signal<string | null>(null);
+  private readonly restoredState = signal<string | null>(null);
   private readonly reviewState = signal<RestoreReview | null>(null);
   private readonly reviewFileState = signal<BackupEntry | null>(null);
-  private readonly scheduleState = signal<SyncSchedule>(this.config.initialSchedule ?? manualSchedule);
+  private readonly scheduleState = signal<SyncSchedule>(this.config.initialSchedule ?? manualSchedule, {
+    equal: (left, right) => left.frequency === right.frequency && left.time === right.time
+      && left.weekday === right.weekday && left.network === right.network,
+  });
   private readonly pendingState = signal(false);
   private readonly passwordState = signal<string | null>(null);
   private readonly progressState = signal<TransferProgress | null>(null);
@@ -58,6 +66,8 @@ export class DropboxSyncService {
   readonly operation = this.operationState.asReadonly();
   readonly error = this.errorState.asReadonly();
   readonly lastVerified = this.verifiedState.asReadonly();
+  readonly lastAttempted = this.attemptedState.asReadonly();
+  readonly lastRestored = this.restoredState.asReadonly();
   readonly restoreReview = this.reviewState.asReadonly();
   readonly restoreFile = this.reviewFileState.asReadonly();
   readonly schedule = this.scheduleState.asReadonly();
@@ -66,6 +76,11 @@ export class DropboxSyncService {
   readonly transferProgress = this.progressState.asReadonly();
   readonly uploadStatus = this.uploadStatusState.asReadonly();
   readonly androidControls = this.nativeControls.asReadonly();
+  private readonly hostAccessState = signal(true);
+  readonly hostAccess = this.hostAccessState.asReadonly();
+  private readonly browserCredential = signal<{ accountId: string; password: string } | undefined>(undefined);
+  readonly hasSessionPassword = computed(() => !!this.account() && this.browserCredential()?.accountId === this.account()?.id);
+  private reviewedConnection?: string;
   private active?: AbortController;
   private browser?: Promise<DropboxTransport>;
   private native?: Promise<NativeDropboxSession>;
@@ -78,6 +93,7 @@ export class DropboxSyncService {
   private keepReview?: { file: BackupEntry; accountId: string; listing: string; revision: string };
   private lastUpload?: { fingerprint?: string; id: string; revision: string; listing: string };
   private foregroundTimer?: number;
+  private foregroundTick?: () => void;
   private lastForegroundAttempt?: string;
 
   readonly platform = this.overrideTransport ? 'mock' : !this.document.defaultView ? 'server'
@@ -91,12 +107,33 @@ export class DropboxSyncService {
   } as const;
 
   constructor() {
+    if (this.config.initialSchedule && this.capabilities.foregroundScheduling
+        && this.config.initialSchedule.network === 'connected') {
+      this.setForegroundSchedule(this.config.initialSchedule);
+    }
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
-      this.cancel();
+      this.setHostAccess(false);
       this.stopForegroundTimer();
       for (const listener of this.listeners) void listener.remove().catch(() => undefined);
     });
+  }
+
+  /** A host lock cancels active work and drops browser credentials and review tickets. */
+  setHostAccess(allowed: boolean): void {
+    this.hostAccessState.set(allowed);
+    if (!allowed) {
+      this.nativeGeneration++;
+      this.nativeRefresh = undefined;
+      this.cancel();
+      this.clearSession();
+      this.errorState.set(null);
+      if (!this.destroyed && this.foregroundTick) this.setForegroundSchedule(this.schedule());
+      const browser = this.browser;
+      this.browser = undefined;
+      void browser?.then(transport => transport.clearLocalAuthorization?.()).catch(() => undefined);
+      this.overrideTransport?.clearLocalAuthorization?.();
+    }
   }
 
   private get maximumBytes(): number {
@@ -104,6 +141,12 @@ export class DropboxSyncService {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > browserLimit) {
       throw new DropboxSyncError('configuration');
     }
+    return limit;
+  }
+
+  private get decodedLimit(): number {
+    const limit = this.config.maxDecodedBackupBytes ?? browserLimit;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > browserLimit) throw new DropboxSyncError('configuration');
     return limit;
   }
 
@@ -125,12 +168,18 @@ export class DropboxSyncService {
     return this.browser ??= this.createBrowserTransport(this.config, browser);
   }
 
+  private async openJournal(accountId: string): Promise<BrowserJournal | undefined> {
+    const view = this.document.defaultView;
+    if (!view || (this.platform !== 'web' && !this.memoryJournal)) return undefined;
+    return BrowserJournal.open(view, this.config, accountId, this.memoryJournal);
+  }
+
   private android(): Promise<NativeDropboxSession> {
     if (!Capacitor.isPluginAvailable('NgArDropboxSync')) throw new DropboxSyncError('configuration');
     return this.native ??= import('./native-transport').then(async ({ NativeDropboxSession }) => {
       const native = new NativeDropboxSession(this.config);
       const authorization = await native.onAuthorization(error => {
-        if (this.destroyed) return;
+        if (this.destroyed || !this.hostAccess()) return;
         this.nativeGeneration++;
         this.clearSession();
         this.nativeRefresh = { error };
@@ -236,15 +285,15 @@ export class DropboxSyncService {
         await this.withNativeState(id, signal, async native => native.password('rotate', old, confirmation, next));
       });
     }
-    return this.upload(old, true, undefined, { next, confirmation });
+    return this.upload(old || undefined, true, undefined, { next, confirmation });
   }
 
   abandonBrowserUpload(consent: true): Promise<void> {
     return this.run('abandonUpload', async signal => {
-      const view = this.document.defaultView;
-      if (consent !== true || this.platform !== 'web' || !view) throw new DropboxSyncError('unsupported-platform');
+      if (consent !== true) throw new DropboxSyncError('unsupported-platform');
       const account = this.requireAccount();
-      const journal = await BrowserJournal.open(view, this.config, account.id);
+      const journal = await this.openJournal(account.id);
+      if (!journal) throw new DropboxSyncError('unsupported-platform');
       await journal.lock(signal, async () => {
         const remote = await this.transport();
         if ((await remote.account(signal))?.id !== account.id) throw new DropboxSyncError('disconnected');
@@ -265,6 +314,22 @@ export class DropboxSyncService {
       if (this.platform !== 'android') throw new DropboxSyncError('unsupported-platform');
       const id = this.requireAccount().id;
       await this.withNativeState(id, signal, async native => native.password(action, password, confirmation));
+    });
+  }
+
+  /** Prepare a new browser password in this service session for an empty backup directory. */
+  setBrowserSessionPassword(password: string, confirmation: string): Promise<void> {
+    return this.run('password', async signal => {
+      if (!this.capabilities.browserPassword) throw new DropboxSyncError('unsupported-platform');
+      const account = this.requireAccount();
+      if (!password || confirmation !== password || passwordFailures(password, this.config.passwordPolicy).length) {
+        throw new DropboxSyncError('password-policy');
+      }
+      const remote = await this.transport();
+      if ((await remote.account(signal))?.id !== account.id) throw new DropboxSyncError('disconnected');
+      if ((await this.list(remote, signal)).length) throw new DropboxSyncError('conflict');
+      signal.throwIfAborted();
+      this.browserCredential.set({ accountId: account.id, password });
     });
   }
 
@@ -313,19 +378,24 @@ export class DropboxSyncService {
     this.scheduleState.set(settings);
     if (settings.frequency === 'off' || settings.frequency === 'manual') return;
     const tick = () => {
-      if (this.document.visibilityState !== 'visible' || !view.navigator.onLine || this.active || !this.account()) return;
+      if (!this.hostAccess() || this.document.visibilityState !== 'visible' || !view.navigator.onLine
+          || this.active || !this.account()) return;
+      if (this.config.passwordProtection && !password && !this.hasSessionPassword()) return;
       const slot = foregroundSlot(settings, new Date());
       if (!slot || slot === this.lastForegroundAttempt) return;
       this.lastForegroundAttempt = slot;
       void Promise.resolve().then(() => this.syncNow(password?.())).catch(() => undefined);
     };
+    this.foregroundTick = tick;
+    this.document.addEventListener('visibilitychange', tick);
     this.foregroundTimer = view.setInterval(tick, 30_000);
-    tick();
   }
 
   private stopForegroundTimer(): void {
     if (this.foregroundTimer !== undefined) this.document.defaultView?.clearInterval(this.foregroundTimer);
     this.foregroundTimer = undefined;
+    if (this.foregroundTick) this.document.removeEventListener('visibilitychange', this.foregroundTick);
+    this.foregroundTick = undefined;
   }
 
   prepareAndroidSnapshot(format: string): Promise<void> {
@@ -333,7 +403,8 @@ export class DropboxSyncService {
       if (this.platform !== 'android') throw new DropboxSyncError('unsupported-platform');
       const snapshot = await this.config.adapter.snapshot(signal);
       if (!snapshot.revision || !snapshot.fingerprint || !snapshot.bytes.size) throw new DropboxSyncError('invalid-backup');
-      const limit = this.config.maximumBytes ?? browserLimit;
+      const limit = this.config.maxDecodedBackupBytes
+        ?? (this.config.compressionEnabled ? browserLimit : this.config.maximumBytes ?? browserLimit);
       if (!Number.isSafeInteger(limit) || limit < 1) throw new DropboxSyncError('configuration');
       if (snapshot.bytes.size > Math.min(limit, browserLimit)) throw new DropboxSyncError('too-large');
       const id = this.account()?.id;
@@ -354,9 +425,11 @@ export class DropboxSyncService {
         await this.withNativeState(account.id, signal, native => native.backup(force));
         return;
       }
-      const view = this.document.defaultView;
-      const journal = this.platform === 'web' && view ? await BrowserJournal.open(view, this.config, account.id) : undefined;
-      const action = () => this.uploadBrowser(account, journal, password, force, signal, reviewed, rotation, confirmation);
+      const journal = await this.openJournal(account.id);
+      const saved = this.browserCredential();
+      const current = saved?.accountId === account.id ? saved.password : undefined;
+      const action = () => this.uploadBrowser(account, journal, password ?? current, force, signal, reviewed, rotation,
+        confirmation ?? (password === undefined ? current : undefined));
       if (journal) await journal.lock(signal, action);
       else await action();
     });
@@ -366,11 +439,12 @@ export class DropboxSyncService {
     force: boolean, signal: AbortSignal, reviewed?: BackupEntry, rotation?: { next: string; confirmation: string },
     confirmation?: string): Promise<void> {
       const adapter = this.config.adapter;
+      this.attemptedState.set(new Date().toISOString());
       const remote = await this.transport();
       if ((await remote.account(signal))?.id !== account.id) throw new DropboxSyncError('disconnected');
       const snapshot = await adapter.snapshot(signal);
       if (!snapshot.revision || !snapshot.fingerprint || !snapshot.bytes.size) throw new DropboxSyncError('invalid-backup');
-      if (snapshot.bytes.size > this.maximumBytes) throw new DropboxSyncError('too-large');
+      if (snapshot.bytes.size > this.decodedLimit) throw new DropboxSyncError('too-large');
       const listing = await this.list(remote, signal);
       const latest = listing[0];
       const listingKey = this.listIdentity(listing);
@@ -394,8 +468,8 @@ export class DropboxSyncService {
       if (latest && !force && previous?.fingerprint === snapshot.fingerprint) return;
       const previousBytes = latest ? await this.verifiedDownload(remote, latest, signal) : undefined;
       const protectedHead = previousBytes && await isProtectedBackup(previousBytes);
-      const verifiedPlaintext = protectedHead && previousBytes
-        ? await openBackup(previousBytes, this.maximumBytes, password, true, signal) : previousBytes;
+      const verifiedPlaintext = previousBytes
+        ? await openBackup(previousBytes, this.maximumBytes, password, false, signal, this.decodedLimit) : undefined;
       if (!force && !reviewed && !rotation && verifiedPlaintext
           && (protectedHead || (!this.config.passwordProtection && !password))
           && await dropboxContentHash(verifiedPlaintext, signal) === await dropboxContentHash(snapshot.bytes, signal)) {
@@ -410,7 +484,8 @@ export class DropboxSyncService {
           || (next && (!protectedHead || rotation) && passwordFailures(next, this.config.passwordPolicy).length)) {
         throw new DropboxSyncError('password-policy');
       }
-      const bytes = next ? await sealBackup(snapshot.bytes, next, this.maximumBytes) : snapshot.bytes;
+      const bytes = await encodeBackup(snapshot.bytes, this.maximumBytes, this.decodedLimit, next,
+        this.config.compressionEnabled, signal);
       const hash = await dropboxContentHash(bytes, signal);
       const path = this.config.directory + '/' + this.config.prefix + '-' + Date.now()
         + '-' + crypto.randomUUID() + '.' + (this.config.extension ?? 'ards');
@@ -440,16 +515,27 @@ export class DropboxSyncService {
       journal?.save({ ...pending, pending: false, listing: nextListing });
       this.lastUpload = { fingerprint: snapshot.fingerprint, id: receipt.id, revision: receipt.revision, listing: nextListing };
       this.verifiedState.set(new Date().toISOString());
+      if (next) this.browserCredential.set({ accountId: account.id, password: next });
   }
 
-  previewRestore(file: BackupEntry, password?: string): Promise<void> {
+  /** Claim the automatic offer once per connection, after discovery completes. */
+  claimHeadReview(): BackupEntry | undefined {
+    const account = this.account();
+    if (!this.hostAccess() || !account || this.historyStale() || this.operation()
+        || this.reviewedConnection === account.id || this.androidControls().resetPending
+        || (!this.capabilities.hostRestore && !this.androidControls().restore)) return undefined;
+    this.reviewedConnection = account.id;
+    return this.history()[0];
+  }
+
+  previewRestore(file: BackupEntry, password?: string, current = false): Promise<void> {
     return this.run('preview', async signal => {
       this.dismissRestore();
       const account = this.requireAccount();
       if (this.platform === 'android') {
         const generation = this.nativeGeneration;
         const result = await (await this.android()).command('preview',
-          { fileId: file.id, revision: file.revision, password }, account.id);
+          { fileId: file.id, revision: file.revision, contentHash: file.contentHash, password, current }, account.id);
         signal.throwIfAborted();
         if (generation !== this.nativeGeneration) throw new DropboxSyncError('conflict');
         this.nativeRestore = { ticket: result.ticket, accountId: account.id };
@@ -462,17 +548,25 @@ export class DropboxSyncService {
       if ((await remote.account(signal))?.id !== account.id) throw new DropboxSyncError('disconnected');
       const listing = await this.list(remote, signal);
       const verified = listing.find(candidate => candidate.id === file.id
-        && candidate.revision === file.revision);
-      if (!verified) throw new DropboxSyncError('conflict');
-      const current = await this.config.adapter.snapshot(signal);
+        && candidate.revision === file.revision && candidate.contentHash === file.contentHash);
+      if (!verified || (current && listing[0] !== verified)) throw new DropboxSyncError('conflict');
+      const snapshot = await this.config.adapter.snapshot(signal);
       const stored = await this.verifiedDownload(remote, verified, signal);
-      const bytes = await openBackup(stored, this.maximumBytes, password, !!this.config.passwordProtection, signal);
+      const saved = this.browserCredential();
+      const bytes = await openBackup(stored, this.maximumBytes,
+        password ?? (saved?.accountId === account.id ? saved.password : undefined),
+        false, signal, this.decodedLimit);
       const review = await this.config.adapter.preview(bytes, signal);
       signal.throwIfAborted();
-      this.reviewed = { file: verified, bytes, accountId: account.id, revision: current.revision, review,
+      const remember = current && password && await isProtectedBackup(stored);
+      signal.throwIfAborted();
+      this.reviewed = { file: verified, bytes, accountId: account.id, revision: snapshot.revision, review,
         listing: this.listIdentity(listing) };
       this.reviewState.set(review);
       this.reviewFileState.set(verified);
+      if (remember && password) {
+        this.browserCredential.set({ accountId: account.id, password });
+      }
     });
   }
 
@@ -495,9 +589,7 @@ export class DropboxSyncService {
           || (mode === 'replace' && ticket.review.canReplace === false)) {
         throw new DropboxSyncError('conflict');
       }
-      const view = this.document.defaultView;
-      const journal = this.platform === 'web' && view?.navigator.locks
-        ? await BrowserJournal.open(view, this.config, ticket.accountId) : undefined;
+      const journal = this.document.defaultView?.navigator.locks ? await this.openJournal(ticket.accountId) : undefined;
       const apply = async () => {
         const remote = await this.transport();
         if ((await remote.account(signal))?.id !== ticket.accountId) throw new DropboxSyncError('disconnected');
@@ -510,6 +602,8 @@ export class DropboxSyncService {
         const pending = journal?.read()?.pending === true;
         signal.throwIfAborted();
         await this.config.adapter.applyRestore(ticket.bytes, mode, ticket.revision, signal);
+        signal.throwIfAborted();
+        this.restoredState.set(new Date().toISOString());
         if (pending || !head) return;
         const baseline = { id: head.id, revision: head.revision, listing: ticket.listing };
         this.lastUpload = baseline;
@@ -555,9 +649,8 @@ export class DropboxSyncService {
     if (account?.id !== this.accountState()?.id) this.clearSession();
     this.accountState.set(account);
     if (account) {
-      const view = this.document.defaultView;
-      if (view && this.platform === 'web' && view.navigator.locks) {
-        const journal = await BrowserJournal.open(view, this.config, account.id);
+      const journal = this.document.defaultView?.navigator.locks ? await this.openJournal(account.id) : undefined;
+      if (journal) {
         await journal.lock(signal, async () => {
           const files = await this.list(remote, signal);
           const problem = await this.reconcileJournal(journal, remote, files, signal);
@@ -586,11 +679,14 @@ export class DropboxSyncService {
   }
 
   private applyNativeState(state: NativeState): void {
+    if (!this.hostAccess()) return;
     if (state.account?.id !== this.accountState()?.id) this.clearSession();
     this.accountState.set(state.account);
     this.historyState.set(state.backups);
     this.staleState.set(state.historyStale ?? false);
     this.verifiedState.set(state.lastVerified);
+    this.attemptedState.set(state.lastAttempted ?? null);
+    this.restoredState.set(state.lastRestored ?? null);
     if (state.schedule) this.scheduleState.set(state.schedule);
     this.pendingState.set(state.pendingChanges ?? false);
     this.passwordState.set(state.passwordStatus ?? null);
@@ -660,10 +756,14 @@ export class DropboxSyncService {
   }
 
   private clearSession(): void {
+    this.browserCredential.set(undefined);
+    this.reviewedConnection = undefined;
     this.accountState.set(null);
     this.historyState.set([]);
     this.staleState.set(true);
     this.verifiedState.set(null);
+    this.attemptedState.set(null);
+    this.restoredState.set(null);
     this.pendingState.set(false);
     this.passwordState.set(null);
     this.progressState.set(null);
@@ -674,6 +774,7 @@ export class DropboxSyncService {
   }
 
   private async run<T>(operation: string, action: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    if (!this.hostAccess()) throw new DropboxSyncError('disconnected');
     if (this.active) throw new DropboxSyncError('busy');
     const controller = new AbortController();
     this.active = controller;
@@ -687,7 +788,7 @@ export class DropboxSyncService {
         : failure instanceof DropboxSyncError ? failure : new DropboxSyncError('provider');
       if (operation === 'refresh') this.staleState.set(true);
       if (error.code === 'disconnected') this.clearSession();
-      this.errorState.set(error.code);
+      if (this.hostAccess()) this.errorState.set(error.code);
       throw error;
     } finally {
       this.active = undefined;

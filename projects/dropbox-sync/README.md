@@ -45,7 +45,7 @@ Standalone Angular 22 backup and restore tools for Dropbox. Includes a browser t
 ## Install and register
 
 ```sh
-npm install @ng-ar/dropbox-sync@22.0.0 @lucide/angular@^1.91.0 @capacitor/core@^8
+npm install @ng-ar/dropbox-sync@22.1.0 @lucide/angular@^1.91.0 @capacitor/core@^8
 ```
 
 Use the package tarball in place of the registry package when reviewing an unpublished build. A browser app needs no Android SDK or native project.
@@ -61,11 +61,16 @@ export const dropboxProviders = provideDropboxSync({
   prefix: 'Notes',
   redirectUri: 'https://example.org/apps/notes/settings',
   passwordProtection: true,
+  compressionEnabled: true,
+  maximumBytes: 8 * 1024 * 1024,
+  maxDecodedBackupBytes: 32 * 1024 * 1024,
   adapter: notesAdapter,
 });
 ```
 
-Install the providers at bootstrap or on a route. A configuration factory can use Angular `inject()`. Import `DropboxSyncPanel` into a standalone component and render `<ng-ar-dropbox-sync />`. Inject `DropboxSyncService` for custom UI, or supply `new MockDropboxTransport()` as the provider's second argument for isolated exercises.
+Install the providers at bootstrap or on a route. A configuration factory can use Angular `inject()`. Import `DropboxSyncPanel` into a standalone component and render `<ng-ar-dropbox-sync />`. The panel gear opens a modal with schedule, password and connection controls. Install the `@angular/core` and `@angular/common` 22.x peers alongside Lucide and Capacitor. Inject `DropboxSyncService` for custom UI, or supply `new MockDropboxTransport()` as the provider's second argument for isolated exercises.
+
+Pass `{ memoryJournal: true }` as the optional third provider argument to exercise pending-upload reconciliation with an injected transport. This journal shares the browser checks and keeps receipts in the service instance instead of writing them to persistent storage.
 
 ## Dropbox registration
 
@@ -87,9 +92,17 @@ Web Locks serialize mutations by this library within the same origin. Uploads re
 
 The browser never replaces or deletes remote files. Browser retention pruning, fixed-name conditional replacement, unattended scheduling and forgotten-password cleanup are unavailable. Requests for browser pruning settings fail closed. Android retention and password reset use the Maven facade.
 
-`setForegroundSchedule` enables daily or weekly checks in a visible, connected browser tab. It attempts at most once per eligible local calendar day during the service lifetime and keeps its optional password callback in memory. The browser can detect connectivity but does not expose a reliable Wi‑Fi or metering constraint. Set frequency to `manual` or `off` to stop the timer.
+`setForegroundSchedule` enables daily or weekly checks in a visible, connected browser tab. It attempts at most once per eligible local calendar day during the service lifetime. The panel uses the service's account-scoped password in memory. Existing custom UI can still pass an optional callback. The browser can detect connectivity but does not expose a reliable Wi‑Fi or metering constraint. Set frequency to `manual` or `off` to stop the timer.
 
-Browser snapshots are bounded to 64 MiB including the encryption envelope. The browser writes ARDS v1 and reads v1 and v2 within this bound. ARDS format compatibility is separate from host schema compatibility. The application must share identical schema, naming and fingerprint semantics before exchanging data between platforms. Protected uploads verify the existing encrypted head before creating a new backup. Rotation verifies the old password and leaves previous copies accessible with their original password. An existing password is authenticated as entered without applying a new creation policy.
+The connection discovers the latest backup and can offer a review. Restore requires explicit confirmation and a host transaction. Browser passwords stay in memory for the lifetime of the verified account and service instance. Android uses the native saved password by default. A manually selected historical backup can be retried with its original password without replacing the current credential. This retry does not apply password-creation rules. Rotation leaves older copies accessible under their original password. Configure browser creation with `passwordPolicy` including minimum and maximum length, required character classes and optional weak-password screening. Android creation follows the registered Maven facade's policy.
+
+`compressionEnabled` defaults to `false`. The browser writes raw or ARDS v1 by default and writes ARGZ v1 or ARDS v3 with compression enabled. Readers recognize raw, ARDS v1/v2, ARGZ v1 and ARDS v3 regardless of the write setting. Compression precedes encryption. Use compatible Web Crypto and Compression Streams implementations in browser deployments. The original application bytes are delivered only after the entire envelope and frame have been checked. The host's format, backup extension and logical fingerprint remain the input to its existing adapter.
+
+`maximumBytes` bounds the stored object including its envelope. `maxDecodedBackupBytes` bounds the decoded application payload and maps to the same named Maven option. The browser caps both at 64 MiB when omitted. For compressed backups, choose a decoded limit that accommodates the original data independently of the stored limit. Configure both limits explicitly when coordinating browser and Android deployments.
+
+### Host access and visibility
+
+Provide a service at a scope that lives as long as the authorized dataset session. Recreating the panel within that scope preserves the schedule and any verified browser password. A hidden tab pauses foreground execution and a visible tab can resume eligible checks. Use `setHostAccess(false)` on a real app lock, logout or host authorization revocation. The service cancels work, clears browser credentials and invalidates its review. After the host has reauthorized access, call `setHostAccess(true)` and reconnect or refresh. The native host remains responsible for enforcing its own lock and worker policy. Do not use document visibility as a substitute for application lock or database authorization.
 
 ## Angular with Capacitor or Ionic Angular
 
@@ -97,11 +110,11 @@ Install Capacitor 8 and its Android platform according to your host setup. Run `
 
 Set the Capacitor app's `minSdkVersion` to 26 or higher. For Capacitor's AGP 8 scaffold, add `classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20'` to the host root buildscript dependencies. For AGP 9 follow the upstream Kotlin pin and built-in Kotlin setup.
 
-The plugin depends on `io.github.actionanand.ar:dropbox-sync:1.2.1` from Maven Central, reusing its core and crypto transitively. Enable Maven Central in your Gradle repositories. If consuming the upstream JitPack artifact instead, change the native dependency in a separate build and use that source consistently. Compose is a workflow reference and is not bundled.
+The plugin depends on `io.github.actionanand.ar:dropbox-sync:1.4.1` from Maven Central, reusing its core and crypto transitively. Enable Maven Central in Gradle. Compose is a workflow reference and is not bundled.
 
 Register one `DropboxSync` facade per namespace in Android `Application.onCreate`. Extend `DropboxSyncApplication` and call `dropboxRegistry.register(facade, preparedStore)`, or delegate `DropboxSyncHost` to `DropboxSyncRegistry` if you already have an application base class. Register the same instance for the Activity and WorkManager. Configure the public app key in Android and set the `dropboxCallbackScheme` Gradle manifest placeholder to `db-<app key>`. The panel refreshes after native authorization returns. If the SDK loses in-flight OAuth state on process death, restart connection.
 
-The bridge checks Angular's namespace, app key, enabled state, normalized Dropbox directory, filename prefix and extension, password protection, initial size and retention parameters against the native facade before running operations. Match the native config exactly, including `ards` if you rely on the Angular default extension. The native facade owns effective preferences, schedule, retention rules and password policy. Angular's browser defaults are separate. Android emits short-lived opaque session IDs, rotates them on lifecycle transitions and rejects commands from prior sessions. If your native host performs its own account switching, refresh through the Angular service before exposing actions again.
+The bridge checks Angular's namespace, app key, enabled state, normalized Dropbox directory, filename prefix and extension, password protection, compression, stored and decoded size limits, and initial retention parameters against the native facade. Match the native config exactly, including `ards` if you rely on the Angular default extension. The native facade owns effective preferences, schedule, retention rules and password policy. Angular's browser defaults are separate. Android emits short-lived opaque session IDs, rotates them on lifecycle transitions and rejects commands from prior sessions. If your native host performs its own account switching, refresh through the Angular service before exposing actions again.
 
 The bridge offers connection, status, history, manual sync, cancellation, schedule, password create/unlock/rotate, staged snapshots and native review commands. The `androidAction` API includes comparison and keep-local, restore preview and confirmation, automatic restore offers, password validation and reset, pending upload recovery and backup preferences. Angular receives opaque tickets. The upstream objects and reset journal stay native. Backup size and retention controls require both the Angular visibility flag and native permission. Transfer progress and prepared-upload status are available as signals.
 
@@ -139,4 +152,4 @@ Supply `[language]` as a reactive language code. Built-ins cover English, Tamil 
 - An invalid backup can indicate a size limit, a mismatched schema, an unsupported encryption version or an unverified receipt. Recheck the original file before considering recovery.
 - A conflict requires fresh review. Keep the existing files while diagnosing an ambiguous upload or interrupted operation.
 
-[AR Dropbox Sync source](https://github.com/actionanand/ar-dropbox-sync) · [Maven Central artifact](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.2.1) · [Dropbox OAuth](https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization) · [Capacitor 8](https://capacitorjs.com/docs/v8/getting-started)
+[AR Dropbox Sync 1.4.1 protocol](https://github.com/actionanand/ar-dropbox-sync/blob/1.4.1/documentation/BACKUP-PROTOCOL.md) · [Maven Central artifact](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.4.1) · [Dropbox OAuth](https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization) · [Capacitor 8](https://capacitorjs.com/docs/v8/getting-started)

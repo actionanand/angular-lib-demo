@@ -1,5 +1,122 @@
 # Dropbox Sync implementation and validation
 
+## 22.1.0 review candidate
+
+The standalone panel uses responsive settings, password and restore dialogs. Settings
+keep a draft schedule until Save. Restore opens an exact-revision review with the
+host's summary and permitted actions. Read-only hosts can inspect backups without
+exposing write controls. English, Tamil and Sanskrit strings, Lucide icons and the
+scoped Premium Green and host theme options ship in the package. See the
+[npm README](../projects/dropbox-sync/README.md) for setup, password policy,
+theme variables, peer dependencies and Capacitor registration.
+
+The browser keeps its verified current password in memory for the active account.
+Historical passwords are scoped to the selected review. Refresh, repeated tab
+visibility changes and remounting the panel in the same provider scope leave the
+user's schedule intact. The service owns foreground scheduling and pauses it while
+the document is hidden. A host lock, logout or authorization loss should call
+`setHostAccess(false)`. The native host still controls database and WorkManager
+eligibility. Browser writes remain append-only. Fixed-name replacement, retention
+pruning and forgotten-password reset are available only through eligible Android
+registrations and their existing reviews.
+
+`compressionEnabled` defaults to false and controls new writes. Restoration reads
+raw, ARDS v1/v2, ARGZ v1 and ARDS v3 independently of that option. The browser stores
+and verifies the existing Dropbox content hash over the on-disk bytes. For v3 it
+authenticates the entire encrypted envelope before bounded decompression. The
+optional `maxDecodedBackupBytes` limits the resulting payload separately from
+`maximumBytes`. Capacitor uses the published Maven 1.4.1 implementation and checks
+the compression and size options against the native host registration. See the
+[CardNest phase-two guide](DROPBOX-SYNC-CARDNEST-MIGRATION.md) for isolated test setup,
+lifecycle changes and the existing `.cnbak` manual backup workflow.
+
+### Measured payload sizes
+
+The synthetic transactions and location fixtures are JSON. Each compressed result
+was restored and compared byte for byte with its input.
+
+| Dataset | Original bytes | Encrypted ARDS v1 bytes | Compressed and encrypted ARDS v3 bytes | v3 share of v1 stored size |
+| --- | ---: | ---: | ---: | ---: |
+| Transactions | 283,338 | 283,395 | 16,384 | 5.8% |
+| Location records | 235,324 | 235,381 | 20,081 | 8.5% |
+
+Run `node scripts/dropbox-compression-metrics.mjs` to reproduce the measurements.
+Application data and file structure determine compression ratios.
+
+### Package and independent consumers
+
+- Archive `dist/ng-ar-dropbox-sync-22.1.0.tgz` is 117,907 bytes. SHA-256
+  `57d15e3df4e7528993df954936efdea207c8e1b93d3f7e28b01d69af1ea92ca9`.
+- The isolated library build used Angular 22.0.0 and Partial-Ivy.
+  An independent Angular 22.0.0 consumer installed that archive and verified an
+  encrypted compressed backup and byte-exact transactional restore in Chrome.
+  Changing the write compression setting left unchanged data deduplicated.
+- An independent Capacitor 8 consumer installed the same archive and built a
+  debug APK and an optimized minified release APK against Maven Central 1.4.1.
+- The Android fixture checks both directions using the same synthetic notes schema.
+  It restores browser-created ARDS v3 through Maven and Maven-created ARDS v3
+  through the library's browser implementation. Each path verifies the exact
+  application data after the transaction.
+
+### Browser and workspace checks
+
+Chrome exercised 320, 360, 375, 390, 430, 768, 1024 and 1440 px widths, settings
+Save and Cancel, keyboard focus restoration, language switching, password visibility
+and validation, an incorrect unlock attempt, an exact historical restore, pending
+upload abandonment, a network failure and cancellation. The historical restore
+left the current credential usable. The reconnect test exposed a journal
+reconciliation bug that suppressed the first comparison after reconnect. The
+service now offers the verified head once per connection after discovery.
+The eight captured component states had zero violations in the axe WCAG A/AA scan.
+Screenshots and raw logs are in `dist/dropbox-sync-review/`. These browser viewports
+reproduce narrow layouts. Mobile soft-keyboard behavior and screen-reader use
+remain physical-device checks.
+
+The production demo has a 3.46 kB stylesheet for this route and compiles under the
+configured error limit. It emits the existing 2 kB component budget warning.
+`npm run validate` passed all production builds and 91 tests, including 36 in
+Dropbox Sync. A subsequent 37-test Dropbox Sync run also passed the new native
+retention checkbox regression. It measured a 19 × 19 px checkbox and verified
+activation through its label with a target at least 44 px high. The TypeScript
+library check, lockfile dry run and `git diff --check` passed. The
+production-dependency npm audit reported zero vulnerabilities.
+
+### Android fixture results
+
+Both API 35 APKs built from the candidate checksum ran serially and reached
+`DROPBOX_RESTART_REQUIRED`, `DROPBOX_FIXTURE_PASS` and `DROPBOX_WORKER_PASS`.
+They covered compressed and encrypted restore in both directions, guarded
+replace and merge, stale local and remote revisions, rollback, password
+rotation, interrupted reset after process termination, renewed review and a
+WorkManager backup without a WebView. The preceding local repeat also passed
+both APK modes. Hosted CI for this branch is pending the review push.
+
+| Local API 35 checkpoint | Debug | Minified |
+| --- | ---: | ---: |
+| First startup marker to verified bidirectional restore | 32.66 s | 11.65 s |
+| First startup marker to restart checkpoint | 37.15 s | 13.26 s |
+| Initial reset review | 17 ms | 15 ms |
+| Recovery-copy envelope creation | 2.259 s | 798 ms |
+| Recovery-copy upload to synthetic SQLite remote | 6 ms | 4 ms |
+| Recovery-copy verification | 2.122 s | 746 ms |
+| Confirm through the injected interruption | 4.447 s | 1.577 s |
+| Confirm after process recreation and renewed review | 2.540 s | 891 ms |
+
+The official Google APIs image had an active Chrome 69.0.3497.100 WebView. It
+installed and launched the APK on API 26 and emitted no fixture startup marker. API 26
+browser/Capacitor end-to-end coverage remains unverified on a supported WebView.
+
+### Publication gates
+
+Use a dedicated Dropbox test app and a dedicated test account with the registered
+web redirect and Android callback scheme. Set a unique isolated test directory
+such as `/cardnest-managed-test-backups`. Use synthetic data and confirm the
+connected account and directory before enabling the native retention or reset tests.
+Verify OAuth redirect and reconnect, bidirectional backup and restore, remote
+revision changes and revoked access on physical devices. Verify Android scheduling
+with the host database locked and after process death. Approve a separate release
+decision when authorized tests and independent review are complete.
+
 ## Android smoke timeout investigation
 
 The [successful workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/49100854452)

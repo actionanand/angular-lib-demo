@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/dropbox-sync",
-  "version": "22.0.0",
+  "version": "22.1.0",
   "description": "Dropbox backup and restore for Angular and Capacitor",
   "license": "MIT",
   "repository": {

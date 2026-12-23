@@ -26,6 +26,6 @@ android {
 dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:${rootProject.ext.has('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.7.1'}"
-    api 'io.github.actionanand.ar:dropbox-sync:1.2.1'
+    api 'io.github.actionanand.ar:dropbox-sync:1.4.1'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
 }

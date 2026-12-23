@@ -7,6 +7,8 @@ export interface NativeState {
   readonly account: DropboxAccount | null;
   readonly backups: readonly BackupEntry[];
   readonly lastVerified: string | null;
+  readonly lastAttempted?: string | null;
+  readonly lastRestored?: string | null;
   readonly historyStale?: boolean;
   readonly schedule?: SyncSchedule;
   readonly pendingChanges?: boolean;
@@ -55,6 +57,8 @@ export class NativeDropboxSession {
       appKey: config.appKey ?? '', enabled: config.enabled !== false, directory: config.directory,
       prefix: config.prefix, extension: config.extension ?? 'ards', maximumBytes: config.maximumBytes ?? null,
       passwordProtection: config.passwordProtection ?? false,
+      compressionEnabled: config.compressionEnabled ?? false,
+      maxDecodedBackupBytes: config.maxDecodedBackupBytes ?? null,
       retentionCount: config.retentionCount ?? null,
       retentionScope: config.retentionScope === 'managed-directory' ? 'MANAGED_DIRECTORY' : 'OWNED_ONLY',
     } };
@@ -166,6 +170,7 @@ export class NativeDropboxSession {
         case 'MISSING_APP_KEY':
         case 'CALLBACK_CONFIGURATION':
         case 'UNIMPLEMENTED': return new DropboxSyncError('configuration');
+        case 'PERMISSION': return new DropboxSyncError('permission');
         case 'DISCONNECTED':
         case 'AUTHORIZATION_REQUIRED': return new DropboxSyncError('disconnected');
         case 'AUTHORIZATION_CANCELLED': return new DropboxSyncError('authorization-cancelled');

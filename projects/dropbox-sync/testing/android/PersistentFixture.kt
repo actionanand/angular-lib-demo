@@ -223,6 +223,7 @@ internal class PersistentFixture(context: Context) {
     val sync: DropboxSync<*> = DropboxSync.initialize(context, DropboxSyncConfig(
         appName = "Fixture", storageNamespace = "persistent", managedDirectory = "/persistent",
         backupFilePrefix = "Fixture", backupFileExtension = "ards", passwordProtectionEnabled = true,
+        compressionEnabled = true, maxDecodedBackupBytes = 512L * 1024,
         retentionScope = RetentionScope.MANAGED_DIRECTORY
     ), adapter, demonstrationRemote = remote)
 }

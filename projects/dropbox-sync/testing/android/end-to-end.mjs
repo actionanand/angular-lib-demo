@@ -15,6 +15,7 @@ const recovered = 'Apricot river afternoon';
 const config = {
   appName: 'Fixture', namespace: 'persistent', directory: '/persistent', prefix: 'Fixture',
   passwordProtection: true, retentionScope: 'managed-directory',
+  compressionEnabled: true, maxDecodedBackupBytes: 512 * 1024,
 };
 let tracingReset = false;
 
@@ -90,6 +91,8 @@ const noJsAdapter = {
 };
 
 async function interop(app, android, nativeFile) {
+  const stored = async file => atob((await fixture('read', file)).bytes);
+  check((await stored(nativeFile)).charCodeAt(8) === 3, 'Maven must write ARDS v3');
   let browserNotes = ['Browser placeholder'];
   let revision = 1;
   const account = { id: 'same-synthetic-remote', name: 'Synthetic shared remote' };
@@ -134,7 +137,8 @@ async function interop(app, android, nativeFile) {
     await browser.createBackup(rotated);
     const [browserFile] = browser.history();
     check(browserFile.id !== nativeFile.id, 'Browser backup did not become head');
-    await android.previewRestore(browserFile, rotated);
+    check((await stored(browserFile)).charCodeAt(8) === 3, 'Browser must write ARDS v3');
+    await android.previewRestore(browserFile);
     await android.restore('replace');
     check((await fixture('local')).notes[0] === browserNotes[0], 'Browser-to-native replacement');
   } finally {
@@ -160,7 +164,7 @@ async function firstProcess(app, sync) {
   check(sync.history().length >= 1 && sync.lastVerified(), 'Encrypted backup not verified');
   const [original] = sync.history();
   await fixture('write', { notes: ['Local change'] });
-  await sync.previewRestore(original, password);
+  await sync.previewRestore(original);
   check(sync.restoreReview().details.includes('1 incoming'), 'Missing preview details');
   await sync.refresh();
   await sync.restore('replace');

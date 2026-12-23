@@ -97,6 +97,7 @@ export class BrowserDropboxTransport implements DropboxTransport {
     }, signal);
     if (!response.ok) throw new DropboxSyncError('authorization');
     const result = object(await response.json());
+    signal.throwIfAborted();
     const lifetime = result['expires_in'];
     if (typeof lifetime !== 'number' || !Number.isFinite(lifetime) || lifetime <= 0) {
       throw new DropboxSyncError('authorization');
@@ -108,9 +109,13 @@ export class BrowserDropboxTransport implements DropboxTransport {
     try {
       if (this.token && this.token.expires > Date.now()) await this.rpc('auth/token/revoke', null, signal);
     } finally {
-      this.token = undefined;
-      this.browser.sessionStorage.removeItem(this.sessionKey);
+      this.clearLocalAuthorization();
     }
+  }
+
+  clearLocalAuthorization(): void {
+    this.token = undefined;
+    this.browser.sessionStorage.removeItem(this.sessionKey);
   }
 
   async list(directory: string, signal: AbortSignal): Promise<readonly BackupEntry[]> {
@@ -201,6 +206,7 @@ export class BrowserDropboxTransport implements DropboxTransport {
       this.token = undefined;
       throw new DropboxSyncError('disconnected');
     }
+    if (response.status === 403) throw new DropboxSyncError('permission');
     throw new DropboxSyncError(response.status === 409 ? 'conflict' : 'provider');
   }
 
