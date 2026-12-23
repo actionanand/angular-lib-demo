@@ -1,5 +1,62 @@
 # Dropbox Sync implementation and validation
 
+## Native operation dispatch hardening
+
+The focused regression reproduced three late dispatches at the reviewed baseline
+`e42034e2a45223c9ad113ed3ac36214ea3597bd1`. Cancelling while Capacitor privacy
+verification was pending still submitted password creation, rotation and reset
+confirmation. The existing current-head unlock stopped before dispatch.
+
+The transport now checks cancellation before dispatch and after asynchronous
+preparation, including bridge privacy checks. The Android bridge verifies the
+JavaScript session against the current Maven connection generation. Account
+changes and host lock invalidate in-flight preparation. Preview, discovery and
+current-head unlock have request-specific cancellation. Submitted mutations
+return their actual result, and their dialogs explain that leaving may allow the
+request to continue. A dialog cancellation does not cancel a WorkManager job.
+Automatic native offers come from the facade's read-only connection check.
+The facade records deliberate dismissal against the exact file and connection.
+An interrupted unlock and an explicit latest-backup comparison remain available.
+
+The package remains `@ng-ar/dropbox-sync@22.1.0` and the bridge consumes the
+published Maven Central `io.github.actionanand.ar:dropbox-sync:1.4.1` artifact.
+The approved protocol and compression sources are unchanged.
+
+The final source commit is `5bc4a1be7eb3432604a462da2fe56395513d9673`. The
+128,520-byte archive `dist/ng-ar-dropbox-sync-22.1.0.tgz` uses Angular 22.0.0
+Partial-Ivy. Its SHA-256 is
+`9ee6abb25c23f4d8ff96e7a12cc4bdb35a41b41d569d62d2d9f6fe75c8340e28`.
+The LF-terminated manifest is verified with `sha256sum -c` in WSL2.
+
+- `npm run validate` passed all production builds and 118 tests. Dropbox Sync
+  passed 63 tests, including 13 new regressions for dispatch, ownership,
+  submitted outcomes and native offer handling.
+- Independent Angular 22.0.0 and 22.3.3 consumers verified the exact tarball with
+  zoneless change detection and explicit Zone.js. Tests confirmed encrypted
+  compression, deduplication and byte-exact restore.
+- Chrome passed at 320, 360, 375, 390, 430, 768, 1024 and 1440 px. The dialog
+  checks covered English, Tamil and Sanskrit. Axe reported zero violations in
+  the scanned component states.
+- Production npm audit reported zero vulnerabilities. Logs and screenshots are
+  in `dist/dropbox-sync-native-final/`.
+
+The API 35 Capacitor fixture checks rejection of stale native sessions,
+suppression of automatic restore for a synchronized dataset, and cancellation
+of a suspended native preview. It also aborts the JavaScript owner immediately
+after dispatching a native restore and requires the call to succeed and the
+expected data to commit. The independent Capacitor consumer installed the exact
+archive above and built both debug and R8-minified release APKs. Both passed
+serially on API 35, including bidirectional encrypted restore, reset recovery
+after process recreation and WorkManager backup without an active WebView.
+The final run is recorded in `certified-android-build.log`,
+`certified-android-api35-debug.log` and `certified-android-api35-release.log`.
+
+API 26 remains unverified because the available environment lacks a supported
+WebView. The [reviewed baseline's hosted Android workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/51371077597)
+passed. Hosted validation for this local follow-up and authorized live Dropbox
+OAuth and backup/restore checks with an isolated test account remain release
+gates.
+
 ## 22.1.0 release hardening
 
 The hardened source is `7791c490ad208c5f2fdf277d634daf56a2d250ce`, based on reviewed
