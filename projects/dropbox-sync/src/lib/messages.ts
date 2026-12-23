@@ -1,6 +1,9 @@
 import { SyncErrorCode } from './contracts';
 
 export const syncMessages = {
+  nativeSubmitted: ['Dropbox is processing this request. It may continue if you leave this page.',
+    'Dropbox இந்தக் கோரிக்கையைச் செயல்படுத்துகிறது. இந்தப் பக்கத்திலிருந்து வெளியேறினாலும் அது தொடரலாம்.',
+    'Dropbox एतां याचनां संसाधयति। पृष्ठं त्यक्तेऽपि कार्यं प्रवर्तेत।'],
   reviewLatest: ['Review latest backup', 'சமீபத்திய காப்புப்பிரதியை மதிப்பாய்வு செய்', 'नवीनतमं सञ्चयं समीक्षस्व'],
   freshReview: ['Review again', 'மீண்டும் மதிப்பாய்வு செய்', 'पुनः समीक्षस्व'],
   statusConnected: ['Connected', 'இணைக்கப்பட்டது', 'संयोजितम्'],

@@ -24,9 +24,13 @@ beforeEach(() => {
 
 it('fails closed before sending passwords or snapshot data to a logging bridge', async () => {
   const native = new NativeDropboxSession(config);
-  await expect(native.password('unlock', 'fixture phrase')).rejects.toMatchObject({ code: 'configuration' });
+  const signal = new AbortController().signal;
+  const submitted = vi.fn();
+  await expect(native.password('session', signal, submitted, 'unlock', 'fixture phrase'))
+    .rejects.toMatchObject({ code: 'configuration' });
   await expect(native.prepare({ revision: '1', fingerprint: 'example', bytes: new Blob(['sample']) },
-    'fixture-v1', new AbortController().signal)).rejects.toMatchObject({ code: 'configuration' });
+    'fixture-v1', signal, submitted)).rejects.toMatchObject({ code: 'configuration' });
   expect(bridge.password).not.toHaveBeenCalled();
   expect(bridge.beginSnapshot).not.toHaveBeenCalled();
+  expect(submitted).not.toHaveBeenCalled();
 });

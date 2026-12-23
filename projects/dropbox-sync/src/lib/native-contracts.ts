@@ -26,6 +26,8 @@ export interface NativeRequests {
   preview: { fileId: string; revision: string; contentHash?: string; password?: string; current?: boolean };
   unlockHead: { fileId: string; revision: string; contentHash: string; password: string };
   autoOffer: { fileId: string; revision: string };
+  discoverOffer: Record<string, never>;
+  dismissOffer: { fileId: string; revision: string; contentHash: string; kind: 'review' | 'unlock' };
   restore: Ticket & Consent & { mode: 'replace' | 'merge' };
   dismiss: Ticket;
   reviewReset: Record<string, never>;
@@ -45,6 +47,8 @@ export interface NativeResults {
   preview: RestoreReview & Ticket & { details: readonly string[]; canReplace: boolean; file?: BackupEntry };
   unlockHead: void;
   autoOffer: { offered: boolean };
+  discoverOffer: { file: BackupEntry; kind: 'review' | 'unlock' } | null;
+  dismissOffer: void;
   restore: { changed: boolean; summary: string; localChangesPending: boolean; syncBaselineRecorded?: boolean | null };
   dismiss: void;
   reviewReset: Ticket & { accountName: string; files: readonly BackupEntry[]; willBackUpLocalData: boolean; pending: boolean };

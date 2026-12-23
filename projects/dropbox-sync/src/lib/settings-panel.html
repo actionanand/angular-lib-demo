@@ -52,7 +52,7 @@
       } @else if (sync.operation()) {
         <span class="ring indeterminate" aria-hidden="true"></span><span>{{ text(busyLabel()) }}</span>
       } @else { <span>{{ text('pending') }}</span> }
-      @if (sync.operation() === 'backup' || sync.operation() === 'preview') {
+      @if (!sync.nativeOperationSubmitted() && (sync.operation() === 'backup' || sync.operation() === 'preview')) {
         <button class="icon" type="button" [attr.aria-label]="text('cancel')" (click)="cancelTransfer()">
           <svg lucideX aria-hidden="true"></svg>
         </button>
@@ -111,7 +111,7 @@
     </section>
   }
 
-  <dialog #dialog (cancel)="$event.preventDefault(); dismiss()" (close)="onDialogClosed()" [attr.aria-label]="text(reviewTitle())">
+  <dialog #dialog (cancel)="$event.preventDefault(); requestDismiss()" (close)="onDialogClosed()" [attr.aria-label]="text(reviewTitle())">
     <h3 tabindex="-1">{{ text(reviewTitle()) }}</h3>
     @switch (screen()) {
       @case ('settings') {
@@ -263,8 +263,11 @@
     @if (errorText(); as error) {
       <p class="error" role="alert">{{ error }}</p>
     }
+    @if (sync.nativeOperationSubmitted()) {
+      <p role="status">{{ text('nativeSubmitted') }}</p>
+    }
     <div class="actions dialog-actions">
-      <button type="button" autofocus (click)="dismiss()">{{ text('cancel') }}</button>
+      <button type="button" autofocus [disabled]="sync.nativeOperationSubmitted()" (click)="requestDismiss()">{{ text('cancel') }}</button>
       @if (retryReview(); as retry) {
         <button type="button" [disabled]="sync.operation()" (click)="perform(retry)">{{ text('freshReview') }}</button>
       }

@@ -18,11 +18,18 @@ const config = {
   compressionEnabled: true, maxDecodedBackupBytes: 512 * 1024,
 };
 let tracingReset = false;
+let onRestoreDispatched;
 
 // Observe the actual packed service's bridge round trip. The test never logs arguments or results.
 const capacitor = window.Capacitor;
 const nativePromise = capacitor.nativePromise.bind(capacitor);
 capacitor.nativePromise = (plugin, method, options) => {
+  if (plugin === 'NgArDropboxSync' && method === 'command' && options.action === 'restore' && onRestoreDispatched) {
+    const result = nativePromise(plugin, method, options);
+    onRestoreDispatched();
+    onRestoreDispatched = undefined;
+    return result;
+  }
   if (!tracingReset || plugin !== 'NgArDropboxSync' || method !== 'cachedState') {
     return nativePromise(plugin, method, options);
   }
@@ -69,7 +76,12 @@ async function negativeChecks() {
   const { id } = await native.beginSnapshot(metadata);
   await native.appendSnapshot({ ...scope, id, offset: 0, chunk: btoa(text) });
   await native.finishSnapshot({ ...scope, id });
-  await native.backup({ ...scope, force: true });
+  const verified = await native.state(scope);
+  const verifiedScope = { ...scope, sessionId: verified.account.id };
+  await rejects(() => native.backup({ ...verifiedScope, sessionId: 'stale', force: true }), 'SESSION_CHANGED');
+  await rejects(() => native.password({ ...verifiedScope, sessionId: 'stale', action: 'create',
+    password, confirmation: password }), 'SESSION_CHANGED');
+  await native.backup({ ...verifiedScope, force: true });
   const state = await native.state(scope);
   check(state.account && state.lastVerified && state.backups.length === 1, 'Unverified prepared backup');
   const [file] = state.backups;
@@ -162,6 +174,7 @@ async function firstProcess(app, sync) {
   await sync.createBackup();
   await sync.setAndroidBackupPassword('unlock', password);
   check(sync.history().length >= 1 && sync.lastVerified(), 'Encrypted backup not verified');
+  check(!(await sync.androidAction('discoverOffer', {})), 'Synchronized native dataset offered automatic restore');
   const [original] = sync.history();
   await fixture('holdReviewDownload');
   const owner = new AbortController();
@@ -179,7 +192,10 @@ async function firstProcess(app, sync) {
   await sync.previewRestore(original);
   check(sync.restoreReview().details.includes('1 incoming'), 'Missing preview details');
   await sync.refresh();
-  await sync.restore('replace');
+  const submittedRestore = new AbortController();
+  onRestoreDispatched = () => submittedRestore.abort();
+  await sync.restore('replace', submittedRestore.signal);
+  check(submittedRestore.signal.aborted, 'Native restore cancellation did not reach the submitted phase');
   check((await fixture('local')).notes[0].startsWith('Initial'), 'Replacement did not commit');
   await rejects(() => sync.restore('replace'), 'conflict');
   await fixture('write', { notes: ['Merge me'] });

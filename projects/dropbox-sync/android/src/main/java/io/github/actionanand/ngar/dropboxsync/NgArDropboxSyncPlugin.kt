@@ -62,7 +62,14 @@ class NgArDropboxSyncPlugin : Plugin() {
     private val progressJobs = mutableMapOf<String, Job>()
     private val stateJobs = mutableMapOf<String, Job>()
     private val observed = mutableMapOf<String, DropboxSync<*>>()
-    private val sessionIds = mutableMapOf<String, String>()
+    private data class VerifiedSession(val id: String, val generation: String)
+    private val sessions = mutableMapOf<String, VerifiedSession>()
+
+    private fun isVerified(sync: DropboxSync<*>, namespace: String, id: String?): Boolean {
+        val session = sessions[namespace] ?: return false
+        return id == session.id && sync.connectionGeneration.value == session.generation &&
+            sync.state.value.connection.status == ConnectionStatus.VERIFIED
+    }
     private var authorizing: String? = null
     private var transfer: Transfer? = null
     private var staging = false
@@ -76,7 +83,7 @@ class NgArDropboxSyncPlugin : Plugin() {
     fun connect(call: PluginCall) = withSync(call) { sync, namespace ->
         val current = activity ?: return@withSync call.reject("Android Activity unavailable", "SETUP_REQUIRED")
         authorizationLock.withLock {
-            sessionIds.remove(namespace)
+            sessions.remove(namespace)
             reviews.invalidate(namespace, sync)
             authorizing = namespace
             when (val result = sync.connect(current)) {
@@ -116,27 +123,31 @@ class NgArDropboxSyncPlugin : Plugin() {
                 .put("lastVerified", JSONObject.NULL))
             return@withLock
         }
-        if (sessionIds[namespace] == null || sync.state.value.connection.status != ConnectionStatus.VERIFIED) {
+        if (!isVerified(sync, namespace, sessions[namespace]?.id)) {
             val finished = sync.finishAuthorization()
             if (finished is SyncResult.Failure) return@withSync reject(call, finished)
             val refreshed = sync.refreshConnection()
             if (refreshed is SyncResult.Failure) return@withSync reject(call, refreshed)
         }
         if (sync.state.value.connection.status == ConnectionStatus.VERIFIED) {
-            sessionIds.getOrPut(namespace) { UUID.randomUUID().toString() }
+            val generation = sync.connectionGeneration.value
+            if (generation != null && sessions[namespace]?.generation != generation) {
+                reviews.invalidate(namespace, sync)
+                sessions[namespace] = VerifiedSession(UUID.randomUUID().toString(), generation)
+            }
             if (!sync.passwordResetPending.value) {
                 val listed = sync.listBackups()
                 if (listed is SyncResult.Failure) return@withSync reject(call, listed)
             }
         }
-        call.resolve(stateDto(sync, namespace, sessionIds[namespace]))
+        call.resolve(stateDto(sync, namespace, sessions[namespace]?.id))
       }
     }
 
     @PluginMethod
     fun cachedState(call: PluginCall) = withSync(call) { sync, namespace ->
-        val id = sessionIds[namespace]
-        if (id == null || id != call.getString("sessionId")) {
+        val id = call.getString("sessionId")
+        if (!isVerified(sync, namespace, id)) {
             return@withSync call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
         }
         call.resolve(stateDto(sync, namespace, id))
@@ -152,7 +163,7 @@ class NgArDropboxSyncPlugin : Plugin() {
             null
         }
         val state = sync.state.value
-        val verified = id != null && sessionIds[namespace] == id && state.connection.status == ConnectionStatus.VERIFIED
+        val verified = isVerified(sync, namespace, id)
         val account = if (verified) {
             JSObject().put("id", id)
                 .put("name", state.connection.accountName ?: "")
@@ -186,16 +197,22 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     @PluginMethod
     fun disconnect(call: PluginCall) = withSync(call) { sync, namespace ->
-        sessionIds.remove(namespace)
-        reviews.invalidate(namespace, sync)
-        when (val result = sync.disconnect()) {
-            is SyncResult.Success -> call.resolve()
-            is SyncResult.Failure -> reject(call, result)
+        authorizationLock.withLock {
+            val id = call.getString("sessionId")
+            if ((id != null || sessions.containsKey(namespace)) && !isVerified(sync, namespace, id)) {
+                return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
+            }
+            sessions.remove(namespace)
+            reviews.invalidate(namespace, sync)
+            when (val result = sync.disconnect()) {
+                is SyncResult.Success -> call.resolve()
+                is SyncResult.Failure -> reject(call, result)
+            }
         }
     }
 
     @PluginMethod
-    fun backup(call: PluginCall) = withSync(call) { sync, _ ->
+    fun backup(call: PluginCall) = withVerifiedSession(call) { sync ->
         val result = if (call.getBoolean("force", false) == true) sync.manualBackup() else sync.syncNow()
         when (result) {
             is SyncResult.Success -> {
@@ -218,7 +235,7 @@ class NgArDropboxSyncPlugin : Plugin() {
     fun command(call: PluginCall) = withSync(call) { sync, namespace ->
         val session = call.getString("sessionId")
         val action = call.getString("action")
-        val request = if (session != null && action in setOf("preview", "unlockHead")) {
+        val request = if (session != null && action in setOf("preview", "unlockHead", "discoverOffer")) {
             call.getString("reviewId")?.let { ReviewRequest(namespace, session, it) }
         } else null
         if (request != null) {
@@ -227,8 +244,7 @@ class NgArDropboxSyncPlugin : Plugin() {
         }
         try {
             authorizationLock.withLock {
-                if (session == null || sessionIds[namespace] != session ||
-                    sync.state.value.connection.status != ConnectionStatus.VERIFIED) {
+                if (!isVerified(sync, namespace, session)) {
                     return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
                 }
                 val host = context.applicationContext as DropboxSyncHost
@@ -258,7 +274,7 @@ class NgArDropboxSyncPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun schedule(call: PluginCall) = withSync(call) { sync, _ ->
+    fun schedule(call: PluginCall) = withVerifiedSession(call, allowDisconnected = true) { sync ->
         val frequency = BackupFrequency.valueOf(call.getString("frequency", "").orEmpty().uppercase(Locale.ROOT))
         val network = BackupNetwork.valueOf(call.getString("network", "").orEmpty().uppercase(Locale.ROOT))
         val time = LocalTime.parse(call.getString("time", "03:00"))
@@ -270,8 +286,8 @@ class NgArDropboxSyncPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun password(call: PluginCall) = withSync(call) { sync, _ ->
-        if (bridge.config.isLoggingEnabled) return@withSync call.reject("Disable Capacitor bridge logging", "SETUP_REQUIRED")
+    fun password(call: PluginCall) = withVerifiedSession(call) { sync ->
+        if (bridge.config.isLoggingEnabled) return@withVerifiedSession call.reject("Disable Capacitor bridge logging", "SETUP_REQUIRED")
         val password = call.getString("password").orEmpty().toCharArray()
         val next = call.getString("next").orEmpty().toCharArray()
         val confirmation = call.getString("confirmation").orEmpty().toCharArray()
@@ -376,6 +392,19 @@ class NgArDropboxSyncPlugin : Plugin() {
         super.handleOnDestroy()
     }
 
+    private fun withVerifiedSession(call: PluginCall, allowDisconnected: Boolean = false, action: suspend (DropboxSync<*>) -> Unit) =
+        withSync(call) { sync, namespace ->
+            authorizationLock.withLock {
+                val id = call.getString("sessionId")
+                val disconnected = allowDisconnected && id == null &&
+                    sync.state.value.connection.status != ConnectionStatus.VERIFIED
+                if (!disconnected && !isVerified(sync, namespace, id)) {
+                    return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
+                }
+                action(sync)
+            }
+        }
+
     private fun withSync(call: PluginCall, action: suspend (DropboxSync<*>, String) -> Unit) {
         val namespace = call.getString("namespace")
         val host = context.applicationContext as? DropboxSyncHost
@@ -410,12 +439,12 @@ class NgArDropboxSyncPlugin : Plugin() {
                 stateJobs.getOrPut(namespace) {
                     scope.launch {
                         var lastEvent: Pair<String, String>? = null
-                        combine(sync.state, sync.passwordResetPending) { _, _ -> Unit }.collect {
-                            val id = sessionIds[namespace] ?: return@collect
+                        combine(sync.state, sync.passwordResetPending, sync.connectionGeneration) { _, _, _ -> Unit }.collect {
+                            val id = sessions[namespace]?.id ?: return@collect
                             val state = stateDto(sync, namespace, id)
-                            if (sessionIds[namespace] != id) return@collect
+                            if (sessions[namespace]?.id != id) return@collect
                             if (state.isNull("account")) {
-                                sessionIds.remove(namespace)
+                                sessions.remove(namespace)
                                 reviews.invalidate(namespace, sync)
                             }
                             val event = id to state.toString()
@@ -429,7 +458,7 @@ class NgArDropboxSyncPlugin : Plugin() {
                 progressJobs.getOrPut(namespace) {
                     scope.launch {
                         sync.transferProgress.collect { progress ->
-                            val id = sessionIds[namespace] ?: return@collect
+                            val id = sessions[namespace]?.id ?: return@collect
                             notifyListeners("transferProgress", JSObject().put("namespace", namespace)
                                 .put("sessionId", id)
                                 .put("progress", progress?.let {

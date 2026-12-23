@@ -11,6 +11,8 @@ interface DialogWork {
   accountId: string | undefined;
   session: number;
   automatic?: BackupEntry;
+  discoveringNativeOffer?: boolean;
+  nativeOffer?: 'review' | 'unlock';
 }
 
 @Component({
@@ -164,7 +166,28 @@ export class DropboxSyncPanel {
     if (this.destroy.destroyed || !account || this.automaticAccount === account || this.dialog().nativeElement.open) return;
     const file = this.sync.claimHeadReview();
     this.automaticAccount = account;
-    if (file) await this.review(file, true, file);
+    if (!file) return;
+    if (this.sync.platform !== 'android') return this.review(file, true, file);
+    const work = this.startWork();
+    work.discoveringNativeOffer = true;
+    try {
+      const offer = await this.sync.androidAction('discoverOffer', {}, work.controller.signal);
+      if (!offer || !this.owns(work)) return;
+      work.automatic = offer.file;
+      work.nativeOffer = offer.kind;
+      if (offer.kind === 'unlock') {
+        this.pendingBackup = undefined;
+        this.pendingReview = { file: offer.file, current: true, accountId: account };
+        this.openDialog('unlock');
+      } else {
+        await this.review(offer.file, true, offer.file, work);
+      }
+    } catch (error) {
+      if (this.owns(work)) this.sync.releaseHeadReview(account);
+      throw error;
+    } finally {
+      work.discoveringNativeOffer = false;
+    }
   }
 
   formatDate(value: string): string {
@@ -447,7 +470,7 @@ export class DropboxSyncPanel {
       SPECIAL_CHARACTER: 'special', WEAK_PASSWORD: 'weak',
     };
     try {
-      const validation = await this.sync.validateAndroidBackupPassword(value);
+      const validation = await this.sync.validateAndroidBackupPassword(value, this.work?.controller.signal);
       if (remainsCurrent()) {
         this.validatedSession.set(session);
         this.nativePasswordRules.set([...new Set(validation.failures.map(rule => labels[rule] ?? 'length'))]);
@@ -461,7 +484,7 @@ export class DropboxSyncPanel {
   async saveSchedule(): Promise<void> {
     const work = this.work ?? this.startWork();
     const draft: SyncSchedule = this.scheduleDraft();
-    if (this.sync.platform === 'android') await this.sync.setAndroidSchedule(draft);
+    if (this.sync.platform === 'android') await this.sync.setAndroidSchedule(draft, work.controller.signal);
     else this.sync.setForegroundSchedule(draft);
     if (this.owns(work)) this.dismiss();
   }
@@ -619,8 +642,13 @@ export class DropboxSyncPanel {
   }
 
   cancelTransfer(): void {
+    if (this.sync.nativeOperationSubmitted()) return;
     if (this.sync.operation() === 'preview' && this.work) this.dismiss();
     else this.sync.cancel();
+  }
+
+  requestDismiss(): void {
+    if (!this.sync.nativeOperationSubmitted()) this.dismiss();
   }
 
   onDialogClosed(): void {
@@ -633,8 +661,11 @@ export class DropboxSyncPanel {
     work?.controller.abort();
     this.stopViewportTracking?.();
     this.stopViewportTracking = undefined;
-    if (!deliberate && work?.automatic && work.accountId && work.session === this.sync.session()) {
-      this.sync.releaseHeadReview(work.accountId);
+    if (work?.accountId && work.session === this.sync.session()) {
+      if (!deliberate && (work.automatic || work.discoveringNativeOffer)) this.sync.releaseHeadReview(work.accountId);
+      if (deliberate && work.automatic && work.nativeOffer) {
+        this.sync.dismissAndroidOffer(work.automatic, work.nativeOffer, work.accountId);
+      }
     }
     if (!this.destroy.destroyed) this.dialog().nativeElement.close();
     this.dialogVisible.set(false);
@@ -703,7 +734,8 @@ export class DropboxSyncPanel {
     this.password.set('');
     this.browserConfirmation.set('');
     this.preferences.set(null);
-    this.dismiss();
-    await this.sync.disconnect();
+    const work = this.work;
+    await this.sync.disconnect(work?.controller.signal);
+    if (this.work === work) this.dismiss();
   }
 }

@@ -28,6 +28,10 @@ beforeEach(() => {
   bridge.backup.mockResolvedValue(undefined);
   bridge.cachedState.mockResolvedValue(undefined);
   bridge.bridgePrivacy.mockResolvedValue({ private: true });
+  configureNativeFixture();
+});
+
+function configureNativeFixture() {
   TestBed.configureTestingModule({ providers: provideDropboxSync({
     appName: 'Native events', namespace: 'fixture', directory: '/test', prefix: 'Test',
     showAndroidRetentionSettings: true,
@@ -38,7 +42,7 @@ beforeEach(() => {
       async applyRestore() { throw new Error('unused'); },
     },
   }) });
-});
+}
 
 it('refreshes automatically after authorization and ignores a different namespace', async () => {
   const sync = TestBed.inject(DropboxSyncService);
@@ -62,6 +66,211 @@ const account = { id: 'generation', name: 'Fixture' };
 const backup = { id: 'f', revision: '1', path: '/test/Test.ards', size: 12, contentHash: 'example',
   modifiedAt: '2026-12-13T09:00:00Z' };
 const connected = { account, backups: [backup], lastVerified: null, passwordResetEnabled: true };
+
+it.each(['create', 'rotate', 'confirmReset', 'unlockHead'] as const)('stops %s at delayed privacy verification', async action => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.refresh();
+  const started = deferred();
+  const release = deferred();
+  bridge.bridgePrivacy.mockImplementationOnce(async () => {
+    started.resolve();
+    await release.promise;
+    return { private: true };
+  });
+  const owner = new AbortController();
+  const password = 'Synthetic!Password7';
+  const operation = action === 'create' ? sync.setAndroidBackupPassword('create', password, password, owner.signal)
+    : action === 'rotate' ? sync.rotatePassword(password, password, password, owner.signal)
+    : action === 'confirmReset' ? sync.androidAction('confirmReset', { ticket: 'test', consent: true, password }, owner.signal)
+    : sync.androidAction('unlockHead', { fileId: backup.id, revision: backup.revision, contentHash: backup.contentHash, password }, owner.signal);
+  const result = expect(operation).rejects.toMatchObject({ code: 'cancelled' });
+  await started.promise;
+  owner.abort();
+  release.resolve();
+  await result;
+  expect(bridge.password).not.toHaveBeenCalled();
+  expect(bridge.command).not.toHaveBeenCalled();
+  expect(bridge.cancel).not.toHaveBeenCalled();
+  expect(bridge.cancelReview).not.toHaveBeenCalled();
+});
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+it('cancels a dispatched unlock by request identity without cancelling native transfers', async () => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.refresh();
+  const started = deferred();
+  const release = deferred();
+  bridge.command.mockImplementationOnce(async () => {
+    started.resolve();
+    await release.promise;
+    throw { code: 'CANCELLED' };
+  });
+  const owner = new AbortController();
+  const result = expect(sync.androidAction('unlockHead', {
+    fileId: backup.id, revision: backup.revision, contentHash: backup.contentHash, password: 'synthetic',
+  }, owner.signal)).rejects.toMatchObject({ code: 'cancelled' });
+  await started.promise;
+  expect(sync.nativeOperationSubmitted()).toBe(false);
+  const [{ reviewId }] = bridge.command.mock.calls[0];
+  expect(reviewId).toBeTruthy();
+  owner.abort();
+  expect(bridge.cancelReview).toHaveBeenCalledExactlyOnceWith({ namespace: 'fixture', sessionId: account.id, reviewId });
+  release.resolve();
+  await result;
+  expect(bridge.cancel).not.toHaveBeenCalled();
+});
+
+it.each(['switch', 'lock'] as const)('rejects a stale password command during a host %s', async change => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.refresh();
+  const started = deferred();
+  const release = deferred();
+  bridge.bridgePrivacy.mockImplementationOnce(async () => {
+    started.resolve();
+    await release.promise;
+    return { private: true };
+  });
+  const result = expect(sync.rotatePassword('before', 'after', 'after'))
+    .rejects.toMatchObject({ code: 'cancelled' });
+  await started.promise;
+  if (change === 'switch') {
+    const next = { id: 'next-generation', name: 'Next' };
+    bridge.state.mockResolvedValueOnce({ ...connected, account: next });
+    bridge.events.get('authorization')?.({ namespace: 'fixture' });
+  } else {
+    sync.setHostAccess(false);
+  }
+  release.resolve();
+  await result;
+  expect(bridge.password).not.toHaveBeenCalled();
+  expect(bridge.cancel).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(sync.account()?.id).toBe(change === 'switch' ? 'next-generation' : undefined));
+});
+
+it('drops an in-flight password-policy request before dispatch on host lock', async () => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.refresh();
+  const started = deferred();
+  const release = deferred();
+  bridge.bridgePrivacy.mockImplementationOnce(async () => {
+    started.resolve();
+    await release.promise;
+    return { private: true };
+  });
+  const result = expect(sync.validateAndroidBackupPassword('synthetic')).rejects.toMatchObject({ name: 'AbortError' });
+  await started.promise;
+  sync.setHostAccess(false);
+  release.resolve();
+  await result;
+  expect(bridge.command).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('preserves the response after a submitted reset even when its owner leaves (success=%s)', async success => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.refresh();
+  const started = deferred();
+  const release = deferred();
+  bridge.command.mockImplementationOnce(async () => {
+    started.resolve();
+    await release.promise;
+    if (!success) throw { code: 'NETWORK' };
+    return { recovery: null };
+  });
+  const owner = new AbortController();
+  const request = sync.androidAction('confirmReset', { ticket: 'test', consent: true, password: 'new' }, owner.signal);
+  const result = success ? expect(request).resolves.toEqual({ recovery: null })
+    : expect(request).rejects.toMatchObject({ code: 'network' });
+  await started.promise;
+  expect(sync.nativeOperationSubmitted()).toBe(true);
+  owner.abort();
+  sync.setHostAccess(false);
+  release.resolve();
+  await result;
+  expect(sync.nativeOperationSubmitted()).toBe(false);
+  expect(bridge.cancel).not.toHaveBeenCalled();
+  expect(bridge.cancelReview).not.toHaveBeenCalled();
+  expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({ sessionId: account.id, action: 'confirmReset' }));
+});
+
+it('tracks a submitted operation in the Angular modal and disables cancellation until the result', async () => {
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  bridge.state.mockResolvedValueOnce(connected);
+  const panel = fixture.componentInstance;
+  await vi.waitFor(() => expect(panel.sync.account()).toEqual(account));
+  panel.openDialog('resume');
+  await fixture.whenStable();
+  const host: HTMLElement = fixture.nativeElement;
+  const dialog = host.querySelector('dialog')!;
+  const started = deferred();
+  const release = deferred();
+  bridge.command.mockImplementationOnce(async () => {
+    started.resolve();
+    await release.promise;
+    return { recovery: null };
+  });
+  dialog.querySelector<HTMLButtonElement>('button.primary')!.click();
+  await started.promise;
+  await vi.waitFor(() => expect(dialog.querySelector('[role=status]')?.textContent).toContain('may continue'));
+  const cancel = [...dialog.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Cancel');
+  expect(cancel?.disabled).toBe(true);
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+  expect(dialog.open).toBe(true);
+  release.resolve();
+  await vi.waitFor(() => expect(dialog.open).toBe(false));
+  expect(bridge.cancel).not.toHaveBeenCalled();
+});
+
+it('leaves synchronized native state closed after service recreation but allows manual comparison', async () => {
+  const state = { ...connected, restoreEnabled: true };
+  const first = TestBed.createComponent(DropboxSyncPanel);
+  bridge.state.mockResolvedValueOnce(state);
+  bridge.command.mockResolvedValueOnce(null);
+  await vi.waitFor(() => expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'discoverOffer' })));
+  await first.whenStable();
+  expect(first.componentInstance.dialogVisible()).toBe(false);
+  first.destroy();
+  TestBed.resetTestingModule();
+  configureNativeFixture();
+  bridge.state.mockResolvedValueOnce(state);
+  bridge.command.mockResolvedValueOnce(null);
+  const second = TestBed.createComponent(DropboxSyncPanel);
+  await vi.waitFor(() => expect(bridge.command).toHaveBeenCalledTimes(2));
+  await second.whenStable();
+  expect(second.componentInstance.dialogVisible()).toBe(false);
+  bridge.command.mockReset().mockResolvedValueOnce({ ticket: 'manual', summary: 'Manual comparison', canReplace: true });
+  bridge.state.mockResolvedValueOnce(state);
+  const host: HTMLElement = second.nativeElement;
+  [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Review latest backup')!.click();
+  await vi.waitFor(() => expect(second.componentInstance.dialogVisible()).toBe(true));
+  expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'preview', current: true }));
+});
+
+it('leaves an interrupted native unlock eligible and records a deliberate dismissal for its exact head', async () => {
+  bridge.state.mockResolvedValueOnce({ ...connected, restoreEnabled: true, passwordStatus: 'REQUIRED' });
+  bridge.command.mockResolvedValueOnce({ kind: 'unlock', file: backup });
+  const first = TestBed.createComponent(DropboxSyncPanel);
+  await vi.waitFor(() => expect(first.componentInstance.screen()).toBe('unlock'));
+  first.destroy();
+  expect(bridge.command.mock.calls.some(([request]) => request.action === 'dismissOffer')).toBe(false);
+  bridge.command.mockResolvedValueOnce({ kind: 'unlock', file: backup });
+  const second = TestBed.createComponent(DropboxSyncPanel);
+  await vi.waitFor(() => expect(second.componentInstance.screen()).toBe('unlock'));
+  bridge.command.mockResolvedValueOnce(undefined);
+  second.componentInstance.requestDismiss();
+  await vi.waitFor(() => expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({
+    action: 'dismissOffer', kind: 'unlock', fileId: backup.id, revision: backup.revision, contentHash: backup.contentHash,
+  })));
+});
 
 it('applies same-session native updates without refreshing or discarding a valid restore ticket', async () => {
   const sync = TestBed.inject(DropboxSyncService);
@@ -285,7 +494,7 @@ it('invalidates retention consent on draft edits, reload, failure, success and h
   expect(panel.retentionConsent()).toBe(false);
   expect(panel.preferences()).toBeNull();
   expect(bridge.command.mock.calls.filter(([request]) => request.action === 'retention')).toHaveLength(2);
-  expect(bridge.cancel).toHaveBeenCalledTimes(1);
+  expect(bridge.cancel).not.toHaveBeenCalled();
 });
 
 it('drops native preferences on account change without cancelling unrelated work on settings dismissal', async () => {

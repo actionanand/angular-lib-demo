@@ -37,6 +37,46 @@ internal class NativeReviews {
                 if (call.getBoolean("consent") != true) return invalid(call)
                 result(call, sync.keepLocal(ticket), ::outcome)
             }
+            "discoverOffer" -> {
+                if (!host.allowsDropboxRestore(namespace) || sync.passwordResetPending.value ||
+                    sync.state.value.password in setOf(PasswordStatus.ROTATION_PENDING, PasswordStatus.ENCRYPTION_PENDING)) {
+                    call.resolve()
+                    return
+                }
+                when (val check = sync.checkForChanges()) {
+                    is SyncResult.Success -> {
+                        val file = check.value.remote
+                        if (file != null && check.value.decision in setOf(SyncDecision.RESTORE_AVAILABLE, SyncDecision.CONFLICT) &&
+                            !sync.hasOfferedConnectionReview(file)) {
+                            call.resolve(JSObject().put("kind", "review").put("file", backupJson(file)))
+                        } else call.resolve()
+                    }
+                    is SyncResult.Failure -> {
+                        if (check.error !in setOf(SyncError.PASSWORD_REQUIRED, SyncError.INCORRECT_PASSWORD_OR_TAMPERED)) {
+                            return reject(call, check)
+                        }
+                        val file = sync.backupRequiringPassword.value
+                        if (file != null && sync.config.passwordProtectionEnabled &&
+                            !sync.hasOfferedConnectionUnlock(file)) {
+                            call.resolve(JSObject().put("kind", "unlock").put("file", backupJson(file)))
+                        } else call.resolve()
+                    }
+                }
+            }
+            "dismissOffer" -> {
+                if (!host.allowsDropboxRestore(namespace)) return unavailable(call)
+                val kind = call.getString("kind")
+                val file = when (kind) {
+                    "review" -> sync.state.value.change?.remote
+                    "unlock" -> sync.backupRequiringPassword.value
+                    else -> return invalid(call)
+                }
+                if (file != null && file.id == call.getString("fileId") && file.revision == call.getString("revision") &&
+                    file.contentHash == call.getString("contentHash")) {
+                    if (kind == "unlock") sync.claimConnectionUnlock(file) else sync.claimConnectionReview(file)
+                }
+                call.resolve()
+            }
             "preview", "autoOffer", "unlockHead" -> {
                 if (action != "unlockHead" && !host.allowsDropboxRestore(namespace)) return unavailable(call)
                 val id = call.getString("fileId")
