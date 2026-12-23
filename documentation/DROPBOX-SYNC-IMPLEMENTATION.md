@@ -1,5 +1,83 @@
 # Dropbox Sync implementation and validation
 
+## 22.1.0 release hardening
+
+The hardened source is `7791c490ad208c5f2fdf277d634daf56a2d250ce`, based on reviewed
+commit `49e51648638b2c721392f91f0dbb22fd0fef2f7a`. The npm version remains 22.1.0 and
+the Android bridge uses published Maven Central 1.4.1. The independently reviewed
+compression and encryption source files are unchanged.
+
+- Dialogs own their pending work and reviews. Browser preview and unlock use abort
+  signals, and the Android bridge cancels only the matching preview or unlock
+  coroutine. Delayed results are discarded by owner and session. Recreation can
+  retry an interrupted automatic prompt. Deliberate dismissal leaves manual Review
+  latest backup available.
+- Current-head verification checks the exact backup before remembering the browser
+  credential. Historical credentials remain temporary. Backup-only Android hosts
+  unlock and continue the requested backup without a restore preview. Native password
+  creation lets the Maven facade perform its initial backup when eligible.
+- Settings retain consent only for the exact retention draft and verified session.
+  Errors appear in their originating dialogs. Consumed restore, conflict and reset
+  reviews require fresh confirmation. A browser adapter that resolves a committed
+  transaction remains successful if cancellation arrives during completion. Native
+  committed outcomes remain the authority for native transactions.
+
+### Candidate artifact and browser validation
+
+- `npm ci`, `npm run validate`, the isolated Partial-Ivy build on Angular 22.0.0,
+  the production npm audit and `git diff --check` passed. Workspace validation ran
+  105 tests, including 50 in Dropbox Sync and 13 regressions added in this pass.
+- `dist/ng-ar-dropbox-sync-22.1.0.tgz` is 124,965 bytes. SHA-256
+  `74c2c3758b294c3d2bbde4cc6880398822b736bb86d7366c366c662427d0dbaa`.
+  The LF-terminated manifest passed `sha256sum -c` in WSL2.
+- Independent Angular 22.0.0 and 22.3.3 consumers each installed that exact archive
+  and verified encrypted compression, deduplication and byte-exact restore with
+  both zoneless change detection and explicit Zone.js.
+- Chrome passed the eight widths from 320 to 1440 px. English, Tamil and Sanskrit
+  were exercised in settings, password setup, unlock and restore review. Axe found
+  zero WCAG A/AA violations in 17 captured component states. Screenshots and
+  validation logs are in `dist/dropbox-sync-hardening/`. A 320 × 420 px password
+  dialog remained scrollable with its confirmation action reachable. The API 35
+  emulator's actual Android keyboard reduced Chrome's visual viewport from 628 px
+  to 272 px. The dialog remained above the keyboard and scrollable, and Android
+  Back hid the keyboard. See `android-soft-keyboard.png` in the same directory.
+- Compression measurements reproduced 283,395 to 16,384 stored bytes (5.8%) for
+  transactions and 235,381 to 20,081 stored bytes (8.5%) for locations, with
+  byte-exact restore for both synthetic datasets.
+
+### Android fixture and CI
+
+The independent Capacitor fixture installed the SHA-256-matched archive above and
+built with Maven Central 1.4.1. Both API 35 APKs passed serially on WebView
+124.0.6367.219. This includes scoped cancellation while a native download was
+suspended, transactional restore and rollback, both directions of compressed
+encrypted restore, process termination with renewed password-reset review, and a
+WorkManager backup without a WebView. The release APK was minified by R8. Both
+logs contain `DROPBOX_RESTART_REQUIRED`, `DROPBOX_FIXTURE_PASS` and
+`DROPBOX_WORKER_PASS`.
+
+| API 35 operation | Debug | Minified |
+| --- | ---: | ---: |
+| Startup through both interoperability directions | 29.49 s | 11.53 s |
+| Confirm reset through the injected interruption | 4.284 s | 1.509 s |
+| Confirm reset after process recreation | 2.179 s | 813 ms |
+
+The first offline build encountered missing files in the cached Android SDK and
+Gradle dependencies. The successful build restored the official SDK files in the
+temporary fixture and fetched the missing Gradle artifacts from their repositories.
+
+API 26 remains unverified. The fresh Google APIs image stopped at boot with a
+missing `encryptionkey.img`. The prior image that booted reported Chrome
+69.0.3497.100 and emitted no Angular fixture startup marker. No supported provider
+was available for this pass. Google ended Chrome updates for Oreo after version 138.
+[Angular browser compatibility](https://angular.dev/reference/versions#browser-support) ·
+[Chromium Android support notice](https://groups.google.com/a/chromium.org/g/chromium-dev/c/vEZz0721rUY/m/pUIgqXxNBQAJ)
+
+The [hosted API 35 workflow for the reviewed baseline](https://github.com/actionanand/angular-lib-demo/actions/runs/51351542722)
+passed both matrix trials. Hosted CI for the hardening commit is pending
+independent review. Authorized live Dropbox OAuth, reconnect and backup/restore
+tests with an isolated test account and directory remain publication gates.
+
 ## 22.1.0 review candidate
 
 The standalone panel uses responsive settings, password and restore dialogs. Settings
