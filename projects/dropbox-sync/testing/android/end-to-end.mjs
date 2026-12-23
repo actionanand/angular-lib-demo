@@ -163,6 +163,18 @@ async function firstProcess(app, sync) {
   await sync.setAndroidBackupPassword('unlock', password);
   check(sync.history().length >= 1 && sync.lastVerified(), 'Encrypted backup not verified');
   const [original] = sync.history();
+  await fixture('holdReviewDownload');
+  const owner = new AbortController();
+  const cancelled = rejects(() => sync.previewRestore(original, undefined, true, owner.signal), 'cancelled');
+  const waitUntil = Date.now() + 5_000;
+  while ((await fixture('reviewDownload')).state !== 'waiting') {
+    check(Date.now() < waitUntil, 'Review did not reach the native download');
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  owner.abort();
+  await cancelled;
+  check((await fixture('reviewDownload')).state === 'cancelled' && sync.restoreReview() === null,
+    'Cancelling the review did not release the native download');
   await fixture('write', { notes: ['Local change'] });
   await sync.previewRestore(original);
   check(sync.restoreReview().details.includes('1 incoming'), 'Missing preview details');

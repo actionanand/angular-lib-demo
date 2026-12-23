@@ -1,10 +1,17 @@
 import { Component, DestroyRef, ElementRef, WritableSignal, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { LucideCheck, LucideChevronRight, LucideCloudBackup, LucideEye, LucideEyeOff, LucideLink, LucideRefreshCw,
   LucideSettings, LucideShieldCheck, LucideUnplug, LucideX } from '@lucide/angular';
-import { BackupEntry, DropboxSyncError, PasswordRule, RestoreReview, SyncSchedule, SyncTheme, passwordFailures } from './contracts';
+import { BackupEntry, DropboxSyncError, PasswordRule, RestoreReview, SyncErrorCode, SyncSchedule, SyncTheme, passwordFailures } from './contracts';
 import { NativePreferences, NativeResults } from './native-contracts';
 import { DropboxSyncService } from './dropbox-sync.service';
 import { errorKeys, syncMessages, SyncLanguage, SyncMessage } from './messages';
+
+interface DialogWork {
+  controller: AbortController;
+  accountId: string | undefined;
+  session: number;
+  automatic?: BackupEntry;
+}
 
 @Component({
   selector: 'ng-ar-dropbox-sync',
@@ -40,12 +47,22 @@ export class DropboxSyncPanel {
   readonly preferences = signal<NativePreferences | null>(null);
   readonly sizeDraft = signal('');
   readonly retentionDraft = signal('');
-  readonly retentionConsent = signal(false);
+  readonly retentionConsent = linkedSignal({
+    source: () => [this.retentionDraft(), this.sync.session(), this.sync.hostAccess(), this.preferences()],
+    computation: () => false as boolean,
+  });
+  private retentionApproval?: { count: string; accountId: string };
+  private preferencesAccount?: string;
+  readonly dialogError = signal<SyncErrorCode | null>(null);
+  readonly retryReview = signal<(() => Promise<void>) | null>(null);
   readonly nativePasswordRules = signal<readonly PasswordRule[] | null>(null);
   private readonly nativePolicy = signal<{ rules?: readonly PasswordRule[]; minimumLength?: number | null;
     maximumLength?: number | null } | null>(null);
   private pendingReview?: { file: BackupEntry; current: boolean; accountId: string };
   private pendingBackup?: 'sync' | 'backup';
+  private work?: DialogWork;
+  private automaticAccount?: string;
+  private stopViewportTracking?: () => void;
   private readonly rendered = signal(false);
   readonly weekdays = [1, 2, 3, 4, 5, 6, 7] as const;
   readonly validationFailed = signal(false);
@@ -87,6 +104,7 @@ export class DropboxSyncPanel {
   readonly nativePasswordChecked = computed(() => this.nativePasswordRules() !== null
     && this.validatedSession() === this.sync.account()?.id);
   readonly canConfirm = computed(() => !this.sync.operation()
+    && !this.retryReview()
     && (this.screen() !== 'rotation' || !!this.password() || this.sync.hasSessionPassword())
     && (this.screen() !== 'unlock' || !!this.password())
     && (!this.requiresNewPassword() || (!!this.nextPassword()
@@ -104,20 +122,24 @@ export class DropboxSyncPanel {
 
   constructor() {
     this.destroy.onDestroy(() => {
-      this.resetPasswordValidation();
-      this.clearPasswordFields();
-      this.sync.dismissRestore();
+      this.dismiss(false);
     });
-    let accountId: string | undefined;
+    let session = this.sync.session();
     effect(() => {
-      const next = this.sync.account()?.id;
+      const next = this.sync.session();
       const allowed = this.sync.hostAccess();
-      if (this.rendered() && (!allowed || (accountId && next !== accountId))) untracked(() => this.dismiss());
-      accountId = next;
+      if (this.rendered() && (!allowed || (this.work && session !== next && this.work.session !== next))) {
+        untracked(() => {
+          this.automaticAccount = undefined;
+          this.dismiss(false);
+        });
+      }
+      if (session !== next) this.automaticAccount = undefined;
+      session = next;
     });
     effect(() => {
       if (this.rendered() && this.sync.account() && !this.sync.historyStale() && !this.sync.operation()) {
-        untracked(() => this.perform(() => this.offerHead()));
+        untracked(() => void this.offerHead().catch(() => undefined));
       }
     });
     afterNextRender(() => {
@@ -138,9 +160,11 @@ export class DropboxSyncPanel {
   }
 
   private async offerHead(): Promise<void> {
-    if (this.destroy.destroyed || this.dialog().nativeElement.open) return;
+    const account = this.sync.account()?.id;
+    if (this.destroy.destroyed || !account || this.automaticAccount === account || this.dialog().nativeElement.open) return;
     const file = this.sync.claimHeadReview();
-    if (file) await this.review(file, true);
+    this.automaticAccount = account;
+    if (file) await this.review(file, true, file);
   }
 
   formatDate(value: string): string {
@@ -184,25 +208,62 @@ export class DropboxSyncPanel {
   }
 
   errorText(): string | null {
-    const error = this.sync.error();
+    const error = this.dialogVisible() ? this.dialogError() : this.sync.error();
     return error ? this.text(errorKeys[error]) : null;
   }
 
   perform(action: () => Promise<void>): void {
-    // The service exposes a translated error category through its signal.
-    void action().catch(() => undefined);
+    if (this.dialogVisible()) this.dialogError.set(null);
+    const result = action();
+    const work = this.work;
+    void result.catch(error => {
+      if (work && this.owns(work) && this.dialogVisible()) {
+        this.dialogError.set(error instanceof DropboxSyncError ? error.code : 'provider');
+      }
+    });
   }
 
-  async review(file: BackupEntry, current = false): Promise<void> {
+  private startWork(automatic?: BackupEntry): DialogWork {
+    this.work?.controller.abort();
+    const work = { controller: new AbortController(), accountId: this.sync.account()?.id,
+      session: this.sync.session(), automatic };
+    this.work = work;
+    this.retryReview.set(null);
+    return work;
+  }
+
+  private owns(work: DialogWork): boolean {
+    return this.work === work && !work.controller.signal.aborted && !this.destroy.destroyed
+      && this.sync.hostAccess() && this.sync.session() === work.session && this.sync.account()?.id === work.accountId;
+  }
+
+  async reviewLatest(): Promise<void> {
+    const work = this.work ?? this.startWork();
+    await this.sync.refresh();
+    if (!this.owns(work)) return;
+    const head = this.sync.history()[0];
+    if (head) await this.review(head, true, undefined, work);
+  }
+
+  async review(file: BackupEntry, current = false, automatic?: BackupEntry, existingWork?: DialogWork): Promise<void> {
     const accountId = this.sync.account()?.id;
     if (!accountId) return;
+    const work = existingWork ?? this.startWork(automatic);
+    this.pendingBackup = undefined;
     try {
-      await this.sync.previewRestore(file, undefined, current);
+      await this.sync.previewRestore(file, undefined, current, work.controller.signal);
+      if (!this.owns(work)) return;
+      this.retryReview.set(null);
       this.comparingHead.set(current);
       this.openDialog('restore');
     } catch (error) {
-      if (!this.needsPassword(error) || this.sync.account()?.id !== accountId) throw error;
+      if (!this.owns(work)) return;
+      if (!this.needsPassword(error)) {
+        if (automatic) this.sync.releaseHeadReview(accountId);
+        throw error;
+      }
       this.pendingReview = { file, current, accountId };
+      this.retryReview.set(null);
       this.openDialog('unlock');
     }
   }
@@ -210,6 +271,7 @@ export class DropboxSyncPanel {
   async requestBackup(force: boolean): Promise<void> {
     const accountId = this.sync.account()?.id;
     if (!accountId) return;
+    const work = this.startWork();
     if (!this.sync.history().length && ((this.androidPassword() && this.sync.passwordStatus() === 'NOT_CONFIGURED')
         || (this.sync.capabilities.browserPassword && this.sync.config.passwordProtection && !this.sync.hasSessionPassword()))) {
       this.pendingBackup = force ? 'backup' : 'sync';
@@ -224,9 +286,11 @@ export class DropboxSyncPanel {
       return;
     }
     try {
-      await (force ? this.sync.createBackup() : this.sync.syncNow());
+      await (force ? this.sync.createBackup(undefined, undefined, work.controller.signal)
+        : this.sync.syncNow(undefined, undefined, work.controller.signal));
     } catch (error) {
-      if (!this.needsPassword(error) || this.sync.account()?.id !== accountId) throw error;
+      if (!this.owns(work)) return;
+      if (!this.needsPassword(error)) throw error;
       this.pendingBackup = force ? 'backup' : 'sync';
       const file = this.sync.history()[0];
       if (file) {
@@ -243,7 +307,15 @@ export class DropboxSyncPanel {
   }
 
   async reviewLocal(file: BackupEntry): Promise<void> {
-    await this.sync.reviewKeepLocal(file);
+    const work = this.work ?? this.startWork();
+    try {
+      await this.sync.reviewKeepLocal(file, work.controller.signal);
+    } catch (error) {
+      if (this.owns(work) && this.dialogVisible()) this.retryReview.set(() => this.reviewLatest());
+      throw error;
+    }
+    if (!this.owns(work)) return;
+    this.retryReview.set(null);
     this.localReview.set(file);
     this.openDialog('conflict');
   }
@@ -254,7 +326,10 @@ export class DropboxSyncPanel {
   }
 
   async reviewAndroidConflict(): Promise<void> {
-    const review = await this.sync.androidAction('check', {});
+    const work = this.work ?? this.startWork();
+    const review = await this.sync.androidAction('check', {}, work.controller.signal);
+    if (!this.owns(work)) return;
+    this.retryReview.set(null);
     if (!review.ticket || !review.remote) return;
     this.localReview.set(review.remote);
     this.nativeConflict.set(review.ticket);
@@ -263,32 +338,67 @@ export class DropboxSyncPanel {
   }
 
   async reviewPasswordReset(): Promise<void> {
-    this.resetReview.set(await this.sync.androidAction('reviewReset', {}));
+    const work = this.work ?? this.startWork();
+    const review = await this.sync.androidAction('reviewReset', {}, work.controller.signal);
+    if (!this.owns(work)) return;
+    this.retryReview.set(null);
+    this.resetReview.set(review);
     this.openDialog('reset');
   }
 
   async unlock(): Promise<void> {
     const review = this.pendingReview;
-    if (!review || review.accountId !== this.sync.account()?.id) return;
+    const work = this.work;
+    if (!review || !work || !this.owns(work)) return;
     const password = this.password();
     const nativeCurrent = this.sync.platform === 'android' && review.current;
-    if (nativeCurrent) {
-      await this.sync.androidAction('unlockHead', {
-        fileId: review.file.id, revision: review.file.revision, contentHash: review.file.contentHash, password,
-      });
+    const backup = this.pendingBackup;
+    try {
+      if (nativeCurrent) {
+        await this.sync.androidAction('unlockHead', {
+          fileId: review.file.id, revision: review.file.revision, contentHash: review.file.contentHash, password,
+        }, work.controller.signal);
+        if (!this.owns(work)) return;
+        if (backup) {
+          this.clearPasswordFields();
+          await (backup === 'backup' ? this.sync.createBackup(undefined, undefined, work.controller.signal)
+            : this.sync.syncNow(undefined, undefined, work.controller.signal));
+          if (this.owns(work)) this.dismiss();
+          return;
+        }
+      }
+      await this.sync.previewRestore(review.file, nativeCurrent ? undefined : password, review.current, work.controller.signal);
+    } catch (error) {
+      if (this.owns(work) && error instanceof DropboxSyncError && error.code === 'conflict') {
+        this.clearPasswordFields();
+        this.retryReview.set(() => this.refreshReview(work, review.file, review.current, backup));
+      }
+      throw error;
     }
-    await this.sync.previewRestore(review.file, nativeCurrent ? undefined : password, review.current);
+    if (!this.owns(work)) return;
     this.comparingHead.set(review.current);
     this.clearPasswordFields();
     this.pendingReview = undefined;
-    const backup = this.pendingBackup;
     this.pendingBackup = undefined;
+    this.openDialog('restore');
+  }
+
+  private async refreshReview(work: DialogWork, file: BackupEntry, current: boolean, backup?: 'sync' | 'backup'): Promise<void> {
+    await this.sync.refresh();
+    if (!this.owns(work)) return;
     if (backup && this.sync.platform === 'android') {
-      this.dismiss();
-      await this.requestBackup(backup === 'backup');
-    } else {
-      this.openDialog('restore');
+      const head = this.sync.history()[0];
+      if (!head) throw new DropboxSyncError('conflict');
+      const accountId = this.sync.account()?.id;
+      if (!accountId) return;
+      this.pendingReview = { file: head, current: true, accountId };
+      this.retryReview.set(null);
+      return;
     }
+    const selected = current ? this.sync.history()[0] : this.sync.history().find(entry => entry.id === file.id
+      && entry.revision === file.revision && entry.contentHash === file.contentHash);
+    if (!selected) throw new DropboxSyncError('conflict');
+    await this.review(selected, current, work.automatic, work);
   }
 
   setFrequency(value: string): void {
@@ -349,37 +459,89 @@ export class DropboxSyncPanel {
   }
 
   async saveSchedule(): Promise<void> {
+    const work = this.work ?? this.startWork();
     const draft: SyncSchedule = this.scheduleDraft();
     if (this.sync.platform === 'android') await this.sync.setAndroidSchedule(draft);
     else this.sync.setForegroundSchedule(draft);
-    this.dismiss();
+    if (this.owns(work)) this.dismiss();
   }
 
   async loadPreferences(): Promise<void> {
-    this.applyPreferences(await this.sync.androidAction('preferences', {}));
+    this.clearPreferences();
+    const work = this.work ?? this.startWork();
+    const preferences = await this.sync.androidAction('preferences', {}, work.controller.signal);
+    if (this.owns(work)) this.applyPreferences(preferences, work.accountId);
   }
 
-  private applyPreferences(value: NativePreferences): void {
+  private applyPreferences(value: NativePreferences, accountId: string | undefined): void {
+    this.clearRetentionConsent();
+    this.preferencesAccount = accountId;
     this.preferences.set(value);
     this.sizeDraft.set(value.maxBackupBytes?.toString() ?? '');
     this.retentionDraft.set(value.retentionCount?.toString() ?? '');
   }
 
   async saveSize(): Promise<void> {
+    const work = this.work;
+    if (!work || !this.owns(work) || this.preferencesAccount !== work.accountId
+        || !this.sync.config.showAndroidSizeSettings || !this.preferences()?.showSize) {
+      throw new DropboxSyncError('unsupported-platform');
+    }
     const bytes = this.sizeDraft() ? Number(this.sizeDraft()) : null;
-    if (bytes !== null && (!Number.isSafeInteger(bytes) || bytes < 1)) return;
-    this.applyPreferences(await this.sync.androidAction('sizeLimit', { bytes }));
+    if (bytes !== null && (!Number.isSafeInteger(bytes) || bytes < 1)) throw new DropboxSyncError('configuration');
+    const value = await this.sync.androidAction('sizeLimit', { bytes }, work.controller.signal);
+    if (this.owns(work)) this.applyPreferences(value, work.accountId);
+  }
+
+  setRetentionDraft(value: string): void {
+    this.clearRetentionConsent();
+    this.retentionDraft.set(value);
+  }
+
+  setRetentionConsent(checked: boolean): void {
+    const accountId = this.sync.account()?.id;
+    this.clearRetentionConsent();
+    if (checked && accountId && this.sync.hostAccess() && this.preferencesAccount === accountId
+        && this.sync.config.showAndroidRetentionSettings && this.preferences()?.showRetention) {
+      this.retentionApproval = { count: this.retentionDraft(), accountId };
+      this.retentionConsent.set(true);
+    }
+  }
+
+  private clearRetentionConsent(): void {
+    this.retentionApproval = undefined;
+    this.retentionConsent.set(false);
+  }
+
+  private clearPreferences(): void {
+    this.clearRetentionConsent();
+    this.preferencesAccount = undefined;
+    this.preferences.set(null);
+    this.sizeDraft.set('');
+    this.retentionDraft.set('');
   }
 
   async saveRetention(): Promise<void> {
+    const work = this.work;
+    const approval = this.retentionConsent() ? this.retentionApproval : undefined;
+    this.clearRetentionConsent();
+    if (!work || !this.owns(work) || this.preferencesAccount !== work.accountId
+        || !this.sync.config.showAndroidRetentionSettings || !this.preferences()?.showRetention) {
+      throw new DropboxSyncError('unsupported-platform');
+    }
     const count = this.retentionDraft() ? Number(this.retentionDraft()) : null;
-    if (!this.retentionConsent() || (count !== null && (!Number.isSafeInteger(count) || count < 1))) return;
-    this.retentionConsent.set(false);
-    this.applyPreferences(await this.sync.androidAction('retention', { count, consent: true }));
+    if (!approval || approval.accountId !== work.accountId || approval.count !== this.retentionDraft()
+        || (count !== null && (!Number.isSafeInteger(count) || count < 1))) {
+      throw new DropboxSyncError('configuration');
+    }
+    const value = await this.sync.androidAction('retention', { count, consent: true }, work.controller.signal);
+    if (this.owns(work)) this.applyPreferences(value, work.accountId);
   }
 
   async positiveAction(): Promise<void> {
     if (!this.canConfirm()) return;
+    const work = this.work;
+    if (!work || !this.owns(work)) return;
     const screen = this.screen();
     if (screen === 'settings') return this.saveSchedule();
     if (screen === 'unlock') return this.unlock();
@@ -393,17 +555,18 @@ export class DropboxSyncPanel {
           const review = this.resetReview();
           this.resetReview.set(null);
           if (review) await this.sync.androidAction('confirmReset', { ticket: review.ticket, consent: true,
-            ...(!review.pending ? { password: next, confirmation } : {}) });
+            ...(!review.pending ? { password: next, confirmation } : {}) }, work.controller.signal);
         } else if (screen === 'setup') {
-          if (this.sync.platform === 'android') await this.sync.setAndroidBackupPassword('create', next, confirmation);
-          else if (this.pendingBackup === 'sync') await this.sync.syncNow(next, confirmation);
-          else if (this.pendingBackup === 'backup') await this.sync.createBackup(next, confirmation);
-          else await this.sync.setBrowserSessionPassword(next, confirmation);
+          // The native facade may create and verify the first backup as part of password creation.
+          if (this.sync.platform === 'android') await this.sync.setAndroidBackupPassword('create', next, confirmation, work.controller.signal);
+          else if (this.pendingBackup === 'sync') await this.sync.syncNow(next, confirmation, work.controller.signal);
+          else if (this.pendingBackup === 'backup') await this.sync.createBackup(next, confirmation, work.controller.signal);
+          else await this.sync.setBrowserSessionPassword(next, confirmation, work.controller.signal);
         }
-        else await this.sync.rotatePassword(old, next, confirmation);
-        this.dismiss();
+        else await this.sync.rotatePassword(old, next, confirmation, work.controller.signal);
+        if (this.owns(work)) this.dismiss();
       } catch (error) {
-        if (screen === 'reset') this.dismiss();
+        if (screen === 'reset' && this.owns(work)) this.retryReview.set(() => this.reviewPasswordReset());
         throw error;
       }
     } else if (screen === 'conflict') {
@@ -412,29 +575,74 @@ export class DropboxSyncPanel {
       this.localReview.set(null);
       this.nativeConflict.set(null);
       this.conflictDetails.set(null);
-      if (nativeTicket) await this.sync.androidAction('keepLocal', { ticket: nativeTicket, consent: true });
-      else if (file) await this.sync.keepLocal(file);
+      try {
+        if (nativeTicket) await this.sync.androidAction('keepLocal', { ticket: nativeTicket, consent: true }, work.controller.signal);
+        else if (file) await this.sync.keepLocal(file, undefined, undefined, work.controller.signal);
+      } catch (error) {
+        if (this.owns(work)) this.retryReview.set(() => nativeTicket ? this.reviewAndroidConflict() : this.reviewLatest());
+        throw error;
+      }
     } else if (screen === 'resume') {
-      await this.sync.androidAction('resumeReset', { consent: true });
+      try {
+        await this.sync.androidAction('resumeReset', { consent: true }, work.controller.signal);
+      } catch (error) {
+        if (this.owns(work) && error instanceof DropboxSyncError && error.code === 'conflict') {
+          this.retryReview.set(() => this.reviewPasswordReset());
+        }
+        throw error;
+      }
     } else if (screen === 'abandon') {
-      if (this.sync.platform === 'android') await this.sync.androidAction('abandonUpload', { consent: true });
-      else await this.sync.abandonBrowserUpload(true);
+      if (this.sync.platform === 'android') await this.sync.androidAction('abandonUpload', { consent: true }, work.controller.signal);
+      else await this.sync.abandonBrowserUpload(true, work.controller.signal);
     } else {
-      await this.sync.restore('replace');
+      return this.applyRestore('replace');
     }
-    this.dismiss();
+    if (this.owns(work)) this.dismiss();
   }
 
   async merge(): Promise<void> {
-    await this.sync.restore('merge');
-    this.dismiss();
+    await this.applyRestore('merge');
   }
 
-  dismiss(): void {
+  private async applyRestore(mode: 'replace' | 'merge'): Promise<void> {
+    const work = this.work;
+    const file = this.sync.restoreFile();
+    const current = this.comparingHead();
+    if (!work || !file || !this.owns(work)) return;
+    try {
+      await this.sync.restore(mode, work.controller.signal);
+      if (this.owns(work)) this.dismiss();
+    } catch (error) {
+      if (this.owns(work)) this.retryReview.set(() => this.refreshReview(work, file, current));
+      throw error;
+    }
+  }
+
+  cancelTransfer(): void {
+    if (this.sync.operation() === 'preview' && this.work) this.dismiss();
+    else this.sync.cancel();
+  }
+
+  onDialogClosed(): void {
+    if (this.dialogVisible() && !this.dialog().nativeElement.open) this.dismiss();
+  }
+
+  dismiss(deliberate = true): void {
+    const work = this.work;
+    this.work = undefined;
+    work?.controller.abort();
+    this.stopViewportTracking?.();
+    this.stopViewportTracking = undefined;
+    if (!deliberate && work?.automatic && work.accountId && work.session === this.sync.session()) {
+      this.sync.releaseHeadReview(work.accountId);
+    }
     if (!this.destroy.destroyed) this.dialog().nativeElement.close();
     this.dialogVisible.set(false);
+    this.dialogError.set(null);
+    this.retryReview.set(null);
+    this.clearPreferences();
     this.scheduleDraft.set(this.sync.schedule());
-    this.sync.dismissRestore();
+    if (work) this.sync.dismissRestore(work.controller.signal);
     this.localReview.set(null);
     this.nativeConflict.set(null);
     this.conflictDetails.set(null);
@@ -456,9 +664,14 @@ export class DropboxSyncPanel {
 
   openDialog(screen: ReturnType<typeof this.screen>): void {
     if (this.destroy.destroyed || !this.sync.hostAccess()) return;
+    if (!this.work || !this.owns(this.work)) this.startWork();
+    this.dialogError.set(null);
     this.screen.set(screen);
     const dialog = this.dialog().nativeElement;
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+      this.trackViewport(dialog);
+    }
     else requestAnimationFrame(() => {
       if (dialog.open && this.screen() === screen) dialog.querySelector<HTMLElement>('h3')?.focus();
     });
@@ -466,6 +679,24 @@ export class DropboxSyncPanel {
     if (this.sync.platform === 'android' && this.requiresNewPassword()) {
       this.validationTimer = setTimeout(() => void this.validateNativePassword(), 0);
     }
+  }
+
+  private trackViewport(dialog: HTMLDialogElement): void {
+    const view = dialog.ownerDocument.defaultView;
+    const viewport = view?.visualViewport;
+    if (!view || !viewport) return;
+    const resize = () => {
+      const inset = viewport.scale === 1 ? Math.max(0, view.innerHeight - viewport.height - viewport.offsetTop) : 0;
+      dialog.style.setProperty('--ds-viewport-inset', `${inset}px`);
+    };
+    viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    resize();
+    this.stopViewportTracking = () => {
+      viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+      dialog.style.removeProperty('--ds-viewport-inset');
+    };
   }
 
   async disconnect(): Promise<void> {

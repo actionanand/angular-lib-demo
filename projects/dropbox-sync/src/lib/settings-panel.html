@@ -53,7 +53,7 @@
         <span class="ring indeterminate" aria-hidden="true"></span><span>{{ text(busyLabel()) }}</span>
       } @else { <span>{{ text('pending') }}</span> }
       @if (sync.operation() === 'backup' || sync.operation() === 'preview') {
-        <button class="icon" type="button" [attr.aria-label]="text('cancel')" (click)="sync.cancel()">
+        <button class="icon" type="button" [attr.aria-label]="text('cancel')" (click)="cancelTransfer()">
           <svg lucideX aria-hidden="true"></svg>
         </button>
       }
@@ -88,6 +88,10 @@
   @if (sync.account()) {
     <section class="history" [attr.aria-label]="text('history')">
       <h3>{{ text('history') }}</h3>
+      @if (sync.history().length && (sync.capabilities.hostRestore || sync.androidControls().restore)) {
+        <button type="button" [disabled]="sync.operation() || sync.androidControls().resetPending"
+          (click)="perform(() => reviewLatest())">{{ text('reviewLatest') }}</button>
+      }
       @if (sync.history().length) {
         <ul class="history-list">
           @for (file of sync.history(); track file.id; let first = $first) {
@@ -107,7 +111,7 @@
     </section>
   }
 
-  <dialog #dialog (cancel)="$event.preventDefault(); dismiss()" [attr.aria-label]="text(reviewTitle())">
+  <dialog #dialog (cancel)="$event.preventDefault(); dismiss()" (close)="onDialogClosed()" [attr.aria-label]="text(reviewTitle())">
     <h3 tabindex="-1">{{ text(reviewTitle()) }}</h3>
     @switch (screen()) {
       @case ('settings') {
@@ -162,8 +166,8 @@
                 <button type="button" [disabled]="sync.operation()" (click)="perform(() => saveSize())">{{ text('save') }}</button>
               }
               @if (limits.showRetention && sync.config.showAndroidRetentionSettings) {
-                <label>{{ text('retention') }}<input type="number" min="1" [value]="retentionDraft()" (input)="retentionDraft.set($event.target.value)" /></label>
-                <label class="checkbox"><input type="checkbox" [checked]="retentionConsent()" (change)="retentionConsent.set($event.target.checked)" />
+                <label>{{ text('retention') }}<input type="number" min="1" [value]="retentionDraft()" (input)="setRetentionDraft($event.target.value)" /></label>
+                <label class="checkbox"><input type="checkbox" [checked]="retentionConsent()" (change)="setRetentionConsent($event.target.checked)" />
                   {{ text('retentionWarning') }}</label>
                 <button type="button" [disabled]="!retentionConsent() || sync.operation()" (click)="perform(() => saveRetention())">{{ text('save') }}</button>
               }
@@ -257,12 +261,13 @@
       }
     }
     @if (errorText(); as error) {
-      @if (screen() === 'unlock' || screen() === 'setup' || screen() === 'rotation') {
-        <p class="error" role="alert">{{ error }}</p>
-      }
+      <p class="error" role="alert">{{ error }}</p>
     }
     <div class="actions dialog-actions">
       <button type="button" autofocus (click)="dismiss()">{{ text('cancel') }}</button>
+      @if (retryReview(); as retry) {
+        <button type="button" [disabled]="sync.operation()" (click)="perform(retry)">{{ text('freshReview') }}</button>
+      }
       @if (screen() === 'restore' && comparingHead() && sync.capabilities.hostRestore && !sync.androidControls().resetPending) {
         @if (sync.restoreFile()) {
           <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewCurrentLocal())">{{ text('keep') }}</button>

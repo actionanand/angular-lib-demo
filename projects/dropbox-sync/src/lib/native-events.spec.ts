@@ -6,6 +6,7 @@ import { DropboxSyncPanel } from './settings-panel';
 const bridge = vi.hoisted(() => ({
   state: vi.fn(), cachedState: vi.fn(), command: vi.fn(), password: vi.fn(), bridgePrivacy: vi.fn(),
   addListener: vi.fn(), remove: vi.fn(), connect: vi.fn(), cancel: vi.fn(),
+  backup: vi.fn(), cancelReview: vi.fn(),
   events: new Map<string, (event: unknown) => void>(),
 }));
 vi.mock('@capacitor/core', () => ({
@@ -23,11 +24,14 @@ beforeEach(() => {
   bridge.remove.mockResolvedValue(undefined);
   bridge.connect.mockResolvedValue(undefined);
   bridge.cancel.mockResolvedValue(undefined);
+  bridge.cancelReview.mockResolvedValue(undefined);
+  bridge.backup.mockResolvedValue(undefined);
   bridge.cachedState.mockResolvedValue(undefined);
   bridge.bridgePrivacy.mockResolvedValue({ private: true });
   TestBed.configureTestingModule({ providers: provideDropboxSync({
     appName: 'Native events', namespace: 'fixture', directory: '/test', prefix: 'Test',
     showAndroidRetentionSettings: true,
+    passwordProtection: true,
     adapter: {
       async snapshot() { throw new Error('unused'); },
       async preview() { throw new Error('unused'); },
@@ -188,4 +192,129 @@ it('keeps the native retention checkbox compact with a full-sized label target',
   label.click();
   expect(panel.retentionConsent()).toBe(true);
   panel.dismiss();
+  expect(panel.retentionConsent()).toBe(false);
+  expect(panel.preferences()).toBeNull();
+});
+
+it('unlocks and backs up through the panel when the Android host prohibits restore', async () => {
+  bridge.state.mockResolvedValueOnce({ ...connected, passwordStatus: 'REQUIRED', restoreEnabled: false });
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  const panel = fixture.componentInstance;
+  await vi.waitFor(() => expect(panel.sync.account()).toEqual(account));
+  const host: HTMLElement = fixture.nativeElement;
+  host.querySelectorAll('button').forEach(button => {
+    if (button.textContent?.trim() === 'Create backup') button.click();
+  });
+  const dialog = host.querySelector('dialog')!;
+  await vi.waitFor(() => expect(dialog.querySelector('input[autocomplete="current-password"]')).not.toBeNull());
+  const field = dialog.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')!;
+  field.value = 'Fixture password';
+  field.dispatchEvent(new Event('input'));
+  bridge.command.mockResolvedValueOnce(undefined);
+  bridge.cachedState.mockResolvedValueOnce({ ...connected, passwordStatus: 'READY', restoreEnabled: false });
+  await fixture.whenStable();
+  [...dialog.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Unlock backups')!.click();
+  await vi.waitFor(() => expect(bridge.backup).toHaveBeenCalledTimes(1));
+  expect(bridge.command.mock.calls.map(([request]) => request.action)).toEqual(['unlockHead']);
+  await vi.waitFor(() => expect(dialog.open).toBe(false));
+});
+
+it('lets Maven complete first backup during native setup without issuing another backup call', async () => {
+  bridge.state.mockResolvedValueOnce({ ...connected, backups: [], passwordStatus: 'NOT_CONFIGURED' });
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  const panel = fixture.componentInstance;
+  await vi.waitFor(() => expect(panel.sync.account()).toEqual(account));
+  const host: HTMLElement = fixture.nativeElement;
+  [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Create backup')!.click();
+  const dialog = host.querySelector('dialog')!;
+  bridge.command.mockResolvedValue({ failures: [] });
+  await fixture.whenStable();
+  for (const field of dialog.querySelectorAll<HTMLInputElement>('input[autocomplete="new-password"]')) {
+    field.value = 'Fixture!Password7';
+    field.dispatchEvent(new Event('input'));
+  }
+  await vi.waitFor(() => expect(panel.canConfirm()).toBe(true));
+  await fixture.whenStable();
+  bridge.cachedState.mockResolvedValueOnce({ ...connected, passwordStatus: 'READY' });
+  bridge.password.mockResolvedValueOnce(undefined);
+  [...dialog.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Set backup password')!.click();
+  await vi.waitFor(() => expect(dialog.open).toBe(false));
+  expect(bridge.password).toHaveBeenCalledTimes(1);
+  expect(bridge.backup).not.toHaveBeenCalled();
+  expect(panel.sync.history()).toEqual([backup]);
+});
+
+it('invalidates retention consent on draft edits, reload, failure, success and host lock', async () => {
+  bridge.state.mockResolvedValueOnce(connected);
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  const panel = fixture.componentInstance;
+  await vi.waitFor(() => expect(panel.sync.account()).toEqual(account));
+  panel.openDialog('settings');
+  const preferences = { maxBackupBytes: null, retentionCount: 3, showSize: false, showRetention: true };
+  const reload = async () => {
+    bridge.command.mockResolvedValueOnce(preferences);
+    await panel.loadPreferences();
+    await fixture.whenStable();
+  };
+  const host: HTMLElement = fixture.nativeElement;
+  const approve = async () => {
+    host.querySelector<HTMLInputElement>('dialog .checkbox input')!.click();
+    await fixture.whenStable();
+  };
+  await reload();
+  await approve();
+  panel.setRetentionDraft('4');
+  expect(panel.retentionConsent()).toBe(false);
+  await expect(panel.saveRetention()).rejects.toMatchObject({ code: 'configuration' });
+  await approve();
+  await reload();
+  expect(panel.retentionConsent()).toBe(false);
+  await approve();
+  bridge.command.mockRejectedValueOnce({ code: 'NETWORK' });
+  await expect(panel.saveRetention()).rejects.toMatchObject({ code: 'network' });
+  expect(panel.retentionConsent()).toBe(false);
+  await fixture.whenStable();
+  await approve();
+  bridge.command.mockResolvedValueOnce(preferences);
+  await panel.saveRetention();
+  expect(panel.retentionConsent()).toBe(false);
+  await fixture.whenStable();
+  await approve();
+  panel.sync.setHostAccess(false);
+  await fixture.whenStable();
+  expect(panel.retentionConsent()).toBe(false);
+  expect(panel.preferences()).toBeNull();
+  expect(bridge.command.mock.calls.filter(([request]) => request.action === 'retention')).toHaveLength(2);
+  expect(bridge.cancel).toHaveBeenCalledTimes(1);
+});
+
+it('drops native preferences on account change without cancelling unrelated work on settings dismissal', async () => {
+  bridge.state.mockResolvedValueOnce(connected);
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  const panel = fixture.componentInstance;
+  await vi.waitFor(() => expect(panel.sync.account()).toEqual(account));
+  panel.openDialog('settings');
+  const preferences = { maxBackupBytes: null, retentionCount: 3, showSize: false, showRetention: true };
+  bridge.command.mockResolvedValueOnce(preferences);
+  await panel.loadPreferences();
+  panel.setRetentionConsent(true);
+  let finish!: () => void;
+  bridge.backup.mockImplementationOnce(() => new Promise<void>(done => { finish = done; }));
+  const backupRequest = panel.sync.syncNow();
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+  panel.dismiss();
+  expect(bridge.cancel).not.toHaveBeenCalled();
+  finish();
+  await backupRequest;
+  panel.openDialog('settings');
+  bridge.command.mockResolvedValueOnce(preferences);
+  await panel.loadPreferences();
+  panel.setRetentionConsent(true);
+  bridge.state.mockResolvedValueOnce({ ...connected, account: { id: 'another', name: 'Another' } });
+  bridge.events.get('authorization')?.({ namespace: 'fixture' });
+  await vi.waitFor(() => expect(panel.sync.account()?.id).toBe('another'));
+  await fixture.whenStable();
+  expect(panel.retentionConsent()).toBe(false);
+  expect(panel.preferences()).toBeNull();
+  expect(panel.dialogVisible()).toBe(false);
 });

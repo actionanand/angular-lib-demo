@@ -23,6 +23,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
@@ -55,6 +57,8 @@ class NgArDropboxSyncPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val authorizationLock = Mutex()
     private val reviews = NativeReviews()
+    private data class ReviewRequest(val namespace: String, val session: String, val id: String)
+    private val reviewJobs = mutableMapOf<ReviewRequest, Job>()
     private val progressJobs = mutableMapOf<String, Job>()
     private val stateJobs = mutableMapOf<String, Job>()
     private val observed = mutableMapOf<String, DropboxSync<*>>()
@@ -212,14 +216,44 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     @PluginMethod
     fun command(call: PluginCall) = withSync(call) { sync, namespace ->
-        authorizationLock.withLock {
-            val expected = sessionIds[namespace]
-            if (expected == null || call.getString("sessionId") != expected ||
-                sync.state.value.connection.status != ConnectionStatus.VERIFIED) {
-                return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
+        val session = call.getString("sessionId")
+        val action = call.getString("action")
+        val request = if (session != null && action in setOf("preview", "unlockHead")) {
+            call.getString("reviewId")?.let { ReviewRequest(namespace, session, it) }
+        } else null
+        if (request != null) {
+            if (reviewJobs.containsKey(request)) return@withSync call.reject("Review already active", "BUSY")
+            reviewJobs[request] = currentCoroutineContext().job
+        }
+        try {
+            authorizationLock.withLock {
+                if (session == null || sessionIds[namespace] != session ||
+                    sync.state.value.connection.status != ConnectionStatus.VERIFIED) {
+                    return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
+                }
+                val host = context.applicationContext as DropboxSyncHost
+                reviews.execute(call, sync, namespace, host, !bridge.config.isLoggingEnabled)
             }
-            val host = context.applicationContext as DropboxSyncHost
-            reviews.execute(call, sync, namespace, host, !bridge.config.isLoggingEnabled)
+        } catch (error: CancellationException) {
+            if (request != null) call.reject("Review cancelled", "CANCELLED")
+            throw error
+        } finally {
+            if (request != null) reviewJobs.remove(request)
+        }
+    }
+
+    @PluginMethod
+    fun cancelReview(call: PluginCall) {
+        val namespace = call.getString("namespace")
+        val session = call.getString("sessionId")
+        val reviewId = call.getString("reviewId")
+        if (namespace == null || session == null || reviewId == null) {
+            call.reject("Missing review identity", "INVALID_SELECTION")
+            return
+        }
+        scope.launch {
+            reviewJobs[ReviewRequest(namespace, session, reviewId)]?.cancel()
+            call.resolve()
         }
     }
 

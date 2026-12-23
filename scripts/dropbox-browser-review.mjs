@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 
 const before = process.argv.includes('--before');
 const bundle = resolve('dist/ngx-testing-app/browser');
-const screenshots = resolve('dist/dropbox-sync-review');
+const screenshots = resolve(process.env.DROPBOX_REVIEW_DIR ?? 'dist/dropbox-sync-review');
 const axeScript = process.env.DROPBOX_AXE_SCRIPT;
 const widths = [320, 360, 375, 390, 430, 768, 1024, 1440];
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
@@ -52,6 +52,20 @@ try {
 
   const button = (page, name) => page.locator('ng-ar-dropbox-sync').getByRole('button', { name, exact: true });
   const modal = page => page.locator('ng-ar-dropbox-sync').getByRole('dialog');
+  async function translatedModal(page, state, tamil, sanskrit) {
+    const languages = [['ta', tamil], ['sa', sanskrit], ['en', null]];
+    for (const [language, name] of languages) {
+      // The host can change language while the modal is open.
+      await page.getByLabel('Language').evaluate((select, value) => {
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }, language);
+      if (name) {
+        await modal(page).getByRole('heading', { name, exact: true }).waitFor();
+        await capture(page, `${state}-${language}`);
+      }
+    }
+  }
 
   if (before) {
     const page = await open(390);
@@ -67,7 +81,10 @@ try {
       await modal(page).getByRole('button', { name: 'Tuesday' }).click();
       const bounds = await modal(page).boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, `dialog bounds at ${width}`);
-      if (width === 390) await capture(page, 'settings');
+      if (width === 390) {
+        await capture(page, 'settings');
+        await translatedModal(page, 'settings', 'அமைப்புகள்', 'विन्यासः');
+      }
       await page.keyboard.press('Escape');
       assert.equal(await modal(page).count(), 0);
       assert.ok(await button(page, 'Settings').evaluate(element => element === document.activeElement));
@@ -110,12 +127,21 @@ try {
     assert.equal(await setup.getByLabel('Confirm new password', { exact: true }).getAttribute('type'), 'text');
     await setup.getByRole('button', { name: 'Hide confirmation password' }).click();
     await capture(dark, 'password-setup');
+    await dark.setViewportSize({ width: 320, height: 420 });
+    await translatedModal(dark, 'password-setup', 'காப்புப்பிரதிக் கடவுச்சொல்லை அமை', 'सञ्चयप्रतिगुप्तशब्दं स्थापयन्तु');
+    const canScroll = await setup.evaluate(dialog => dialog.scrollHeight > dialog.clientHeight
+      && dialog.getBoundingClientRect().bottom <= window.innerHeight);
+    assert.ok(canScroll, 'Password setup remains scrollable at constrained viewport height');
+    await setup.getByRole('button', { name: 'Set backup password' }).scrollIntoViewIfNeeded();
+    await capture(dark, 'password-setup-constrained');
+    await dark.setViewportSize({ width: 390, height: 900 });
     await setup.getByRole('button', { name: 'Set backup password' }).click();
     await dark.locator('.history-row').waitFor();
     await capture(dark, 'backup-history');
     await dark.locator('.history-row').click();
     await modal(dark).getByRole('button', { name: 'Replace local data' }).waitFor();
     await capture(dark, 'restore-review');
+    await translatedModal(dark, 'restore-review', 'மீட்டெடுப்பை முன்னோட்டமிடவும்', 'पुनर्स्थापनस्य पूर्वदृश्यम्');
     await dark.keyboard.press('Escape');
     await dark.getByLabel('Interrupt next backup').check();
     await button(dark, 'Create backup').click();
@@ -147,6 +173,7 @@ try {
     await button(history, 'Connect Dropbox').click();
     await modal(history).getByLabel('Backup password', { exact: true }).waitFor();
     await capture(history, 'password-unlock');
+    await translatedModal(history, 'password-unlock', 'காப்புப்பிரதிகளைத் திற', 'सञ्चयप्रतीः उद्घाटयन्तु');
     await modal(history).getByLabel('Backup password', { exact: true }).fill('Incorrect!Password7');
     await modal(history).getByRole('button', { name: 'Unlock backups' }).click();
     await modal(history).getByRole('alert').waitFor();

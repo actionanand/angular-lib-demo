@@ -104,6 +104,8 @@ The connection discovers the latest backup and can offer a review. Restore requi
 
 Provide a service at a scope that lives as long as the authorized dataset session. Recreating the panel within that scope preserves the schedule and any verified browser password. A hidden tab pauses foreground execution and a visible tab can resume eligible checks. Use `setHostAccess(false)` on a real app lock, logout or host authorization revocation. The service cancels work, clears browser credentials and invalidates its review. After the host has reauthorized access, call `setHostAccess(true)` and reconnect or refresh. The native host remains responsible for enforcing its own lock and worker policy. Do not use document visibility as a substitute for application lock or database authorization.
 
+Use **Review latest backup** to authenticate and compare the current cloud backup after dismissing the automatic prompt. Historical passwords are temporary. Cancelling a dialog discards its review without interrupting unrelated scheduled work. A restore adapter must reject cancellation before committing and resolve once its transaction commits. Choose **Review again** after a consumed or failed review. Native retention requires fresh consent for the exact count and connected session.
+
 ## Angular with Capacitor or Ionic Angular
 
 Install Capacitor 8 and its Android platform according to your host setup. Run `npx cap sync android`. The tarball includes the Android source directory and Capacitor discovery metadata. The bridge requires API 26+, a compatible Android and Kotlin toolchain, and a native host registered in the default process. Use the upstream Kotlin 2.4.20 reference toolchain and verify the AGP/Gradle/JDK intersection before distributing a build.

@@ -28,8 +28,9 @@ interface AndroidDropboxPlugin {
     namespace: string; sessionId: string; progress: TransferProgress | null;
   }) => void): Promise<PluginListenerHandle>;
   command<A extends keyof NativeRequests>(options: NativeRequests[A] & {
-    namespace: string; configuration: object; action: A; sessionId: string;
+    namespace: string; configuration: object; action: A; sessionId: string; reviewId?: string;
   }): Promise<NativeResults[A]>;
+  cancelReview(options: { namespace: string; sessionId: string; reviewId: string }): Promise<void>;
   bridgePrivacy(): Promise<{ private: boolean }>;
   connect(options: { namespace: string }): Promise<void>;
   state(options: { namespace: string }): Promise<NativeState>;
@@ -82,11 +83,23 @@ export class NativeDropboxSession {
     });
   }
 
-  async command<A extends keyof NativeRequests>(action: A, request: NativeRequests[A], sessionId: string): Promise<NativeResults[A]> {
+  async command<A extends keyof NativeRequests>(action: A, request: NativeRequests[A], sessionId: string,
+    signal?: AbortSignal): Promise<NativeResults[A]> {
     if (action === 'validatePassword' || action === 'confirmReset' || 'password' in request) {
       await this.requirePrivateBridge();
     }
-    return this.call(() => plugin.command<A>({ ...request, ...this.options, action, sessionId }));
+    signal?.throwIfAborted();
+    const reviewId = signal ? crypto.randomUUID() : undefined;
+    const cancel = () => {
+      if (reviewId) void this.call(() => plugin.cancelReview({ namespace: this.options.namespace, sessionId, reviewId }))
+        .catch(() => undefined);
+    };
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      return await this.call(() => plugin.command<A>({ ...request, ...this.options, action, sessionId, reviewId }));
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
   }
 
   connect(): Promise<void> {
@@ -184,6 +197,7 @@ export class NativeDropboxSession {
         case 'INVALID_BACKUP': return new DropboxSyncError('invalid-backup');
         case 'TOO_LARGE': return new DropboxSyncError('too-large');
         case 'BUSY': return new DropboxSyncError('busy');
+        case 'CANCELLED': return new DropboxSyncError('cancelled');
         case 'LOCAL_CHANGED': return new DropboxSyncError('local-changed');
         case 'NETWORK': return new DropboxSyncError('network');
         default: return new DropboxSyncError('provider');

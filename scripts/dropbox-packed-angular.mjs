@@ -8,23 +8,27 @@ import { chromium } from 'playwright';
 
 const npm = process.env.npm_execpath;
 if (!npm) throw new Error('Run with npm exec -- node scripts/dropbox-packed-angular.mjs [archive]');
+const angular = process.env.DROPBOX_ANGULAR_VERSION ?? '22.0.0';
+const zoned = process.env.DROPBOX_USE_ZONE === '1';
 const root = mkdtempSync(join(tmpdir(), 'ng-ar-dropbox-angular-'));
 copyFileSync(resolve(process.argv[2] ?? 'dist/ng-ar-dropbox-sync-22.1.0.tgz'), join(root, 'candidate.tgz'));
 writeFileSync(join(root, 'package.json'), JSON.stringify({
   private: true, type: 'module', dependencies: {
-    '@angular/common': '22.0.0', '@angular/compiler': '22.0.0', '@angular/core': '22.0.0',
-    '@angular/platform-browser': '22.0.0', '@capacitor/core': '8.7.1', '@lucide/angular': '1.91.0',
+    '@angular/common': angular, '@angular/compiler': angular, '@angular/core': angular,
+    '@angular/platform-browser': angular, '@capacitor/core': '8.7.1', '@lucide/angular': '1.91.0',
+    ...(zoned ? { 'zone.js': '0.16.0' } : {}),
     '@ng-ar/dropbox-sync': 'file:candidate.tgz', esbuild: '0.28.2', rxjs: '7.8.2', tslib: '2.9.1',
   },
 }));
 writeFileSync(join(root, 'index.html'), '<!doctype html><html lang="en"><title>Independent Angular 22.0.0 consumer</title><script type="module" src="/bundle.js"></script>');
 writeFileSync(join(root, 'consumer.mjs'), `
+${zoned ? "import 'zone.js';" : ''}
 import '@angular/compiler';
-import { createEnvironmentInjector } from '@angular/core';
+import { createEnvironmentInjector, provideZoneChangeDetection, provideZonelessChangeDetection } from '@angular/core';
 import { createApplication } from '@angular/platform-browser';
 import { DropboxSyncService, MockDropboxTransport, provideDropboxSync } from '@ng-ar/dropbox-sync';
 
-const app = await createApplication();
+const app = await createApplication({ providers: [${zoned ? 'provideZoneChangeDetection()' : 'provideZonelessChangeDetection()'}] });
 let current = 'synthetic record'.repeat(100), revision = 1;
 let compressionEnabled = true;
 const remote = new MockDropboxTransport();
@@ -88,7 +92,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByText('PACKED_ANGULAR_PASS').waitFor();
   assert.deepEqual(errors, []);
-  console.log('Independent Angular 22.0.0 consumer verified an encrypted compressed backup, deduplication and exact restore');
+  console.log(`Independent Angular ${angular} ${zoned ? 'Zone.js' : 'zoneless'} consumer verified encrypted compression, deduplication and exact restore`);
 } finally {
   await browser?.close();
   server.close();

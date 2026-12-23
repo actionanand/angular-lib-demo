@@ -52,7 +52,10 @@ it for a later release decision. Retain the manual `.cnbak` import and export en
 
 Return `canReplace: false` and `canMerge: false` from the existing browser pilot preview. Keep an explicit
 rejecting write implementation as defense in depth. A future writable adapter must compare its expected
-local revision and commit the restore within the same database transaction.
+local revision and commit the restore within the same database transaction. Treat abortion before
+commit as a rollback and resolve once the database has committed. Let the library own the current-head
+and historical password dialogs. The latest-backup review can be reopened deliberately after dismissal,
+while passwords for historical files are used only for that review.
 
 ## Android setup
 
@@ -68,3 +71,7 @@ Browser writes are append-only. Select retention explicitly on Android and expos
 both the Angular developer flag and native host policy permit it. Leave native reset and restore
 registration opt-ins disabled until CardNest has validated its transaction guards and authorized test
 account in the isolated directory.
+
+Keep native password setup and backup as separate host capabilities. The Maven facade can create the
+first verified backup during password setup. A backup-only host can unlock the exact current encrypted
+backup and continue the user's requested sync without granting native restore permissions.

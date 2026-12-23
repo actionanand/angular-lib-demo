@@ -133,7 +133,8 @@ dialog .weekdays button { flex: 1 0 44px; padding-inline: .35rem; }
   .panel .actions > button:not(.icon) { flex: 1 1 auto; }
 }
 @media (max-width: 550px) {
-  dialog { margin: auto auto 0; max-height: min(89dvh, calc(100dvh - env(safe-area-inset-top) - .5rem));
+  dialog { margin: auto auto var(--ds-viewport-inset, 0px);
+    max-height: min(89dvh, calc(100dvh - var(--ds-viewport-inset, 0px) - env(safe-area-inset-top) - .5rem));
     padding-block-end: max(1rem, env(safe-area-inset-bottom)); border-end-start-radius: 0; border-end-end-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .ring.indeterminate { animation: none; } }

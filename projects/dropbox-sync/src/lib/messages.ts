@@ -1,6 +1,8 @@
 import { SyncErrorCode } from './contracts';
 
 export const syncMessages = {
+  reviewLatest: ['Review latest backup', 'சமீபத்திய காப்புப்பிரதியை மதிப்பாய்வு செய்', 'नवीनतमं सञ्चयं समीक्षस्व'],
+  freshReview: ['Review again', 'மீண்டும் மதிப்பாய்வு செய்', 'पुनः समीक्षस्व'],
   statusConnected: ['Connected', 'இணைக்கப்பட்டது', 'संयोजितम्'],
   statusDisconnected: ['Disconnected', 'இணைக்கப்படவில்லை', 'असंयोजितम्'],
   protectionEnabled: ['Password protection enabled', 'கடவுச்சொல் பாதுகாப்பு இயக்கப்பட்டுள்ளது', 'गुप्तशब्दरक्षा सक्रियास्ति'],

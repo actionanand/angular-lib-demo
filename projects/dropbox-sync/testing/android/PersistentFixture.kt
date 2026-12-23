@@ -19,9 +19,13 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -64,6 +68,7 @@ internal class PersistentFixture(context: Context) {
     private val localChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     var rejectRestore = false
     @Volatile var interruptDeletion = false
+    @Volatile var reviewDownload = "idle"
     @Volatile var traceReset = false
     @Volatile private var traceRecoverySnapshot = false
     @Volatile private var traceRecoveryEncoding = false
@@ -141,7 +146,21 @@ internal class PersistentFixture(context: Context) {
             }
             return traced("remote_list") { files() }
         }
-        override suspend fun download(file: BackupFile, limit: Long) = traced("recovery_download") { read(file, limit) }
+        override suspend fun download(file: BackupFile, limit: Long): ByteArray {
+            if (reviewDownload == "armed") {
+                reviewDownload = "waiting"
+                try {
+                    withTimeout(15_000) { awaitCancellation() }
+                } catch (error: TimeoutCancellationException) {
+                    reviewDownload = "timed-out"
+                    throw error
+                } catch (error: CancellationException) {
+                    reviewDownload = "cancelled"
+                    throw error
+                }
+            }
+            return traced("recovery_download") { read(file, limit) }
+        }
         override suspend fun uploadNew(path: String, bytes: ByteArray): BackupFile {
             val file = traced("recovery_upload") { create(path, bytes) }
             if (traceReset) {
@@ -259,6 +278,8 @@ class FixtureControls : Plugin() {
                 }
                 "rejectRestore" -> JSObject().also { fixture.rejectRestore = true }
                 "interruptDeletion" -> JSObject().also { fixture.interruptDeletion = true }
+                "holdReviewDownload" -> JSObject().also { fixture.reviewDownload = "armed" }
+                "reviewDownload" -> JSObject().put("state", fixture.reviewDownload)
                 "remoteEdit" -> JSObject().also { fixture.remoteEdit(requireNotNull(call.getString("id"))) }
                 "list" -> JSObject().put("files", JSArray(fixture.files().map(::fileJson)))
                 "read" -> {
