@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BackupDataAdapter } from '@ng-ar/backup-core';
 import { DropboxSyncPanel, DropboxSyncService, MockDropboxTransport } from '@ng-ar/dropbox-sync';
 import { ManualBackupService } from '@ng-ar/manual-backup';
@@ -42,6 +42,67 @@ function pendingResult<T>() {
   const promise = new Promise<T>(complete => { resolve = complete; });
   return { promise, resolve };
 }
+
+function openBrowserPicker(fixture: ComponentFixture<ManualBackupPanel>) {
+  fixture.componentInstance.pick();
+  const input: HTMLInputElement | null = fixture.nativeElement.querySelector('input[type=file]');
+  if (!input) throw new Error('Expected an owned browser picker');
+  return input;
+}
+
+function selectBrowserFile(input: HTMLInputElement, file: File) {
+  const selection = new DataTransfer();
+  selection.items.add(file);
+  input.files = selection.files;
+  input.dispatchEvent(new Event('change'));
+}
+
+it('ignores a retired picker even during a newer selection, and reselects the same file after cancellation', async () => {
+  const dataset = { ...adapter, preview: vi.fn(adapter.preview) };
+  TestBed.configureTestingModule({ providers: provideBackup({ appName: 'Notes', adapter: dataset }) });
+  const access = TestBed.inject(BackupSuiteAccess);
+  const fixture = TestBed.createComponent(ManualBackupPanel);
+  await fixture.whenStable();
+  const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    const retired = openBrowserPicker(fixture);
+    const file = new File(['archive'], 'notes.ards');
+    access.setHostAccess(false);
+    access.setHostAccess(true);
+    // Check ownership even before the component effect can remove the stale input.
+    selectBrowserFile(retired, file);
+    await fixture.whenStable();
+    expect(dataset.preview).not.toHaveBeenCalled();
+    const cancelled = openBrowserPicker(fixture);
+    cancelled.dispatchEvent(new Event('cancel'));
+    expect(cancelled.isConnected).toBe(false);
+    const active = openBrowserPicker(fixture);
+    selectBrowserFile(cancelled, file);
+    expect(dataset.preview).not.toHaveBeenCalled();
+    selectBrowserFile(active, file);
+    await vi.waitFor(() => expect(fixture.componentInstance.mode()).toBe('review'));
+    expect(dataset.preview).toHaveBeenCalledTimes(1);
+    await fixture.whenStable();
+    fixture.componentInstance.close();
+    selectBrowserFile(openBrowserPicker(fixture), file);
+    await vi.waitFor(() => expect(dataset.preview).toHaveBeenCalledTimes(2));
+  } finally { click.mockRestore(); }
+});
+
+it('cannot turn a late picker result into a restore ticket after route destruction', async () => {
+  const dataset = { ...adapter, preview: vi.fn(adapter.preview) };
+  TestBed.configureTestingModule({ providers: provideBackup({ appName: 'Notes', adapter: dataset }) });
+  const fixture = TestBed.createComponent(ManualBackupPanel);
+  await fixture.whenStable();
+  const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    const input = openBrowserPicker(fixture);
+    fixture.destroy();
+    selectBrowserFile(input, new File(['archive'], 'notes.ards'));
+    expect(dataset.preview).not.toHaveBeenCalled();
+    expect(TestBed.inject(ManualBackupService).review()).toBeNull();
+  } finally { click.mockRestore(); }
+});
 
 it('mounts offline manual controls, applying partial options and the common namespace', () => {
   TestBed.configureTestingModule({ providers: provideBackup({ appName: 'Offline notes', adapter,

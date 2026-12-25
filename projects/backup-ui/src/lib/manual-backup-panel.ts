@@ -17,12 +17,12 @@ type PanelAction = { current(): boolean; own<T>(request: Promise<T>): Promise<T>
 })
 export class ManualBackupPanel {
   readonly manual = inject(ManualBackupService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly language = input<string>('en');
   readonly fallbackLanguage = input<SyncLanguage>('en');
   readonly themeMode = input<SyncTheme>('host');
   readonly translations = input<Partial<Record<ManualBackupMessage, string>>>({});
   readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
-  readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
   readonly mode = signal<DialogMode | null>(null);
   readonly status = signal<ManualBackupMessage | null>(null);
   readonly error = signal<ManualBackupMessage | null>(null);
@@ -38,6 +38,7 @@ export class ManualBackupPanel {
     (this.manual.hostAccess() && !this.manual.authorizationReady()));
   readonly datasetBusy = computed(() => this.busy() || this.manual.datasetBusy());
   private owner = 0;
+  private browserPicker?: { input: HTMLInputElement; owner: number; generation: number };
   private destroyed = false;
   private operationId?: string;
   private preparedId?: string;
@@ -130,19 +131,46 @@ export class ManualBackupPanel {
   }
 
   pick(): void {
-    if (this.datasetBusy()) return;
+    if (this.destroyed || this.datasetBusy() || !this.manual.hostAccess()) return;
     if (this.manual.platform === 'android') {
       this.perform(async action => {
         const file = await action.own(this.manual.pickNativeFile());
         if (file && action.current()) await this.inspect(file, action);
       });
-    } else this.picker()?.nativeElement.click();
+    } else if (this.manual.platform === 'web') {
+      this.retireBrowserPicker();
+      const input = this.host.ownerDocument.createElement('input');
+      input.type = 'file';
+      input.hidden = true;
+      this.browserPicker = { input, owner: this.owner, generation: this.manual.accessGeneration() };
+      input.onchange = () => this.select(input);
+      input.oncancel = () => this.retireBrowserPicker(input);
+      this.host.append(input);
+      input.click();
+    }
   }
 
   select(input: HTMLInputElement): void {
+    const request = this.browserPicker;
+    if (!request || request.input !== input) return;
     const file = input.files?.[0];
-    input.value = '';
+    this.retireBrowserPicker(input);
+    if (this.destroyed || !this.manual.hostAccess() || this.datasetBusy() ||
+        request.owner !== this.owner || request.generation !== this.manual.accessGeneration()) return;
     if (file) this.perform(action => this.inspect(file, action));
+  }
+
+  private retireBrowserPicker(input = this.browserPicker?.input): void {
+    if (!input || this.browserPicker?.input !== input) return;
+    this.browserPicker = undefined;
+    input.onchange = null;
+    input.oncancel = null;
+    input.value = '';
+    input.remove();
+  }
+
+  retryAuthorization(): void {
+    void this.manual.retryNativeAuthorization();
   }
 
   private async prepare(action: PanelAction): Promise<void> {
@@ -232,6 +260,7 @@ export class ManualBackupPanel {
 
   private dismissDialog(): void {
     this.owner++;
+    this.retireBrowserPicker();
     this.working.set(false);
     if (this.operationId) void this.manual.cancelOperation(this.operationId);
     this.operationId = undefined;
@@ -284,6 +313,7 @@ export class ManualBackupPanel {
 
   private perform(action: (owner: PanelAction) => Promise<void>): void {
     if (this.destroyed || this.busy() || !this.manual.hostAccess()) return;
+    this.retireBrowserPicker();
     const owner = ++this.owner;
     const generation = this.manual.accessGeneration();
     const current = () => !this.destroyed && owner === this.owner && generation === this.manual.accessGeneration();

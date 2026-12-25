@@ -87,7 +87,9 @@ try {
   await download.saveAs(filename);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Add demo note' }).click();
-  await manual.locator('input[type=file]').setInputFiles(filename);
+  const chooserPromise = page.waitForEvent('filechooser');
+  await manual.getByRole('button', { name: 'Restore from file' }).click();
+  await (await chooserPromise).setFiles(filename);
   await dialog.getByRole('button', { name: 'Replace data' }).waitFor();
   await scan('restore preview');
   await page.screenshot({ path: join(images, 'manual-restore-review.png') });

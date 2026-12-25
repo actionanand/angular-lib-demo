@@ -94,6 +94,7 @@ export class ManualBackupService {
   private readonly generation = signal(0);
   private readonly nativeAccess = signal<NativeAccess | null>(null);
   private readonly bindingState = signal(false);
+  private readonly bindingFailure = signal<'failed' | 'denied'>('failed');
   private readonly saveProgressState = signal<SaveProgress | null>(null);
   private readonly restoreResultState = signal<{ id: string; outcome: 'restored' | 'failed' } | null>(null);
   private readonly passwordState = signal<ManualPasswordState>('not-configured');
@@ -108,7 +109,15 @@ export class ManualBackupService {
   readonly datasetBusy = computed(() => this.gate.busy(this.config.adapter) || !!this.config.datasetBusy?.());
   readonly credentialState = this.passwordState.asReadonly();
   readonly platform = !this.document.defaultView ? 'server' : Capacitor.getPlatform();
-  readonly authorizationReady = computed(() => this.hostAccess() && (this.platform !== 'android' || !!this.nativeAccess()));
+  readonly authorizationStatus = computed(() => {
+    if (!this.hostAccess()) return 'locked';
+    if (this.platform === 'web') return 'ready';
+    if (!this.supportsNativeAuthorization()) return 'unsupported';
+    if (this.nativeAccess()) return 'ready';
+    if (this.bindingState()) return 'checking';
+    return this.bindingFailure();
+  });
+  readonly authorizationReady = computed(() => this.authorizationStatus() === 'ready');
   readonly passwordProtection = this.config.passwordProtection ?? true;
   readonly compressionEnabled = this.config.compressionEnabled ?? true;
   private readonly storedLimit = this.limit(this.config.maximumBytes);
@@ -121,6 +130,7 @@ export class ManualBackupService {
   private selectionGeneration = 0;
   private controller?: AbortController;
   private binding?: Promise<void>;
+  private bindingGeneration?: number;
   private documentAccess?: NativeAccess;
   private preparedFile?: File;
   private selectedFile?: { file: File; generation: number };
@@ -145,7 +155,7 @@ export class ManualBackupService {
     const access = this.nativeAccess();
     this.nativeAccess.set(null);
     this.bindingState.set(false);
-    this.binding = undefined;
+    this.bindingFailure.set('failed');
     const operation = this.operation();
     if (operation?.canCancel) void this.cancelOperation(operation.id);
     if (access) void native.revokeAuthorization(access).catch(() => undefined);
@@ -162,7 +172,10 @@ export class ManualBackupService {
     if (!operation?.canCancel || operation.id !== id) return false;
     const access = this.documentAccess;
     if (access && (operation.type === 'select' || operation.type === 'save')) {
-      return (await native.cancelDocument({ ...access, requestId: id }).catch(() => ({ accepted: false }))).accepted;
+      const controller = this.controller;
+      const { accepted } = await native.cancelDocument({ ...access, requestId: id }).catch(() => ({ accepted: false }));
+      if (accepted && operation.type === 'select') controller?.abort();
+      return accepted;
     }
     this.controller?.abort();
     return true;
@@ -176,21 +189,49 @@ export class ManualBackupService {
     if (!this.authorizationReady()) throw new DropboxSyncError('permission');
   }
 
+  /** Explicitly retry a failed binding without changing host access or starting sensitive work. */
+  async retryNativeAuthorization(): Promise<boolean> {
+    if (!this.hostAccess() || !this.supportsNativeAuthorization() || this.nativeAccess()) return false;
+    const generation = this.generation();
+    this.beginNativeAuthorization();
+    await this.binding;
+    return generation === this.generation() && this.authorizationReady();
+  }
+
   acknowledgeRestore(id: string): void {
     if (this.restoreResult()?.id === id) this.restoreResultState.set(null);
   }
 
+  private supportsNativeAuthorization(): boolean {
+    return this.platform === 'android' && Capacitor.isPluginAvailable('NgArManualBackup');
+  }
+
   private beginNativeAuthorization(): void {
-    if (this.platform !== 'android' || !Capacitor.isPluginAvailable('NgArManualBackup')) return;
+    if (!this.supportsNativeAuthorization()) return;
     const generation = this.generation();
+    if (this.binding && this.bindingGeneration === generation) return;
     const namespace = this.config.namespace;
     this.bindingState.set(true);
-    this.binding = native.bindAuthorization({ namespace }).then(({ authorization }) => {
-      const access = { namespace, authorization };
-      if (this.hostAccess() && generation === this.generation()) this.nativeAccess.set(access);
-      else void native.revokeAuthorization(access).catch(() => undefined);
-    }).catch(() => undefined).finally(() => {
-      if (generation === this.generation()) this.bindingState.set(false);
+    const previous = this.binding;
+    const current = () => this.hostAccess() && generation === this.generation();
+    this.bindingGeneration = generation;
+    this.binding = (async () => {
+      await previous;
+      if (!current()) return;
+      try {
+        const { authorization } = await this.nativeCall(() => native.bindAuthorization({ namespace }));
+        const access = { namespace, authorization };
+        if (current()) this.nativeAccess.set(access);
+        else await native.revokeAuthorization(access).catch(() => undefined);
+      } catch (error) {
+        if (current()) this.bindingFailure.set(error instanceof DropboxSyncError && error.code === 'permission' ? 'denied' : 'failed');
+      }
+    })().finally(() => {
+      if (this.bindingGeneration === generation) {
+        this.binding = undefined;
+        this.bindingGeneration = undefined;
+        this.bindingState.set(false);
+      }
     });
   }
 

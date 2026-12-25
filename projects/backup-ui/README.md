@@ -46,21 +46,23 @@ In `preview`, validate the decoded bytes and return a meaningful summary and
 allowed restore modes. In `applyRestore`, compare the expected revision and
 check current host authorization in the same transaction as the data write.
 
-| Property | Type | Required | Default | Purpose |
-| --- | --- | --- | --- | --- |
-| `appName` | string | Yes | — | Application display name |
-| `adapter` | `BackupDataAdapter` | Yes | — | Host dataset shared by both backup paths |
-| `namespace`, `prefix`, `extension` | string | No | Engine defaults `backup`, `Backup`, `ards` | Shared identifiers and filenames. Values in `manual` or `dropbox` override them |
-| `manual` | options or `false` | No | Enabled | Manual backup settings and explicit opt-out |
-| `dropbox` | Dropbox configuration | No | Omitted | Show Dropbox when configured |
-| `theme` | `host`, `system`, `light`, `dark` | No | `host` | Default Dropbox theme |
-| `initialHostAccess` | boolean | No | `true` | Initial access for both engines before any component mounts |
-| `language`, `fallbackLanguage` | panel inputs | No | `en` | English, Tamil and Sanskrit |
-| `themeMode` | panel input | No | Inherit | Panel-level theme override |
-| `manualTranslations`, `dropboxTranslations` | partial dictionaries | No | Empty | Override localized strings |
+| Property | Type | Required | Default | Supported values | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| `appName` | string | Yes | — | Display name | Name the application |
+| `adapter` | `BackupDataAdapter` | Yes | — | Host adapter | Share one dataset between engines |
+| `namespace`, `prefix`, `extension` | string | No | `backup`, `Backup`, `ards` | Safe namespace and filename parts | Inherit across engines unless overridden |
+| `manual` | options or `false` | No | Enabled | [Manual configuration](https://github.com/actionanand/angular-lib-demo/tree/main/projects/manual-backup#ng-armanual-backup) | Configure or hide manual backup |
+| `dropbox` | options | No | Omitted | [Dropbox configuration](https://github.com/actionanand/angular-lib-demo/tree/main/projects/dropbox-sync#configuration) | Configure and show Dropbox |
+| `theme` | string | No | `host` | `host`, `system`, `light`, `dark` | Set the default theme |
+| `initialHostAccess` | boolean | No | `true` | `true`, `false` | Set access before either engine starts |
+| `language`, `fallbackLanguage` | panel inputs | No | `en` | `en`, `ta`, `sa` | Choose a supported language |
+| `themeMode` | panel input | No | Inherit | Same as `theme` | Override the panel theme |
+| `manualTranslations`, `dropboxTranslations` | partial dictionaries | No | Empty | Localized strings | Override individual labels |
 
-Manual backups are password-protected and compressed by default. Manual and
-Dropbox passwords have separate lifecycles. Save confirms a completed write
+Both engines compress by default. Manual backup password protection defaults
+to `true` and Dropbox protection defaults to `false`. Each engine stores its
+own credentials. Browser passwords are session-only. Android uses its
+Keystore-backed vaults. Save confirms a completed write
 where the API reports one. Browser download and share handoff have their own
 statuses. Browser background work depends on the browser keeping its tab alive.
 
@@ -72,6 +74,10 @@ appear transitively. Keep `loggingBehavior: 'none'` and run `npx cap sync androi
 Dropbox requires its native dataset adapter for operations that run without a
 WebView. The native engines use Maven 1.5.0. Native iOS is unsupported.
 [Capacitor configuration](https://capacitorjs.com/docs/v8/config)
+
+Manual browser and WebView staging is capped at 64 MiB for stored and decoded
+bytes. Native Dropbox file-backed transfers have their own settings and stream
+outside the WebView. See the engine references above for registration and limits.
 
 Existing imports of `DropboxSyncPanel` from `@ng-ar/dropbox-sync` continue to
 work. For headless cloud use, import `DropboxSyncService` and its providers

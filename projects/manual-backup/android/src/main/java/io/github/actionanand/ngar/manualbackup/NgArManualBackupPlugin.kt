@@ -3,8 +3,12 @@ package io.github.actionanand.ngar.manualbackup
 import android.app.Activity
 import android.content.Intent
 import android.content.ClipData
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import com.actionanand.ar.dropboxsync.ManualBackupPasswordConfig
 import com.actionanand.ar.dropboxsync.ManualBackupPasswordManager
@@ -16,9 +20,7 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
-import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -30,6 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -47,8 +51,10 @@ class NgArManualBackupPlugin : Plugin() {
     private data class Authorization(val namespace: String, val generation: String)
     private data class Prepared(val namespace: String, val authorization: String, val file: File, var shared: Boolean = false)
     private data class DocumentRequest(val call: PluginCall, val namespace: String, val id: String, val authorization: String,
-        val callback: String, @Volatile var cancelled: Boolean = false, var stage: String = "waiting")
+        val saving: Boolean, val lifecycle: ManualDocumentLifecycle = ManualDocumentLifecycle(),
+        var launcher: ActivityResultLauncher<Intent>? = null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val prepared = mutableMapOf<String, Prepared>()
     private val authorizations = ConcurrentHashMap<String, Authorization>()
     private var documentRequest: DocumentRequest? = null
@@ -182,43 +188,36 @@ class NgArManualBackupPlugin : Plugin() {
         beginDocumentRequest(call, authorizeRequest(call, it), Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-        }, "picked")
+        }, saving = false)
     }
 
-    @ActivityCallback
-    private fun picked(call: PluginCall?, result: ActivityResult) {
-        endDocumentRequest(call, "picked") ?: return
-        if (call == null) return
-        guarded(call) { namespace ->
-            authorizeRequest(call, namespace)
-            if (result.resultCode != Activity.RESULT_OK) return@guarded call.resolve(JSObject())
+    private fun picked(request: DocumentRequest, result: ActivityResult) {
+        val call = request.call
+        guardedDocument(request) { namespace ->
+            if (result.resultCode != Activity.RESULT_OK) return@guardedDocument call.resolve(JSObject())
             val uri = result.data?.data ?: fail("STORAGE")
             val limit = limit(call, "maximumBytes")
-            val bytes = withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(32 * 1024)
-                    try {
-                        var count = input.read(buffer)
-                        while (count >= 0) {
-                            if (output.size().toLong() + count > limit) fail("TOO_LARGE")
-                            output.write(buffer, 0, count)
-                            count = input.read(buffer)
-                        }
-                        output.toByteArray()
-                    } finally { buffer.fill(0) }
-                } ?: fail("STORAGE")
-            }
-            try {
-                authorizeRequest(call, namespace)
-                val name = withContext(Dispatchers.IO) {
-                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            val response = withContext(Dispatchers.IO) {
+                val coroutine = currentCoroutineContext()
+                fun checkRead() {
+                    coroutine.ensureActive()
+                    if (!request.lifecycle.canDeliver) fail("CANCELLED")
+                    authorizeRequest(call, namespace)
                 }
-                val encoded = encodeBridgeBytes(bytes)
-                authorizeRequest(call, namespace)
-                call.resolve(JSObject().put("bytes", encoded).put("filename", name ?: "Backup"))
-            } finally { bytes.fill(0) }
+                checkRead()
+                val input = context.contentResolver.openInputStream(uri) ?: fail("STORAGE")
+                val bytes = request.lifecycle.read(input, limit, ::checkRead) { fail("TOO_LARGE") }
+                try {
+                    checkRead()
+                    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    checkRead()
+                    JSObject().put("bytes", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("filename", name ?: "Backup")
+                } finally { bytes.fill(0) }
+            }
+            if (!request.lifecycle.canDeliver) return@guardedDocument
+            authorizeRequest(call, namespace)
+            call.resolve(response)
         }
     }
 
@@ -229,46 +228,35 @@ class NgArManualBackupPlugin : Plugin() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/octet-stream"
             putExtra(Intent.EXTRA_TITLE, entry.file.name)
-        }, "saved")
+        }, saving = true)
     }
 
-    @ActivityCallback
-    private fun saved(call: PluginCall?, result: ActivityResult) {
-        val request = endDocumentRequest(call, "saved", keep = true) ?: return
-        if (call == null) return
-        guarded(call, onFinish = {
-            if (documentRequest === request) documentRequest = null
-        }) { namespace ->
+    private fun saved(request: DocumentRequest, result: ActivityResult) {
+        val call = request.call
+        guardedDocument(request) { namespace ->
             if (result.resultCode != Activity.RESULT_OK) {
                 setSaveStage(request, "cancelled")
-                return@guarded call.resolve(JSObject().put("delivery", "cancelled"))
+                return@guardedDocument call.resolve(JSObject().put("delivery", "cancelled"))
             }
             val uri = result.data?.data ?: fail("STORAGE")
             setSaveStage(request, "selected")
             val file = preparedFile(call, namespace).file
             try {
-                withContext(Dispatchers.IO) copy@{
+                val committed = withContext(Dispatchers.IO) {
+                    if (!request.lifecycle.canDeliver) return@withContext false
                     file.inputStream().use { input ->
-                        withContext(Dispatchers.Main.immediate) select@{
-                            if (request.cancelled) return@select
-                            authorizeRequest(call, namespace)
-                            setSaveStage(request, "writing")
-                        }
-                        if (request.cancelled) return@copy
-                        // The provider can commit or truncate as soon as it opens the destination.
                         withContext(NonCancellable) {
-                            authorizeRequest(call, namespace)
-                            context.contentResolver.openOutputStream(uri, "wt")?.use { output -> input.copyTo(output) }
-                                ?: fail("STORAGE")
+                            request.lifecycle.write(input, { authorizeRequest(call, namespace) }, {
+                                scope.launch { if (request.lifecycle.canDeliver) setSaveStage(request, "writing") }
+                            }) { context.contentResolver.openOutputStream(uri, "wt") ?: fail("STORAGE") }
                         }
                     }
                 }
-                if (request.cancelled) return@guarded
+                if (!committed || !request.lifecycle.canDeliver) return@guardedDocument
                 setSaveStage(request, "committed")
                 call.resolve(JSObject().put("delivery", "saved"))
             } catch (error: Exception) {
-                if (request.cancelled && error !is CancellationException) return@guarded
-                if (error !is CancellationException) setSaveStage(request, "failed")
+                if (error !is CancellationException && request.lifecycle.canDeliver) setSaveStage(request, "failed")
                 throw error
             }
         }
@@ -308,51 +296,58 @@ class NgArManualBackupPlugin : Plugin() {
     fun cancelDocument(call: PluginCall) {
         scope.launch {
             val pending = documentRequest
-            val accepted = pending != null && !pending.cancelled && pending.id == call.getString("requestId") &&
+            val accepted = pending != null && pending.id == call.getString("requestId") &&
                 pending.namespace == call.getString("namespace") && pending.authorization == call.getString("authorization") &&
-                (pending.stage == "waiting" || pending.stage == "selected")
+                pending.lifecycle.cancel()
             if (accepted) {
                 // Keep the slot until Android returns so a late result cannot settle a newer call.
-                pending.cancelled = true
-                if (pending.callback == "saved") setSaveStage(pending, "cancelled")
+                if (pending.saving) setSaveStage(pending, "cancelled")
                 pending.call.reject("Manual document request cancelled", "CANCELLED")
             }
             call.resolve(JSObject().put("accepted", accepted))
         }
     }
 
-    private fun beginDocumentRequest(call: PluginCall, authorization: String, intent: Intent, callback: String) {
+    private fun beginDocumentRequest(call: PluginCall, authorization: String, intent: Intent, saving: Boolean) {
         if (documentRequest != null) fail("BUSY")
         if (activity == null) fail("STORAGE")
         val namespace = call.getString("namespace") ?: fail("PERMISSION")
         val id = call.getString("requestId") ?: fail("CONFLICT")
-        documentRequest = DocumentRequest(call, namespace, id, authorization, callback)
-        if (callback == "saved") documentRequest?.let { setSaveStage(it, "waiting") }
-        try { startActivityForResult(call, intent, callback) } catch (error: RuntimeException) {
+        val request = DocumentRequest(call, namespace, id, authorization, saving)
+        documentRequest = request
+        // A recreated bridge must never route a retired Android result to a new caller.
+        try {
+            val launcher = activity.activityResultRegistry.register("ng-ar-manual-${UUID.randomUUID()}",
+                ActivityResultContracts.StartActivityForResult()) { result ->
+                // Let the registry finish dispatch before removing its request-code mapping.
+                request.launcher?.let { completed -> mainHandler.post { completed.unregister() } }
+                request.launcher = null
+                if (documentRequest === request) {
+                    val next = if (saving) ManualDocumentLifecycle.Stage.SELECTED else ManualDocumentLifecycle.Stage.READING
+                    if (request.lifecycle.receive(next)) {
+                        if (saving) saved(request, result) else picked(request, result)
+                    } else if (request.lifecycle.stage == ManualDocumentLifecycle.Stage.CANCELLED) {
+                        documentRequest = null
+                    }
+                }
+            }
+            request.launcher = launcher
+            if (saving) setSaveStage(request, "waiting")
+            launcher.launch(intent)
+        } catch (error: RuntimeException) {
+            request.launcher?.unregister()
             documentRequest = null
             throw error
         }
     }
 
     private fun setSaveStage(request: DocumentRequest, stage: String) {
-        request.stage = stage
         notifyListeners("saveProgress", JSObject().put("requestId", request.id).put("stage", stage))
     }
 
-    private fun endDocumentRequest(call: PluginCall?, callback: String, keep: Boolean = false): DocumentRequest? {
-        val request = documentRequest
-        if (request?.callback == callback && request.cancelled) {
-            documentRequest = null
-            return null
-        }
-        if (call == null) return null
-        if (request?.callback != callback || request.call.callbackId != call.callbackId) {
-            if (bridge.getSavedCall(call.callbackId) != null) call.reject("Manual document request expired", "CANCELLED")
-            return null
-        }
-        if (!keep) documentRequest = null
-        return request
-    }
+    private fun guardedDocument(request: DocumentRequest, action: suspend (String) -> Unit) = guarded(request.call,
+        onFinish = { if (documentRequest === request) documentRequest = null },
+        canDeliver = { request.lifecycle.canDeliver }, action = action)
 
     private fun preparedFile(call: PluginCall, namespace: String): Prepared {
         val authorization = authorizeRequest(call, namespace)
@@ -425,7 +420,8 @@ class NgArManualBackupPlugin : Plugin() {
         return token
     }
 
-    private fun guarded(call: PluginCall, bound: Boolean = true, onFinish: () -> Unit = {}, action: suspend (String) -> Unit) {
+    private fun guarded(call: PluginCall, bound: Boolean = true, onFinish: () -> Unit = {},
+        canDeliver: () -> Boolean = { true }, action: suspend (String) -> Unit) {
         scope.launch {
             try {
                 val namespace = call.getString("namespace") ?: fail("PERMISSION")
@@ -434,17 +430,17 @@ class NgArManualBackupPlugin : Plugin() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: BackupFailure) {
-                call.reject("Manual backup failed", error.code)
+                if (canDeliver()) call.reject("Manual backup failed", error.code)
             } catch (_: SecurityException) {
-                call.reject("Manual backup document access denied", "DOCUMENT_PERMISSION")
+                if (canDeliver()) call.reject("Manual backup document access denied", "DOCUMENT_PERMISSION")
             } catch (_: FileNotFoundException) {
-                call.reject("Manual backup file missing", "FILE_MISSING")
+                if (canDeliver()) call.reject("Manual backup file missing", "FILE_MISSING")
             } catch (_: IOException) {
-                call.reject("Manual backup file unavailable", "STORAGE")
+                if (canDeliver()) call.reject("Manual backup file unavailable", "STORAGE")
             } catch (_: android.content.ActivityNotFoundException) {
-                call.reject("Manual backup destination unavailable", "STORAGE")
+                if (canDeliver()) call.reject("Manual backup destination unavailable", "STORAGE")
             } catch (_: IllegalArgumentException) {
-                call.reject("Invalid manual backup configuration", "CONFLICT")
+                if (canDeliver()) call.reject("Invalid manual backup configuration", "CONFLICT")
             } finally {
                 onFinish()
             }
@@ -457,7 +453,8 @@ class NgArManualBackupPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
-        documentRequest?.takeIf { !it.cancelled && (it.stage == "waiting" || it.stage == "selected") }
+        documentRequest?.launcher?.unregister()
+        documentRequest?.takeIf { it.lifecycle.detach() }
             ?.call?.reject("Manual document request interrupted", "CANCELLED")
         documentRequest = null
         val unshared = prepared.values.filterNot { it.shared }.mapNotNull { it.file.parentFile }

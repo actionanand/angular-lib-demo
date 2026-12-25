@@ -176,6 +176,23 @@ provider to roll it back. A detached restore result can be acknowledged by the
 reopened panel within the same active authorization. Lock or dataset replacement
 clears unacknowledged results.
 
+Each browser file chooser owns a separate input and the authorization generation
+at launch. Cancellation, panel destruction, opening another chooser and host
+retirement discard that input. A late file from a retired chooser cannot become
+a restore ticket under a newer authorization.
+
+When a native bind fails, its result is available through `authorizationStatus()`.
+The UI offers an explicit retry for denied or failed bindings. Bindings are
+serialized across authorization generations and retired results are revoked.
+
+An Android selection remains owned until its provider read settles. A cancelled
+read checks authorization and cancellation between bounded chunks, closes the
+stream when control returns, and delivers no restore ticket. A blocked provider
+can delay releasing the slot. A write admitted for dispatch may complete after
+Activity destruction. The destroyed caller receives no fabricated cancellation,
+and a replacement WebView receives no replay. Verify the destination if the
+original WebView disappeared before it could report the outcome.
+
 ## Legacy host formats
 
 Use a stable logical fingerprint across both backup methods. Preserve your

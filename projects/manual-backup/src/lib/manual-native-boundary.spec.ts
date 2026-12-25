@@ -36,15 +36,52 @@ it('fails closed until a handshake completes and retires a late handshake from a
   manual.setHostAccess(true);
   await expect(manual.prepare()).rejects.toMatchObject({ code: 'permission' });
   expect(snapshot).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(bridge.bindAuthorization).toHaveBeenCalledTimes(2));
   manual.setHostAccess(false);
   bridge.bindAuthorization.mockResolvedValueOnce({ authorization: 'native-c' });
   manual.setHostAccess(true);
-  await manual.whenAuthorizationReady();
+  expect(bridge.bindAuthorization).toHaveBeenCalledTimes(2);
   old.resolve({ authorization: 'late-native-b' });
+  await manual.whenAuthorizationReady();
   await vi.waitFor(() => expect(bridge.revokeAuthorization).toHaveBeenCalledWith({ namespace: 'notes', authorization: 'late-native-b' }));
   bridge.prepare.mockResolvedValue({ id: 'prepared', size: 5 });
   await manual.prepare();
   expect(bridge.prepare).toHaveBeenCalledWith(expect.objectContaining({ authorization: 'native-c' }));
+});
+
+it('distinguishes a transient failure and allows one explicit, shared retry', async () => {
+  const { manual } = setup();
+  bridge.bindAuthorization.mockRejectedValueOnce(new Error('Bridge transport interrupted'));
+  await expect(manual.whenAuthorizationReady()).rejects.toMatchObject({ code: 'permission' });
+  expect(manual.authorizationStatus()).toBe('failed');
+  const retry = deferred<{ authorization: string }>();
+  bridge.bindAuthorization.mockReturnValueOnce(retry.promise);
+  const first = manual.retryNativeAuthorization();
+  const second = manual.retryNativeAuthorization();
+  expect(manual.authorizationStatus()).toBe('checking');
+  await vi.waitFor(() => expect(bridge.bindAuthorization).toHaveBeenCalledTimes(2));
+  retry.resolve({ authorization: 'recovered' });
+  await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+  expect(manual.authorizationStatus()).toBe('ready');
+});
+
+it('distinguishes native denial and never adopts a retry that returns after lock', async () => {
+  const { manual, snapshot } = setup();
+  bridge.bindAuthorization.mockRejectedValueOnce({ code: 'PERMISSION' });
+  await expect(manual.whenAuthorizationReady()).rejects.toMatchObject({ code: 'permission' });
+  expect(manual.authorizationStatus()).toBe('denied');
+  expect(bridge.bindAuthorization).toHaveBeenCalledTimes(1);
+  const pending = deferred<{ authorization: string }>();
+  bridge.bindAuthorization.mockReturnValueOnce(pending.promise);
+  const retry = manual.retryNativeAuthorization();
+  await vi.waitFor(() => expect(bridge.bindAuthorization).toHaveBeenCalledTimes(2));
+  manual.setHostAccess(false);
+  pending.resolve({ authorization: 'retired-retry' });
+  await expect(retry).resolves.toBe(false);
+  expect(manual.authorizationStatus()).toBe('locked');
+  expect(bridge.revokeAuthorization).toHaveBeenCalledWith({ namespace: 'notes', authorization: 'retired-retry' });
+  await expect(manual.prepare()).rejects.toMatchObject({ code: 'permission' });
+  expect(snapshot).not.toHaveBeenCalled();
 });
 
 it('drops a delayed snapshot after lock and unlock without borrowing the new native authorization', async () => {

@@ -1,4 +1,7 @@
 export const manualMessages = {
+  accessFailed: ['Backup access could not be checked. Try again.', 'காப்புப்பிரதி அணுகலைச் சரிபார்க்க முடியவில்லை. மீண்டும் முயலவும்.', 'सञ्चयप्रवेशः परीक्षितुं नाशक्यत। पुनः प्रयतस्व।'],
+  accessDenied: ['Backup access was denied by the host.', 'காப்புப்பிரதி அணுகலைச் செயலி மறுத்தது.', 'आश्रय-अनुप्रयोगेण सञ्चयप्रवेशः निरुद्धः।'],
+  retryAccess: ['Check backup access again', 'காப்புப்பிரதி அணுகலை மீண்டும் சரிபார்க்கவும்', 'सञ्चयप्रवेशं पुनः परीक्षस्व'],
   checkingAccess: ['Checking backup access', 'காப்புப்பிரதி அணுகல் சரிபார்க்கப்படுகிறது', 'सञ्चयप्रवेशः परीक्ष्यते'],
   waitingDestination: ['Waiting for a save location', 'சேமிப்பு இடத்திற்காகக் காத்திருக்கிறது', 'रक्षणस्थानं प्रतीक्षते'],
   destinationSelected: ['Save location selected', 'சேமிப்பு இடம் தேர்ந்தெடுக்கப்பட்டது', 'रक्षणस्थानं चितम्'],

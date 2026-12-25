@@ -2,7 +2,16 @@
   <header>
     <div>
       <h2>{{ text('title') }}</h2>
-      <p class="muted" role="status">{{ text(!manual.hostAccess() ? 'locked' : manual.authorizationPending() ? 'checkingAccess' : manual.authorizationReady() ? 'offline' : 'unavailable') }}</p>
+      <p class="muted" role="status">
+        @switch (manual.authorizationStatus()) {
+          @case ('locked') { {{ text('locked') }} }
+          @case ('checking') { {{ text('checkingAccess') }} }
+          @case ('failed') { {{ text('accessFailed') }} }
+          @case ('denied') { {{ text('accessDenied') }} }
+          @case ('ready') { {{ text('offline') }} }
+          @default { {{ text('unavailable') }} }
+        }
+      </p>
     </div>
     <button type="button" class="icon" [attr.aria-label]="text('settings')" [title]="text('settings')"
       [disabled]="busy() || !manual.hostAccess()" (click)="settings()">
@@ -17,7 +26,9 @@
     <button type="button" [disabled]="datasetBusy() || !manual.hostAccess()" (click)="pick()">
       <svg lucideFileUp aria-hidden="true"></svg>{{ text('restore') }}
     </button>
-    <input #picker type="file" hidden (change)="select(picker)" />
+    @if (manual.authorizationStatus() === 'failed' || manual.authorizationStatus() === 'denied') {
+      <button type="button" (click)="retryAuthorization()">{{ text('retryAccess') }}</button>
+    }
   </div>
   @if (manual.operation(); as operation) {
     <div class="progress" role="status">
