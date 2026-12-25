@@ -75,12 +75,12 @@ Android requires API 26 or newer and an Angular-supported WebView. The reference
 | --- | --- | --- | --- | --- |
 | `extension` | string | No | `ards` | Letters and digits |
 | `enabled` | boolean | No | `true` | Enables Dropbox cloud operations |
-| `passwordProtection` | boolean | No | `false` | Require the backup password workflow |
+| `passwordProtection` | boolean | No | `false` | Require the backup password workflow. Use `true` for sensitive data |
 | `passwordPolicy` | `BackupPasswordPolicy` | No | Below | Browser creation policy. Native uses the host policy |
 | `compressionEnabled` | boolean | No | `true` | Compress new backups before optional encryption. Explicit `false` preserves uncompressed writes |
-| `maximumBytes` | positive integer | No | Browser 64 MiB, native Maven default | Stored backup limit |
-| `maxDecodedBackupBytes` | positive integer | No | Browser 64 MiB, native Maven default | Decoded application payload limit |
-| `retentionCount` | positive integer | No | Unspecified | Android retention count when supported by the host |
+| `maximumBytes` | positive integer | No | Browser 64 MiB, native no configured cap | Stored backup limit in bytes |
+| `maxDecodedBackupBytes` | positive integer | No | Browser 64 MiB, native adapter and format defaults | Decoded application payload limit in bytes |
+| `retentionCount` | positive integer | No | Omitted (unlimited) | Android maximum retained backups when host policy permits. Keep it in sync with Maven `retentionCount` |
 | `retentionScope` | string | No | `owned-only` | Android `owned-only` or `managed-directory` |
 | `showAndroidSizeSettings` | boolean | No | `false` | Show preferences when native policy permits editing size |
 | `showAndroidRetentionSettings` | boolean | No | `false` | Show preferences when native policy permits editing retention |
@@ -88,7 +88,9 @@ Android requires API 26 or newer and an Angular-supported WebView. The reference
 | `theme` | `SyncTheme` | No | `host` | `host`, `system`, `light`, `dark` |
 | `hostTheme` | `() => 'system' \| 'light' \| 'dark'` | No | System theme | Host theme resolver used in `host` mode |
 
-Compression reduces stored size. Password protection enables encryption. The browser enforces 64 MiB safety ceilings for stored and decoded data. JavaScript-to-native snapshot staging has a separate 64 MiB ceiling. Fully native file adapters use Maven's stored and decoded limits and can handle larger data without passing it through the WebView. [Storage and file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/FILE-BACKUPS.md)
+Compression reduces stored size. Password protection enables encryption. Stored bytes include the backup framing and optional encryption. Decoded bytes are the application payload after opening the backup. The browser caps each at 64 MiB and JavaScript-to-native snapshot staging has a separate 64 MiB ceiling. Larger Android datasets require a native `FileBackupDataAdapter` and suitable Maven limits. Maven's default for decoded compressed files is the smaller of 1 GiB and the effective stored cap. Native byte-array adapters also have a 64 MiB ceiling. [Storage and file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/FILE-BACKUPS.md)
+
+For unlimited retention, omit `retentionCount` in Angular and set `retentionCount = null` in Maven. When the host permits preference edits, an empty retention field requests unlimited retention within the host policy.
 
 ## Browser password policy
 
@@ -112,7 +114,7 @@ Compression reduces stored size. Password protection enables encryption. The bro
 | `weekday` | integer | Yes | 7 (Sunday) | ISO 1 (Monday) through 7 |
 | `network` | string | Yes | `connected` | Browser `connected`. Android `connected`, `metered`, `unmetered`, `wifi` |
 
-Browser scheduling runs while the page is available. Android uses native validated-network policies and WorkManager. You can change the Android policy or disconnect while an eligible network is unavailable, subject to host authorization and operation ownership.
+Browser scheduling runs while the page is available. Hidden tabs can be suspended, and closing the page can stop work. Android uses native validated-network policies and WorkManager. You can change the Android policy or disconnect while an eligible network is unavailable, subject to host authorization and operation ownership.
 
 ## Native background operations and notifications
 
@@ -120,7 +122,7 @@ Set these Maven `BackupOperationOptions` in the Android host.
 
 | Property | Type | Required | Default | Supported values |
 | --- | --- | --- | --- | --- |
-| `foregroundWaitMillis` | nullable Long | No | 60000 | Nonnegative milliseconds. `null` disables automatic minimization |
+| `foregroundWaitMillis` | nullable Long | No | `60000` (one minute) | Milliseconds. `0` minimizes immediately when eligible. `null` disables automatic minimization |
 | `notifyOnCompletion` | Boolean | No | `true` | Native completion notifications |
 | `notifyOnFailure` | Boolean | No | `true` | Native failure notifications |
 | `notificationIcon` | resource ID | No | 0 | Host drawable or native fallback |
@@ -130,7 +132,7 @@ Set these Maven `BackupOperationOptions` in the Android host.
 | `notificationPermissionTitle` | nullable String | No | `null` | Host-localized heading |
 | `notificationPermissionDescription` | nullable String | No | `null` | Host-localized explanation |
 
-Host lock or dataset replacement must revoke access through the native host boundary and enforce authorization inside the restore transaction. The panel can display progress when notifications are denied. Android 26–32 uses system settings for notification management.
+Host lock or dataset replacement must revoke access through the native host boundary and enforce authorization inside the restore transaction. Notification management is optional and reuses the app's existing permission. The panel can display progress when notifications are denied. Android 26–32 uses system settings for notification management.
 
 For custom UI, `DropboxSyncService.activeOperation()` exposes the current state. `cancelOperation(id)` requests native cancellation for that exact ID. `cancel()` cancels local work or detaches its JavaScript waiter. Use `unconsumedRestoreOperationIds()` and `consumeNativeRestoreReport(id)` for explicit delivery of a committed detached restore result.
 
@@ -165,4 +167,4 @@ Keep the existing adapter, namespace, backup naming and restore guards. Compress
 - If Android connection remains unverified, check the callback scheme, host registration and current network. The panel loads history after verification.
 - If the panel cannot restore, verify the adapter's preview permissions, transaction guard and native host policy.
 - For browser deployment, verify HTTPS, Web Locks, redirect configuration and the scopes on the Dropbox registration.
-- See the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-22/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md), [native operation lifecycle](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/BACKGROUND-OPERATIONS.md) and [manual-backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/MANUAL-BACKUPS.md).
+- See the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/dc679841ddb7f1ea7ae8d7c495f2e7543c31073e/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md), [native operation lifecycle](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/BACKGROUND-OPERATIONS.md) and [manual-backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/MANUAL-BACKUPS.md).

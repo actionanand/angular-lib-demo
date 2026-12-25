@@ -19,11 +19,18 @@ const config = {
 };
 let tracingReset = false;
 let onRestoreDispatched;
+let onPreviewDispatched;
 
 // Observe the actual packed service's bridge round trip. The test never logs arguments or results.
 const capacitor = window.Capacitor;
 const nativePromise = capacitor.nativePromise.bind(capacitor);
 capacitor.nativePromise = (plugin, method, options) => {
+  if (plugin === 'NgArDropboxSync' && method === 'command' && options.action === 'preview' && onPreviewDispatched) {
+    const result = nativePromise(plugin, method, options);
+    onPreviewDispatched();
+    onPreviewDispatched = undefined;
+    return result;
+  }
   if (plugin === 'NgArDropboxSync' && method === 'command' && options.action === 'restore' && onRestoreDispatched) {
     const result = nativePromise(plugin, method, options);
     onRestoreDispatched();
@@ -47,6 +54,16 @@ function check(condition, message) {
   if (!condition) throw Error(message);
 }
 
+async function eventually(read, message) {
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    const result = await read();
+    if (result) return result;
+    check(Date.now() < deadline, message);
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
 async function rejects(action, code) {
   try {
     await action();
@@ -65,7 +82,17 @@ async function negativeChecks() {
   check((await native.bridgePrivacy()).private, 'Privacy configuration');
   await rejects(() => native.state({ ...scope, configuration: { ...scope.configuration, passwordProtection: true } }),
     'SETUP_REQUIRED');
-  await native.connect(scope);
+  let history;
+  const listener = await native.addListener('syncState', event => {
+    if (event.namespace === scope.namespace) history = event.state;
+  });
+  await fixture('historyFailFirst');
+  const connection = native.connect(scope);
+  const firstState = native.state(scope).catch(error => {
+    check(error.code === 'NETWORK', 'Unexpected first listing failure');
+  });
+  await connection;
+  await firstState;
   const text = 'source-1';
   const bytes = new TextEncoder().encode(text);
   const block = await crypto.subtle.digest('SHA-256', bytes);
@@ -76,8 +103,27 @@ async function negativeChecks() {
   const { id } = await native.beginSnapshot(metadata);
   await native.appendSnapshot({ ...scope, id, offset: 0, chunk: btoa(text) });
   await native.finishSnapshot({ ...scope, id });
-  const verified = await native.state(scope);
-  const verifiedScope = { ...scope, sessionId: verified.account.id };
+  const initial = await eventually(async () => (await fixture('historyStats')).listings === 1 && history?.account && history,
+    'First history listing was not attempted');
+  check(initial.historyStale, 'Failed first listing exposed verified history');
+  const verifiedScope = { ...scope, sessionId: initial.account.id };
+  const discovery = await fixture('historyHoldDiscovery');
+  try {
+    await eventually(async () => (await fixture('historyStats')).listings === 2, 'Held discovery did not reach the provider');
+    const held = await native.cachedState(verifiedScope);
+    check(held.operation?.id === discovery.id && held.operation.active && held.historyStale,
+      'The observer loaded history while discovery owned the engine');
+  } finally {
+    await fixture('historyReleaseListing');
+  }
+  await eventually(() => history && !history.historyStale, 'History did not recover after ownership ended');
+  await listener.remove();
+  check(history.account.id === initial.account.id && history.backups.length === 0, 'Recovered empty history changed session');
+  await native.cachedState(verifiedScope);
+  await native.cachedState(verifiedScope);
+  const recovered = await fixture('historyStats');
+  check(recovered.listings === 3 && recovered.uploads === 0, 'History duplicated a listing or attempted an upload');
+  await trace('history_recovery_done');
   await rejects(() => native.backup({ ...verifiedScope, sessionId: 'stale', force: true }), 'SESSION_CHANGED');
   await rejects(() => native.password({ ...verifiedScope, sessionId: 'stale', action: 'create',
     password, confirmation: password }), 'SESSION_CHANGED');
@@ -96,6 +142,36 @@ async function negativeChecks() {
   const dismissed = await preview();
   await native.command({ ...session, action: 'dismiss', ticket: dismissed.ticket });
   await rejects(() => restore(dismissed.ticket), 'INVALID_SELECTION');
+  const beforeRevoke = await fixture('historyStats');
+  await fixture('historyHoldListing');
+  const listing = native.state(scope).then(state => ({ state }), error => ({ code: error.code }));
+  try {
+    await eventually(async () => (await fixture('historyStats')).listings > beforeRevoke.listings,
+      'History listing did not reach the held provider');
+    await fixture('historyHostAccess', { allowed: false });
+  } finally {
+    await fixture('historyReleaseListing');
+  }
+  const revoked = await listing;
+  check(revoked.code === 'SESSION_CHANGED' || (revoked.state?.account === null && !revoked.state.backups.length),
+    'A listing exposed history after the host revoked access');
+  await rejects(() => native.cachedState(session), 'SESSION_CHANGED');
+  await fixture('historyHostAccess', { allowed: true });
+  await native.connect(scope);
+  const replacement = await native.state(scope);
+  check(replacement.account.id !== session.sessionId && replacement.backups.length === 1, 'Replacing the session did not reload history');
+  await rejects(() => native.cachedState(session), 'SESSION_CHANGED');
+  await fixture('historyRateLimit');
+  const beforeLimit = await fixture('historyStats');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    check((await native.state(scope)).historyStale, 'Provider backoff exposed current history');
+  }
+  const afterLimit = await fixture('historyStats');
+  check(afterLimit.listings === beforeLimit.listings + 1 && afterLimit.uploads === beforeLimit.uploads,
+    'Maven backoff did not suppress repeated provider requests');
+  const notifications = await native.notifications({ ...scope, action: 'status' });
+  check(!notifications.managed, 'Notification permission management should be opt-in');
+  await trace(notifications.granted ? 'notification_granted' : 'notification_denied');
 }
 
 const noJsAdapter = {
@@ -167,7 +243,6 @@ async function firstProcess(app, sync) {
   await trace('negative_done');
   output.textContent = 'Connect persistent fixture';
   await sync.connect();
-  const oldSession = sync.account().id;
   const manual = sync.schedule();
   // Exercise explicit encrypted backup without also generating the same backup during setup.
   output.textContent = 'Configure and create backup password';
@@ -181,32 +256,36 @@ async function firstProcess(app, sync) {
   output.textContent = 'Check native discovery eligibility';
   check(!(await sync.androidAction('discoverOffer', {})), 'Synchronized native dataset offered automatic restore');
   const [original] = sync.history();
-  output.textContent = 'Reattach and cancel an exact native preview';
+  output.textContent = 'Discard preview before the operation ID arrives';
+  const departed = new AbortController();
+  onPreviewDispatched = () => departed.abort();
+  await rejects(() => sync.previewRestore(original, undefined, true, departed.signal), 'cancelled');
+  check(sync.restoreReview() === null, 'A departed waiter received a restore review');
+  output.textContent = 'Recreate the Activity during a native preview';
   await fixture('holdReviewDownload');
-  const owner = new AbortController();
-  const cancelled = rejects(() => sync.previewRestore(original, undefined, true, owner.signal), 'cancelled');
-  const waitUntil = Date.now() + 5_000;
-  while ((await fixture('reviewDownload')).state !== 'waiting') {
-    check(Date.now() < waitUntil, 'Review did not reach the native download');
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  const operation = sync.activeOperation();
-  check(operation?.canCancel, 'Native preview did not advertise cancellation');
-  const reattachedInjector = createEnvironmentInjector(provideNativeDropboxSync({ ...config, nativeOnly: true }), app.injector);
-  try {
-    const reattached = reattachedInjector.get(DropboxSyncService);
-    await reattached.refresh();
-    check(reattached.activeOperation()?.id === operation.id, 'Recreated consumer did not attach to the exact operation');
-    await rejects(() => reattached.createBackup(), 'busy');
-    check(!(await reattached.cancelOperation('obsolete')), 'Stale operation ID cancelled a live preview');
-  } finally {
-    reattachedInjector.destroy();
-  }
-  check((await fixture('reviewDownload')).state === 'waiting', 'Destroying a detached waiter cancelled native work');
-  check(await sync.cancelOperation(operation.id), 'Exact native cancellation was rejected');
-  await cancelled;
-  check((await fixture('reviewDownload')).state === 'cancelled' && sync.restoreReview() === null,
+  void sync.previewRestore(original, undefined, true).catch(() => undefined);
+  await eventually(async () => (await fixture('reviewDownload')).state === 'waiting', 'Review did not reach the native download');
+  const operation = await eventually(() => sync.activeOperation()?.minimized && sync.activeOperation(),
+    'Native preview did not automatically minimize');
+  await fixture('recreateForPreview', { id: operation.id });
+}
+
+async function afterActivityRecreation(app, sync, id) {
+  output.textContent = 'Reattach and cancel an exact native preview';
+  await sync.refresh();
+  check((await fixture('reviewDownload')).state === 'waiting', 'Recreating the Activity cancelled native work');
+  check(sync.activeOperation()?.id === id && sync.activeOperation()?.minimized, 'Recreated Activity did not reattach');
+  await rejects(() => sync.createBackup(), 'busy');
+  check(await sync.minimizeOperation(id, false), 'Could not reopen the operation by ID');
+  check(await sync.minimizeOperation(id, true), 'Could not manually minimize the operation');
+  check(!(await sync.cancelOperation('obsolete')), 'Stale operation ID cancelled a live preview');
+  check(await sync.cancelOperation(id), 'Exact native cancellation was rejected');
+  await eventually(async () => (await fixture('reviewDownload')).state === 'cancelled' && !sync.busy(),
     'Cancelling the review did not release the native download');
+  await sync.refresh();
+  const original = await eventually(() => sync.history()[0], 'Recreated Activity did not reload history');
+  const oldSession = sync.account().id;
+  await trace('activity_reattached');
   output.textContent = 'Confirm detached replacement';
   await fixture('write', { notes: ['Local change'] });
   const routeInjector = createEnvironmentInjector(provideNativeDropboxSync({ ...config, nativeOnly: true }), app.injector);
@@ -317,8 +396,9 @@ try {
   const app = await createApplication();
   const injector = createEnvironmentInjector(provideDropboxSync({ ...config, adapter: noJsAdapter }), app.injector);
   const sync = injector.get(DropboxSyncService);
-  const { session } = await fixture('phase');
+  const { session, preview } = await fixture('phase');
   if (session) await afterProcessRestart(sync, session);
+  else if (preview) await afterActivityRecreation(app, sync, preview);
   else await firstProcess(app, sync);
 } catch (error) {
   output.textContent = 'DROPBOX_FIXTURE_FAIL ' + output.textContent + ': ' + (error.code || error.message);

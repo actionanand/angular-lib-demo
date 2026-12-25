@@ -351,9 +351,15 @@ it.each(['review', 'unlock', 'empty'] as const)('waits for loaded recovery histo
   const sync = fixture.componentInstance.sync;
   await vi.waitFor(() => expect(sync.connectionStatus()).toBe('UNVERIFIED'));
   const emit = (state: object) => bridge.events.get('syncState')?.({ namespace: 'fixture', sessionId: account.id, state });
-  emit({ ...connected, backups: [], connectionStatus: 'VERIFIED', networkEligible: true,
-    historyStale: true, passwordStatus: 'READY', restoreEnabled: true });
+  const pending = { ...connected, backups: [], connectionStatus: 'VERIFIED', networkEligible: true,
+    historyStale: true, passwordStatus: 'READY', restoreEnabled: true };
+  emit(pending);
+  emit({ ...pending, networkEligible: false });
+  await vi.waitFor(() => expect(sync.networkEligible()).toBe(false));
+  emit(pending);
   await fixture.whenStable();
+  expect(sync.account()).toEqual(account);
+  expect(sync.historyStale()).toBe(true);
   expect(bridge.command).not.toHaveBeenCalled();
   const loaded = { ...connected, backups: kind === 'empty' ? [] : [backup], historyStale: false, restoreEnabled: true };
   emit(loaded);
@@ -364,6 +370,28 @@ it.each(['review', 'unlock', 'empty'] as const)('waits for loaded recovery histo
   await fixture.whenStable();
   expect(bridge.command.mock.calls.filter(([call]) => call.action === 'discoverOffer')).toHaveLength(kind === 'empty' ? 0 : 1);
   expect(bridge.state).toHaveBeenCalledTimes(1);
+  expect(bridge.backup).not.toHaveBeenCalled();
+});
+
+it.each(['replacement', 'host lock'] as const)('ignores late history after %s during the first listing', async change => {
+  const sync = TestBed.inject(DropboxSyncService);
+  const pending = { ...connected, backups: [], historyStale: true };
+  bridge.state.mockResolvedValueOnce(pending);
+  await sync.refresh();
+  const replacement = { id: 'new-history-session', name: 'Replacement' };
+  const emit = (sessionId: string, state: object) => bridge.events.get('syncState')?.({ namespace: 'fixture', sessionId, state });
+  if (change === 'replacement') {
+    bridge.state.mockResolvedValueOnce({ ...pending, account: replacement });
+    bridge.events.get('authorization')?.({ namespace: 'fixture', sessionId: replacement.id });
+    await vi.waitFor(() => expect(sync.account()).toEqual(replacement));
+  } else {
+    sync.setHostAccess(false);
+  }
+  // The bridge fences unverified snapshots before delivery. A tagged old response cannot
+  // replace a live new account, and host lock also rejects events while no account is present.
+  emit(account.id, { ...connected, historyStale: false });
+  expect(sync.account()).toEqual(change === 'replacement' ? replacement : null);
+  expect(sync.history()).toEqual([]);
   expect(bridge.backup).not.toHaveBeenCalled();
 });
 

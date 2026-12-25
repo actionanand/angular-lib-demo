@@ -79,15 +79,24 @@ class NgArDropboxSyncPlugin : Plugin() {
     private data class VerifiedSession(val id: String, val generation: String)
     private val sessions = mutableMapOf<String, VerifiedSession>()
     private val loadedHistory = mutableMapOf<String, String>()
+    // Explicit and observer reads share the same attempt window. Only a verified success marks history loaded.
+    private class HistoryAttempt(val sessionId: String, var completed: Boolean = false)
+    private val attemptedHistory = mutableMapOf<String, HistoryAttempt>()
 
     private fun canLoadHistory(sync: DropboxSync<*>, namespace: String, id: String?) =
         isVerified(sync, namespace, id) && !sync.passwordResetPending.value && sync.networkEligible.value &&
             sync.operationState.value?.let { it.active || it.canCancel } != true
 
     private suspend fun loadHistory(sync: DropboxSync<*>, namespace: String, id: String): SyncResult<List<BackupFile>> {
-        val result = sync.listBackups()
-        if (result is SyncResult.Success && isVerified(sync, namespace, id)) loadedHistory[namespace] = id
-        return result
+        val attempt = HistoryAttempt(id)
+        attemptedHistory[namespace] = attempt
+        try {
+            return sync.listBackups().also { result ->
+                if (result is SyncResult.Success && isVerified(sync, namespace, id)) loadedHistory[namespace] = id
+            }
+        } finally {
+            attempt.completed = true
+        }
     }
 
     private fun isVerified(sync: DropboxSync<*>, namespace: String, id: String?): Boolean {
@@ -152,7 +161,11 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     @PluginMethod
     fun state(call: PluginCall) = withSync(call) { sync, namespace ->
-      val refreshLoadedHistory = loadedHistory[namespace] == sessions[namespace]?.id && loadedHistory.containsKey(namespace)
+      val sessionAtRequest = sessions[namespace]?.id
+      val attemptAtRequest = attemptedHistory[namespace]
+      val refreshKnownHistory = sessionAtRequest != null &&
+          if (attemptAtRequest == null) loadedHistory[namespace] == sessionAtRequest
+          else attemptAtRequest.sessionId == sessionAtRequest && attemptAtRequest.completed
       // A fresh view must be able to attach while a caller is still awaiting its typed result.
       if (sync.operationState.value?.let { it.active || it.canCancel } == true) {
           call.resolve(stateDto(sync, namespace, bindVerifiedSession(sync, namespace)))
@@ -177,7 +190,10 @@ class NgArDropboxSyncPlugin : Plugin() {
         }
         val id = bindVerifiedSession(sync, namespace)
         if (id != null && canLoadHistory(sync, namespace, id)) {
-            if (refreshLoadedHistory || loadedHistory[namespace] != id) {
+            // Coalesce a first read with an observer that started it while this call waited for the lock.
+            val attempt = attemptedHistory[namespace]
+            if ((refreshKnownHistory && sessionAtRequest == id && attempt == attemptAtRequest) ||
+                (loadedHistory[namespace] != id && attempt?.sessionId != id)) {
                 val listed = loadHistory(sync, namespace, id)
                 if (listed is SyncResult.Failure && listed.error.name != "RATE_LIMITED") return@withSync reject(call, listed)
             }
@@ -287,13 +303,14 @@ class NgArDropboxSyncPlugin : Plugin() {
         } else JSONObject.NULL
         val schedule = state.schedule
         val resetPending = verified && sync.passwordResetPending.value
+        val historyReady = verified && loadedHistory[namespace] == id && !state.backupListStale && !resetPending
         return JSObject().put("account", account)
             .put("connectionStatus", state.connection.status.name)
             .put("networkEligible", sync.networkEligible.value)
             .put("operation", if (verified) operationJson(sync) else JSONObject.NULL)
             .put("restoreOperationIds", JSArray(if (verified) sync.unconsumedRestoreOperationIds.value else emptyList<String>()))
-            .put("backups", JSArray(if (verified) state.backups.map(::backupJson) else emptyList<JSObject>()))
-            .put("historyStale", !verified || loadedHistory[namespace] != id || state.backupListStale || resetPending)
+            .put("backups", JSArray(if (historyReady) state.backups.map(::backupJson) else emptyList<JSObject>()))
+            .put("historyStale", !historyReady)
             .put("lastVerified", if (verified) state.lastSuccessAt?.let { Instant.ofEpochMilli(it).toString() }
                 ?: JSONObject.NULL else JSONObject.NULL)
             .put("lastAttempted", if (verified) state.lastAttemptAt?.let { Instant.ofEpochMilli(it).toString() }
@@ -529,11 +546,15 @@ class NgArDropboxSyncPlugin : Plugin() {
                 stateJobs.getOrPut(namespace) {
                     scope.launch {
                         var lastEvent: Pair<String, String>? = null
-                        var attemptedHistory: String? = null
                         val engineOwned = sync.operationState.map { it?.let { operation -> operation.active || operation.canCancel } == true }
                             .distinctUntilChanged()
                         combine(sync.state, sync.passwordResetPending, sync.connectionGeneration, sync.networkEligible,
-                            engineOwned) { _, _, _, _, _ -> Unit }.collect {
+                            engineOwned) { _, resetPending, _, networkEligible, owned ->
+                            networkEligible && !owned && !resetPending
+                        }.collect { eligible ->
+                            // Only a real eligibility transition re-arms a failed initial listing. The listing's
+                            // own state emissions are not a trigger, and Maven remains responsible for provider backoff.
+                            if (!eligible) attemptedHistory.remove(namespace)
                             val previous = sessions[namespace]?.id
                             val verified = bindVerifiedSession(sync, namespace)
                             if (previous != null && verified != null && verified != previous) {
@@ -547,18 +568,17 @@ class NgArDropboxSyncPlugin : Plugin() {
                                 reviews.invalidate(namespace, sync)
                             }
                             val event = (id ?: "") to state.toString()
-                            if (event == lastEvent) return@collect
-                            lastEvent = event
-                            notifyListeners("syncState", JSObject().put("namespace", namespace)
-                                .put("sessionId", id ?: JSONObject.NULL).put("state", state))
-                            if (verified != null && attemptedHistory != verified && loadedHistory[namespace] != verified &&
+                            if (event != lastEvent) {
+                                lastEvent = event
+                                notifyListeners("syncState", JSObject().put("namespace", namespace)
+                                    .put("sessionId", id ?: JSONObject.NULL).put("state", state))
+                            }
+                            if (eligible && verified != null && attemptedHistory[namespace]?.sessionId != verified && loadedHistory[namespace] != verified &&
                                 canLoadHistory(sync, namespace, verified)) {
-                                attemptedHistory = verified
                                 authorizationLock.withLock {
-                                    if (loadedHistory[namespace] != verified && canLoadHistory(sync, namespace, verified)) {
+                                    if (attemptedHistory[namespace]?.sessionId != verified && loadedHistory[namespace] != verified &&
+                                        canLoadHistory(sync, namespace, verified)) {
                                         loadHistory(sync, namespace, verified)
-                                    } else if (loadedHistory[namespace] != verified) {
-                                        attemptedHistory = null
                                     }
                                 }
                                 // A successful empty listing may not emit a new Maven StateFlow value.

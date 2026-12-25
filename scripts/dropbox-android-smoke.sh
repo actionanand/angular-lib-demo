@@ -118,6 +118,9 @@ wait_for_marker() {
 
 timeout 45s adb install -r "$apk"
 timeout 15s adb shell pm clear "$app"
+if [[ "${DROPBOX_FIXTURE_NOTIFICATION_GRANT:-0}" == 1 ]]; then
+  timeout 10s adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+fi
 webview=$(timeout 10s adb shell dumpsys webviewupdate)
 if [[ "$webview" == *'Current WebView package is null'* ]]; then
   echo "Fixture blocked by an unavailable System WebView" >&2

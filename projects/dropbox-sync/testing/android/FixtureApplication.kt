@@ -4,7 +4,11 @@ import com.actionanand.ar.dropboxsync.*
 import io.github.actionanand.ngar.dropboxsync.DropboxSyncApplication
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class FixtureApplication : DropboxSyncApplication() {
     override fun onCreate() {
@@ -29,24 +33,48 @@ class FixtureApplication : DropboxSyncApplication() {
             override suspend fun applyRestore(incoming: String, mode: RestoreMode, guard: RestoreGuard): RestoreReport =
                 throw SyncException(SyncError.INVALID_SELECTION)
         }
-        val sync = DropboxSync.initialize(this, DropboxSyncConfig(
+        historyRemote = FixtureRemote(cacheDir)
+        historySync = DropboxSync.initialize(this, DropboxSyncConfig(
             appName = "Fixture", storageNamespace = "fixture", managedDirectory = "/fixture",
             backupFilePrefix = "Fixture", backupFileExtension = "ards"
-        ), codec, demonstrationRemote = FixtureRemote(cacheDir))
-        dropboxRegistry.register(sync, store, allowRestore = true)
+        ), codec, demonstrationRemote = historyRemote)
+        historySync.configureOperations(BackupOperationOptions(isAuthorized = historyAuthorized::get))
+        dropboxRegistry.register(historySync, store, allowRestore = true)
         endToEnd = PersistentFixture(this)
-        endToEnd.sync.configureOperations(BackupOperationOptions(allowBackgroundRestore = true))
+        endToEnd.sync.configureOperations(BackupOperationOptions(foregroundWaitMillis = 0, allowBackgroundRestore = true))
         dropboxRegistry.register(endToEnd.sync, allowRestore = true, allowPasswordReset = true)
     }
 
     internal lateinit var endToEnd: PersistentFixture
         private set
+    internal lateinit var historyRemote: FixtureRemote
+        private set
+    internal lateinit var historySync: DropboxSync<String>
+        private set
+    private val historyAuthorized = AtomicBoolean(true)
+
+    internal fun setHistoryAccess(allowed: Boolean) {
+        historyAuthorized.set(allowed)
+        if (!allowed) dropboxRegistry.revokeDropboxAccess("fixture")
+    }
 }
 
-private class FixtureRemote(private val cache: File) : FileBackupRemote {
+internal class FixtureRemote(private val cache: File) : FileBackupRemote {
     private val files = LinkedHashMap<BackupFile, ByteArray>()
+    val listings = AtomicInteger()
+    val uploads = AtomicInteger()
+    @Volatile var failListing: SyncError? = null
+    @Volatile var listingGate: CompletableDeferred<Unit>? = null
     override fun temporaryBackup(): File = File.createTempFile("fixture", ".bak", cache)
-    override suspend fun list(): List<BackupFile> = files.keys.toList()
+    override suspend fun list(): List<BackupFile> {
+        listings.incrementAndGet()
+        failListing?.let {
+            failListing = null
+            throw SyncException(it, if (it == SyncError.RATE_LIMITED) 30_000 else null)
+        }
+        listingGate?.let { withTimeout(15_000) { it.await() } }
+        return files.keys.toList()
+    }
     override suspend fun download(file: BackupFile, limit: Long): ByteArray {
         val bytes = files[file] ?: throw SyncException(SyncError.REMOTE_CHANGED)
         if (bytes.size.toLong() > limit) throw SyncException(SyncError.TOO_LARGE)
@@ -56,6 +84,7 @@ private class FixtureRemote(private val cache: File) : FileBackupRemote {
         destination.writeBytes(download(file, limit))
     }
     override suspend fun uploadNew(path: String, bytes: ByteArray): BackupFile {
+        uploads.incrementAndGet()
         val entry = BackupFile(UUID.randomUUID().toString(), UUID.randomUUID().toString(), path,
             bytes.size.toLong(), DropboxContentHash.of(bytes), System.currentTimeMillis())
         files[entry] = bytes

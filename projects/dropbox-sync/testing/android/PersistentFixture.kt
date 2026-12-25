@@ -22,6 +22,7 @@ import java.util.UUID
 import java.io.File
 import java.util.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
@@ -38,7 +39,8 @@ private fun marker(event: String) {
 }
 
 private val webMarkers = setOf(
-    "first_start", "negative_done", "reconnected", "reconnected_preview_done", "reconnected_restore_done",
+    "first_start", "history_recovery_done", "notification_granted", "notification_denied", "negative_done",
+    "activity_reattached", "reconnected", "reconnected_preview_done", "reconnected_restore_done",
     "restore_done", "interop_done", "reset_review_begin", "reset_review_end",
     "reset_confirm_begin", "reset_confirm_end", "cached_state_begin", "cached_state_end", "cached_state_rejected",
     "recovery_asserted", "remote_change_begin", "remote_change_end", "restart_persist_begin", "restart_persist_end",
@@ -74,6 +76,7 @@ internal class PersistentFixture(context: Context) {
     var rejectRestore = false
     @Volatile var interruptDeletion = false
     @Volatile var reviewDownload = "idle"
+    var recreatingPreview: String? = null
     @Volatile var traceReset = false
     @Volatile private var traceRecoverySnapshot = false
     @Volatile private var traceRecoveryEncoding = false
@@ -155,7 +158,7 @@ internal class PersistentFixture(context: Context) {
             if (reviewDownload == "armed") {
                 reviewDownload = "waiting"
                 try {
-                    withTimeout(15_000) { awaitCancellation() }
+                    withTimeout(40_000) { awaitCancellation() }
                 } catch (error: TimeoutCancellationException) {
                     reviewDownload = "timed-out"
                     throw error
@@ -264,7 +267,8 @@ class MainActivity : BridgeActivity() {
 class FixtureControls : Plugin() {
     @PluginMethod
     fun action(call: PluginCall) {
-        val fixture = (context.applicationContext as FixtureApplication).endToEnd
+        val application = context.applicationContext as FixtureApplication
+        val fixture = application.endToEnd
         val result = try {
             when (call.getString("action")) {
                 "mark" -> {
@@ -285,6 +289,28 @@ class FixtureControls : Plugin() {
                 "interruptDeletion" -> JSObject().also { fixture.interruptDeletion = true }
                 "holdReviewDownload" -> JSObject().also { fixture.reviewDownload = "armed" }
                 "reviewDownload" -> JSObject().put("state", fixture.reviewDownload)
+                "recreateForPreview" -> JSObject().also {
+                    fixture.recreatingPreview = requireNotNull(call.getString("id"))
+                    val current = requireNotNull(activity)
+                    current.runOnUiThread { current.recreate() }
+                }
+                "historyFailFirst" -> JSObject().also { application.historyRemote.failListing = SyncError.NETWORK }
+                "historyRateLimit" -> JSObject().also { application.historyRemote.failListing = SyncError.RATE_LIMITED }
+                "historyHoldListing" -> JSObject().also { application.historyRemote.listingGate = CompletableDeferred() }
+                "historyHostAccess" -> JSObject().also { application.setHistoryAccess(call.getBoolean("allowed", false) == true) }
+                "historyHoldDiscovery" -> {
+                    application.historyRemote.listingGate = CompletableDeferred()
+                    val discovery = application.historySync.startDiscovery()
+                    check(discovery is SyncResult.Success)
+                    JSObject().put("id", discovery.value.id)
+                }
+                "historyReleaseListing" -> JSObject().also {
+                    val gate = application.historyRemote.listingGate
+                    application.historyRemote.listingGate = null
+                    gate?.complete(Unit)
+                }
+                "historyStats" -> JSObject().put("listings", application.historyRemote.listings.get())
+                    .put("uploads", application.historyRemote.uploads.get())
                 "remoteEdit" -> JSObject().also { fixture.remoteEdit(requireNotNull(call.getString("id"))) }
                 "list" -> JSObject().put("files", JSArray(fixture.files().map(::fileJson)))
                 "read" -> {
@@ -294,6 +320,7 @@ class FixtureControls : Plugin() {
                 "create" -> fileJson(fixture.create(requireNotNull(call.getString("path")),
                     Base64.decode(requireNotNull(call.getString("bytes")), Base64.NO_WRAP)))
                 "phase" -> JSObject().put("session", fixture.preferences.getString("session", null) ?: JSONObject.NULL)
+                    .put("preview", fixture.recreatingPreview ?: JSONObject.NULL).also { fixture.recreatingPreview = null }
                 "record" -> JSObject().also {
                     check(fixture.preferences.edit().putString("session", call.getString("session")).commit())
                 }
