@@ -1,153 +1,131 @@
-# Backup & Restore independent-review validation
+# Backup & Restore security and release-boundary validation
 
-Candidate `1c9d6601ea98b9374450365f6cfa5be0706f15ae` on
+Production candidate `03ef29bb59146a15fc19a4c40028279010cc3c23` on
 `feature/backup-ui-suite`, based on reviewed remote HEAD
-`3cac116c9b7ea1b3182d2348763bab62702d773b`. The [integration guide](BACKUP-UI-SUITE.md)
-covers architecture, combined and standalone providers, the shared access
-boundary, native host integration and publication order.
+`d087b60f097e76b119ab8bbb45fc6d23852263e4`. The package versions and Maven
+dependency 1.5.0 are unchanged.
 
-## What changed
+## Authorization and irreversible operations
 
-- The combined provider exposes `BackupSuiteAccess`. One host lock retires the
-  active authorization in both engines, clears browser session passwords and
-  invalidates prepared files and restore tickets. Existing standalone methods
-  remain available. Dataset identity changes require explicit authorization
-  retirement by the host. Ordinary edits use the snapshot revision.
-- Preparation and delivery check the original generation and exact file ID.
-  Manual dialogs own their callbacks and artifacts, and a reactive shared gate
-  disables conflicting snapshot and restore actions in both panels. Cloud
-  workers and browser tabs still require independent host transaction guards.
-- The native bridge checks generation before invoking Maven password mutation,
-  reports file and provider errors separately from host authorization, cleans
-  failed preparation, and retires document requests on cancellation and
-  Activity teardown. Existing backups and saved native credentials survive
-  host lock.
-- The libraries share the mobile dialog viewport handler and theme tokens.
-  Both password fields retain their in-field visibility toggle. The packed
-  suite checks and the Android job now cover feature changes and relevant
-  pull requests to `main` and `upgrade/angular-22`.
+- The Android manual bridge issues an opaque handle for an authorized namespace
+  and the current native generation. The JavaScript engine obtains it before
+  accepting sensitive operations. Each operation holds its original handle across
+  snapshot and file preparation, dispatch, the document picker and the relevant
+  native waits. The handle is distinct from the JavaScript generation counter.
+  Lock retires the JavaScript handle. The host must retire the native generation
+  on lock or dataset replacement and use a fresh identity when authorizing again.
+- A combined provider can set `initialHostAccess: false` to close both engines
+  before the first component, transport operation or snapshot. The usual default
+  remains open. Standalone consumers keep their existing access configuration.
+- A native save reports waiting for a destination, selection, provider write,
+  and a terminal result. An exact cancel returns the native request owner's
+  acknowledgment. The write stage rejects cancellation. The bridge checks access
+  before opening the provider output and reports success after closing it.
+  A document provider may retain a placeholder or partial data after its own
+  failure. The library does not report that data as a successful save.
+- A manual restore that finishes after the route is destroyed can be consumed by
+  a reopened panel within the same authorization. Lock or dataset replacement
+  clears the saved outcome and the panel's status, errors and credential fields.
 
-The [checksum manifest](BACKUP-UI-SUITE-SHA256SUMS) uses LF. All four archives
-were built against Angular compiler 22.0.0 with Partial-Ivy. The review folder
-`dist/backup-ui-hardening/packages` contains the archives, inventories and
-individual checksum files. Packed READMEs matched their sources. Archive paths
-and source maps were checked for development artifacts and local machine paths.
+The published Maven manager's internal credential mutex and irreversible
+`Os.rename` boundary cannot be safely fenced by the bridge alone. The
+[upstream proposal](MANUAL-BACKUP-MAVEN-BOUNDARIES.md) specifies how to
+linearize host revocation and credential commit, preserves existing binary
+signatures, and covers typed commit outcomes and concurrency tests. It also
+records the missing file-oriented manual credential-manager API. Maven itself
+was only inspected.
+
+## Candidate archives
+
+All four archives use Partial-Ivy with the Angular 22.0.0 compiler. The
+[SHA-256 manifest](BACKUP-UI-SUITE-SHA256SUMS) uses LF. Exact checksums,
+package inventories and README comparisons passed. The review artifacts are
+under `dist/backup-ui-security/approved/packages`.
 
 | Package | Version | Tarball bytes |
 | --- | --- | ---: |
-| `@ng-ar/backup-core` | 22.0.0 | 11,227 |
-| `@ng-ar/dropbox-sync` | 22.3.0 | 140,506 |
-| `@ng-ar/manual-backup` | 22.0.0 | 27,541 |
-| `@ng-ar/backup-ui` | 22.0.0 | 33,678 |
+| `@ng-ar/backup-core` | 22.0.0 | 11,308 |
+| `@ng-ar/dropbox-sync` | 22.3.0 | 140,727 |
+| `@ng-ar/manual-backup` | 22.0.0 | 31,139 |
+| `@ng-ar/backup-ui` | 22.0.0 | 35,084 |
 
-## Workspace and packed consumers
+## Validation
+
+npm, Node.js and Angular work ran in WSL2 using Linux dependencies. Android
+Gradle used the exact native assets extracted into isolated module directories.
 
 | Check | Result |
 | --- | --- |
-| `npm run validate` | Production build and 161 tests in 27 files passed. 0 failed and 0 skipped. Includes 91 Dropbox, 9 manual and 6 suite tests |
-| `npm audit --omit=dev` | 0 vulnerabilities |
-| Independent packed Angular 22.0.0 zoneless | Package install, public entry points, manual backup/download/restore and 9 axe scans passed. 0 axe violations |
-| Independent packed Angular 22.3.3 with Zone.js | Same packed browser flow and 9 axe scans passed. 0 axe violations |
-| Packed Dropbox 22.0.0 and 22.3.3 consumers | Existing Dropbox provider, compression, deduplication and transactional restore exercised independently |
-| Capacitor 8.7.1 add and sync | Discovered each native bridge once with `@ng-ar/backup-ui` as the sole direct `@ng-ar` dependency |
-| Packed mobile and desktop screenshots | Visually reviewed. Saved under `dist/backup-ui-hardening/packed-screens-min` and `dist/backup-ui-hardening/packed-screens-current` |
+| `npm run validate` | Production build and 166 workspace tests in 28 files passed. 0 failed and 0 skipped |
+| Production npm audit | 0 vulnerabilities |
+| Exact packed Angular 22.0.0 zoneless | Browser flow and 9 axe scans passed with 0 violations |
+| Exact packed Angular 22.3.3 with Zone.js | Browser flow and 9 axe scans passed with 0 violations |
+| Capacitor add and sync | Each bridge discovered once with Backup UI as the only direct suite package |
+| Independent packed Dropbox consumers | Encrypted compression, deduplication and exact restore passed on Angular 22.0.0 zoneless and 22.3.3 with Zone.js |
+| Manual authorization and save tests | 13 tests passed, including stale handshake retirement, delayed dispatch, native acknowledgments after selection, write failure and retry |
+| Final API 35 debug and R8-minified APKs | Both passed the complete synthetic fixture, including stale authorization, interoperable backup and restore, detached Dropbox restore, process recreation and WorkManager |
+| API 26 headless, final debug APK | Backup, unchanged sync, preview and restore passed with 135,307,605 stored bytes. No WebView provider was installed |
+| Real API 35 document provider, final debug APK | Android saved the synthetic file. Its contents were read from device storage and selected again through the system picker. Both byte comparisons matched. A cancel after the successful write was rejected |
 
-The new tests use real Manual Backup and Dropbox services with the same
-adapter, including both directions of foreground exclusion. They verify shared
-revocation, configuration inheritance, dismissal during preparation, route
-destruction after restore enters the transaction, a late browser save chooser,
-and a recoverable document-provider denial. Earlier legacy and password tests
-remain in the same suite.
+The prior detached Dropbox replacement cancellation remains unexplained. The
+fixture continues to require the restored bytes and committed report after
+route destruction. It records preview, native dispatch and completion as
+separate markers. A later success does not determine which side cancelled the
+historical operation.
 
-## Native authorization and memory boundaries
+The API 35 fixture exercised the stale native token against password
+creation, change and reset, preparation, decoding, selection, saving and sharing.
+All rejected the retired token. Successful runs completed both manual backup
+directions, detached Dropbox replacement, process recovery and WorkManager.
+The early debug run missed the startup deadline. A serial retry and the final
+debug APK passed with a separate 180-second startup allowance for the optional
+media scenario. The restore assertions and production deadlines were unchanged.
 
-Published Maven `io.github.actionanand.ar:dropbox-sync:1.5.0` supplies the manual
-credential manager and file formats. Its manual manager encodes and decodes
-byte arrays and has no public file-oriented manual credential API. Cloud file
-adapters and streaming transfers are separate and were kept as they were.
+The earlier debug run reached manual preview just after the 90-second startup
+deadline while Gradle and workspace validation were running. Its late markers
+showed the media probe completed in about 92 seconds. The trace includes the
+following final app-process PSS samples, which are point measurements rather
+than peaks.
 
-The bridge checks the expected native generation after waiting for its own
-mutex and immediately before calling the Maven manager. Maven 1.5.0 does not
-expose a host generation check at its internal write boundary. A credential
-mutation already accepted by Maven can still commit after host lock. The
-bridge reports committed success, while the retired UI discards the completion.
-Strict revocation at the Maven commit boundary requires a reviewed upstream
-API change.
+| Stage | Debug / R8 size | Debug PSS (KiB) | R8 PSS (KiB) |
+| --- | ---: | ---: | ---: |
+| Snapshot | 8,391,803 bytes in both | 129,709 | 92,117 |
+| Prepared | 4,217,890 / 4,218,051 bytes | 159,059 | 129,461 |
+| Transferred | 5,623,856 / 5,624,068 Base64 characters | 144,779 | 99,259 |
+| Decoded preview | 8,391,803 bytes in both | 187,626 | 145,027 |
 
-The API 35 synthetic memory run processed about 8 MiB of incompressible bytes
-and repeated generated JPEG receipts. It verified the decoded length and
-incompressible bytes during preview. The API 35 emulator reported 2,531,956 KiB
-total RAM. The values below are app-process PSS samples in KiB.
+The API 35 emulator reported 2,531,956 KiB of total RAM. These synthetic media
+checks and the small notes round trip do not validate every file at the ceiling.
+In the final debug run, the separately identified isolated WebView renderer
+used 99,756 KiB PSS and 189,004 KiB RSS shortly after Base64 transfer. These are
+point samples. A whole-operation peak was not measured.
 
-| Committed APK | Snapshot | Encoded and staged | Transferred | Decoded during preview |
-| --- | ---: | ---: | ---: | ---: |
-| Debug | 136,311 | 160,853 | 142,001 | 191,525 |
-| R8 minified | 89,690 | 126,847 | 129,663 | 140,565 |
+## Review and release
 
-A separate emulator boot requested 1,536 MiB. The image raised the setting to
-2,560 MiB and the synthetic media check passed at that setting. The intended
-low-RAM test remains outstanding. WebView renderer
-memory and peak allocation remain unmeasured. The 64 MiB staging bounds remain
-capability ceilings. Buffers below the ceiling can still exceed a device's
-available memory.
+The 64 MiB limits are staging ceilings. The earlier lower-RAM API 35 emulator
+request was raised by the image to 2,560 MiB, and API 26 has no WebView provider.
+A genuine lower-memory WebView and physical-device validation remain open.
+API 33, 34 and 36 device images were unavailable in this workstation setup.
+Authorized live Dropbox validation is separate from all synthetic tests and
+requires a dedicated test registration, account and isolated directory.
+Third-party share delivery is also a separate test.
 
-An already handed-off share URI or completed document write cannot be rolled
-back by revoking the application session. Pending document callbacks are
-retired before the library accepts later results. The system chooser may remain
-visible until Android returns control.
+Keep publication closed pending independent review, authorized live Dropbox
+validation and resolution of any applicable strict credential-commit requirement.
+No deployment is part of this candidate.
 
-## Android fixture and release gates
-
-Both APKs were built from the committed archives and Maven 1.5.0 with the
-local Gradle toolchain. An initial Kotlin compile staged bridge sources in an
-existing Windows scratch fixture's `node_modules`. npm work ran in WSL2 and
-the final Gradle build used archive contents in standalone module directories.
-
-API 35 opened the real system document selector, the create-document chooser
-and the share sheet from the committed debug APK. Back completed both document
-requests with a cancel result. Share handoff was exercised through chooser
-launch and dismissal. No external recipient or provider delivery was tested.
-Retiring an active picker settled it as cancelled. A second request was held
-until the old Activity result arrived, and the next picker completed normally.
-Recreating the Activity with the picker open and with the save chooser open
-each produced a fresh WebView that could complete another selection. Replacing
-the fixture's private cache directory temporarily with a file produced `STORAGE`.
-Preparation succeeded after restoring that directory. Full document-provider
-write and third-party share delivery remain separate checks.
-
-API 26 passed the separate headless backup, unchanged sync, preview and restore
-with 135,307,605 stored bytes. That image has no System WebView provider. API 33,
-34 and 36 device images were unavailable.
-
-The exact debug and R8-minified API 35 runs passed both portable backup
-directions, credential persistence, detached Dropbox restore, process recovery
-and WorkManager. Both recorded native restore completion after the original
-route was destroyed. The earlier intermittent cancellation was not reproduced.
-The trace distinguishes review preview, dispatch and completion. The bridge
-uses `CANCELLED` for an interrupted native operation and the service can also
-map a cancelled waiter to that code. The historical trace did not distinguish
-those paths, so the root cause is still unconfirmed.
-
-Authorized live Dropbox testing is still required with a dedicated Dropbox
-registration and isolated directory for connection, encrypted upload,
-history, interrupted transfers and transactional restore. Any child app should
-validate the host's PIN handling, native access generation and transaction
-guards in its own storage layer. Keep publication closed pending these checks
-and independent review. Hosted CI was updated locally for the next push.
-
-## WSL2 review commands
+Review from WSL2 with:
 
 ```sh
 git status --short --branch
-git diff --name-status --find-renames 3cac116..HEAD
-git diff --check 3cac116..HEAD
-(cd dist/backup-ui-hardening/packages && sha256sum -c ../../../documentation/BACKUP-UI-SUITE-SHA256SUMS)
+git diff --name-status --find-renames d087b60..HEAD
+git diff --check d087b60..HEAD
+(cd dist/backup-ui-security/approved/packages && sha256sum -c ../../../../documentation/BACKUP-UI-SUITE-SHA256SUMS)
 npm ci
 npm run validate
 npm audit --omit=dev
 npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
 npm exec -- node scripts/backup-packed-consumer.mjs dist
-npm run fixture:dropbox-android -- --manual-suite --manual-memory --modern
 ```
 
 After independent review, push the reviewed branch with:
