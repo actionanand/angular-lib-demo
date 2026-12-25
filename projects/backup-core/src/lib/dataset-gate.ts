@@ -1,6 +1,8 @@
 import { InjectionToken, WritableSignal, signal } from '@angular/core';
 import { BackupDataAdapter, DropboxSyncError } from './contracts';
 
+export const INITIAL_BACKUP_HOST_ACCESS = new InjectionToken<boolean>('Initial backup host access');
+
 /** Coordinates foreground operations using the same adapter instance in one Angular app. */
 export class BackupDatasetGate {
   private readonly owners = new WeakMap<BackupDataAdapter, WritableSignal<symbol | null>>();

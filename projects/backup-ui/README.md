@@ -33,6 +33,7 @@ Inject `BackupSuiteAccess` in the same provider scope and call
 replacing the dataset. Call `setHostAccess(true)` after the host approves the
 current dataset access. Use a unique stable namespace for each dataset that
 needs its own credentials. The host controls the corresponding native generation.
+Set `initialHostAccess: false` to start a protected suite with both engines closed.
 
 For manual-only use, omit `dropbox`. For Dropbox-only use, set `manual: false`
 and provide `dropbox`. Standalone components are `ManualBackupPanel`
@@ -53,6 +54,7 @@ check current host authorization in the same transaction as the data write.
 | `manual` | options or `false` | No | Enabled | Manual backup settings and explicit opt-out |
 | `dropbox` | Dropbox configuration | No | Omitted | Show Dropbox when configured |
 | `theme` | `host`, `system`, `light`, `dark` | No | `host` | Default Dropbox theme |
+| `initialHostAccess` | boolean | No | `true` | Initial access for both engines before any component mounts |
 | `language`, `fallbackLanguage` | panel inputs | No | `en` | English, Tamil and Sanskrit |
 | `themeMode` | panel input | No | Inherit | Panel-level theme override |
 | `manualTranslations`, `dropboxTranslations` | partial dictionaries | No | Empty | Override localized strings |

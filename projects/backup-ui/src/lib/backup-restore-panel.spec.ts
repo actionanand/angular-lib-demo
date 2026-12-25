@@ -12,6 +12,31 @@ const adapter: BackupDataAdapter = {
   async applyRestore() {},
 };
 
+it('starts a protected suite closed before either engine can access the dataset', async () => {
+  const dataset = { ...adapter, snapshot: vi.fn(adapter.snapshot) };
+  const transport = new MockDropboxTransport();
+  const connect = vi.spyOn(transport, 'connect');
+  TestBed.configureTestingModule({ providers: provideBackup({ appName: 'Locked notes', adapter: dataset,
+    namespace: 'locked-notes', initialHostAccess: false, dropbox: { directory: '/notes' },
+  }, transport) });
+  const manual = TestBed.inject(ManualBackupService);
+  const cloud = TestBed.inject(DropboxSyncService);
+  expect(manual.hostAccess()).toBe(false);
+  expect(cloud.hostAccess()).toBe(false);
+  await expect(manual.prepare()).rejects.toMatchObject({ code: 'permission' });
+  await expect(cloud.connect()).rejects.toMatchObject({ code: 'disconnected' });
+  expect(dataset.snapshot).not.toHaveBeenCalled();
+  expect(connect).not.toHaveBeenCalled();
+  const access = TestBed.inject(BackupSuiteAccess);
+  access.setHostAccess(true);
+  await cloud.connect();
+  expect(manual.hostAccess()).toBe(true);
+  access.setHostAccess(false);
+  access.setHostAccess(true);
+  expect(cloud.account()).toBeNull();
+  expect(manual.accessGeneration()).toBe(1);
+});
+
 function pendingResult<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>(complete => { resolve = complete; });
@@ -117,6 +142,13 @@ it('lets a committed-stage restore finish after the route is destroyed', async (
   const reopened = TestBed.createComponent(ManualBackupPanel);
   await reopened.whenStable();
   expect(reopened.componentInstance.mode()).toBeNull();
+  expect(reopened.componentInstance.status()).toBe('restored');
+  expect(manual.restoreResult()).toBeNull();
+  const access = TestBed.inject(BackupSuiteAccess);
+  access.setHostAccess(false);
+  access.setHostAccess(true);
+  await reopened.whenStable();
+  expect(reopened.componentInstance.status()).toBeNull();
 });
 
 it('preserves the existing Dropbox panel and service identity in the combined provider', async () => {

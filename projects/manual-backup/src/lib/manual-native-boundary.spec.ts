@@ -1,0 +1,103 @@
+import { TestBed } from '@angular/core/testing';
+import { expect, it, vi } from 'vitest';
+import { ManualBackupService, provideManualBackup } from './manual-backup.service';
+
+const { bridge } = vi.hoisted(() => ({ bridge: {
+  bindAuthorization: vi.fn(), revokeAuthorization: vi.fn(async () => undefined), prepare: vi.fn(),
+  save: vi.fn(), cancelDocument: vi.fn(), addListener: vi.fn(), release: vi.fn(async () => undefined),
+} }));
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true }, registerPlugin: () => bridge,
+}));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(complete => { resolve = complete; });
+  return { promise, resolve };
+}
+
+function setup() {
+  vi.clearAllMocks();
+  bridge.bindAuthorization.mockResolvedValue({ authorization: 'native-a' });
+  const snapshot = vi.fn(async () => ({ bytes: new Blob(['notes']), revision: '1', fingerprint: 'notes' }));
+  TestBed.configureTestingModule({ providers: provideManualBackup({ namespace: 'notes', appName: 'Notes', adapter: {
+    snapshot, async preview() { return { summary: 'Notes' }; }, async applyRestore() {},
+  } }) });
+  return { manual: TestBed.inject(ManualBackupService), snapshot };
+}
+
+it('fails closed until a handshake completes and retires a late handshake from an older authorization', async () => {
+  const old = deferred<{ authorization: string }>();
+  const { manual, snapshot } = setup();
+  await manual.whenAuthorizationReady();
+  manual.setHostAccess(false);
+  bridge.bindAuthorization.mockReturnValueOnce(old.promise);
+  manual.setHostAccess(true);
+  await expect(manual.prepare()).rejects.toMatchObject({ code: 'permission' });
+  expect(snapshot).not.toHaveBeenCalled();
+  manual.setHostAccess(false);
+  bridge.bindAuthorization.mockResolvedValueOnce({ authorization: 'native-c' });
+  manual.setHostAccess(true);
+  await manual.whenAuthorizationReady();
+  old.resolve({ authorization: 'late-native-b' });
+  await vi.waitFor(() => expect(bridge.revokeAuthorization).toHaveBeenCalledWith({ namespace: 'notes', authorization: 'late-native-b' }));
+  bridge.prepare.mockResolvedValue({ id: 'prepared', size: 5 });
+  await manual.prepare();
+  expect(bridge.prepare).toHaveBeenCalledWith(expect.objectContaining({ authorization: 'native-c' }));
+});
+
+it('drops a delayed snapshot after lock and unlock without borrowing the new native authorization', async () => {
+  const { manual, snapshot } = setup();
+  await manual.whenAuthorizationReady();
+  const pending = deferred<{ bytes: Blob; revision: string; fingerprint: string }>();
+  snapshot.mockReturnValueOnce(pending.promise);
+  const preparing = manual.prepare();
+  manual.setHostAccess(false);
+  bridge.bindAuthorization.mockResolvedValueOnce({ authorization: 'native-new' });
+  manual.setHostAccess(true);
+  await manual.whenAuthorizationReady();
+  pending.resolve({ bytes: new Blob(['old']), revision: '1', fingerprint: 'old' });
+  await expect(preparing).rejects.toMatchObject({ code: 'cancelled' });
+  expect(bridge.prepare).not.toHaveBeenCalled();
+});
+
+it('acknowledges save cancellation only from the native owner and preserves a committed outcome', async () => {
+  const { manual } = setup();
+  await manual.whenAuthorizationReady();
+  bridge.prepare.mockResolvedValue({ id: 'prepared', size: 5 });
+  const prepared = await manual.prepare();
+  const listeners = new Set<(event: { requestId: string; stage: 'selected' | 'writing' }) => void>();
+  bridge.addListener.mockImplementation(async (_event, listener) => {
+    listeners.add(listener);
+    return { remove: async () => listeners.delete(listener) };
+  });
+  const first = deferred<{ delivery: 'cancelled' }>();
+  bridge.save.mockReturnValueOnce(first.promise);
+  const waiting = manual.save(prepared.id);
+  await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1));
+  const waitingId = manual.operation()!.id;
+  bridge.cancelDocument.mockResolvedValueOnce({ accepted: true });
+  await expect(manual.cancelOperation(waitingId)).resolves.toBe(true);
+  expect(bridge.cancelDocument).toHaveBeenCalledWith({ namespace: 'notes', authorization: 'native-a', requestId: waitingId });
+  first.resolve({ delivery: 'cancelled' });
+  await expect(waiting).resolves.toBe('cancelled');
+
+  const second = deferred<{ delivery: 'saved' }>();
+  bridge.save.mockReturnValueOnce(second.promise);
+  const saving = manual.save(prepared.id);
+  await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(2));
+  const requestId = manual.operation()!.id;
+  listeners.forEach(listener => listener({ requestId: waitingId, stage: 'writing' }));
+  expect(manual.operation()?.canCancel).toBe(true);
+  listeners.forEach(listener => listener({ requestId, stage: 'selected' }));
+  bridge.cancelDocument.mockResolvedValueOnce({ accepted: false });
+  await expect(manual.cancelOperation(requestId)).resolves.toBe(false);
+  listeners.forEach(listener => listener({ requestId, stage: 'writing' }));
+  await expect(manual.cancelOperation(requestId)).resolves.toBe(false);
+  manual.setHostAccess(false);
+  second.resolve({ delivery: 'saved' });
+  await expect(saving).resolves.toBe('saved');
+  await expect(manual.cancelOperation(requestId)).resolves.toBe(false);
+  expect(manual.saveProgress()).toBeNull();
+  expect(listeners.size).toBe(0);
+});

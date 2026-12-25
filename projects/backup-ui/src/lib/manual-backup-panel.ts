@@ -34,7 +34,8 @@ export class ManualBackupPanel {
   readonly showConfirmation = signal(false);
   readonly consent = signal(false);
   private readonly working = signal(false);
-  readonly busy = computed(() => this.working() || !!this.manual.operation());
+  readonly busy = computed(() => this.working() || !!this.manual.operation() ||
+    (this.manual.hostAccess() && !this.manual.authorizationReady()));
   readonly datasetBusy = computed(() => this.busy() || this.manual.datasetBusy());
   private owner = 0;
   private destroyed = false;
@@ -74,8 +75,21 @@ export class ManualBackupPanel {
       const current = this.manual.accessGeneration();
       if (current !== generation) {
         generation = current;
-        untracked(() => this.dismissDialog());
+        untracked(() => {
+          this.dismissDialog();
+          this.status.set(null);
+          this.error.set(null);
+        });
       }
+    });
+    effect(() => {
+      const result = this.manual.restoreResult();
+      if (!result || !this.manual.hostAccess() || this.working()) return;
+      untracked(() => {
+        if (result.outcome === 'restored') this.status.set('restored');
+        else if (!this.error()) this.error.set('failed');
+        this.manual.acknowledgeRestore(result.id);
+      });
     });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
@@ -208,7 +222,6 @@ export class ManualBackupPanel {
       await action.own(this.manual.restore(id, mode, true));
       if (!action.current()) return;
       this.dismissDialog();
-      this.status.set('restored');
     });
   }
 
@@ -220,7 +233,7 @@ export class ManualBackupPanel {
   private dismissDialog(): void {
     this.owner++;
     this.working.set(false);
-    if (this.operationId) this.manual.cancelOperation(this.operationId);
+    if (this.operationId) void this.manual.cancelOperation(this.operationId);
     this.operationId = undefined;
     if (!this.destroyed && this.mode()) this.dialog()?.nativeElement.close();
     this.stopViewportTracking?.();
@@ -234,6 +247,14 @@ export class ManualBackupPanel {
     this.preparedId = undefined;
     this.ownsSelection = false;
     this.clearFields();
+  }
+
+  progressText(): ManualBackupMessage {
+    const stage = this.manual.saveProgress()?.stage;
+    if (stage === 'waiting') return 'waitingDestination';
+    if (stage === 'selected') return 'destinationSelected';
+    if (stage === 'writing') return 'writingFile';
+    return 'working';
   }
 
   private showReview(id: string, action: PanelAction): void {

@@ -32,6 +32,24 @@ export async function exerciseManualSuite(app) {
   const injector = createEnvironmentInjector(providers, app.injector);
   const service = injector.get(ManualBackupService);
   try {
+    await service.whenAuthorizationReady();
+    const bridge = registerPlugin('NgArManualBackup');
+    const namespace = 'manual-fixture';
+    const { authorization } = await bridge.bindAuthorization({ namespace });
+    const retired = { namespace, authorization };
+    await fixture.replaceAuthorization({ allow: false });
+    service.setHostAccess(false);
+    await fixture.replaceAuthorization({ allow: true });
+    service.setHostAccess(true);
+    await service.whenAuthorizationReady();
+    for (const [method, options] of [
+      ...['create', 'change', 'reset'].map(action => ['password', { action }]),
+      ['prepare', { filename: 'stale.ards' }], ['decode', {}], ['pick', {}], ['save', {}], ['share', {}],
+    ]) {
+      try { await bridge[method]({ ...retired, ...options }); }
+      catch (error) { if (error.code === 'PERMISSION') continue; throw error; }
+      throw Error('A delayed manual request crossed a native authorization boundary');
+    }
     const state = await service.refreshPasswordState();
     if (state === 'not-configured') await service.setPassword(secret, secret);
     else await service.resetPassword(secret, secret, true);
@@ -58,6 +76,7 @@ export async function verifyManualCredentialAfterRestart(app) {
   const injector = createEnvironmentInjector(provideManualBackup({ appName: 'Synthetic', namespace: 'manual-fixture', adapter }), app.injector);
   try {
     const service = injector.get(ManualBackupService);
+    await service.whenAuthorizationReady();
     if (await service.refreshPasswordState() !== 'configured') throw Error('Manual credential did not persist');
   } finally {
     injector.destroy();
@@ -83,7 +102,7 @@ export async function exerciseManualMemory(app) {
       if (bytes.size !== snapshot.size) throw Error('Invalid media snapshot length');
       const prefix = new Uint8Array(await bytes.slice(0, random.length).arrayBuffer());
       if (!prefix.every((value, index) => value === random[index])) throw Error('Invalid round trip of synthetic media');
-      await fixture.memorySample({ stage: 'previewed' });
+      await fixture.memorySample({ stage: 'previewed', bytes: bytes.size });
       return { summary: 'Synthetic media' };
     },
     async applyRestore() {},
@@ -92,12 +111,13 @@ export async function exerciseManualMemory(app) {
     filename: () => 'manual-fixture.ards', adapter }), app.injector);
   try {
     const manual = injector.get(ManualBackupService);
-    await fixture.memorySample({ stage: 'snapshot' });
+    await manual.whenAuthorizationReady();
+    await fixture.memorySample({ stage: 'snapshot', bytes: snapshot.size });
     const prepared = await manual.prepare();
-    await fixture.memorySample({ stage: 'prepared' });
+    await fixture.memorySample({ stage: 'prepared', bytes: prepared.size });
     const { bytes } = await fixture.preparedBytes({ id: prepared.id, memory: true });
     const file = new File([Uint8Array.from(atob(bytes), character => character.charCodeAt(0))], 'media.ards');
-    await fixture.memorySample({ stage: 'transferred' });
+    await fixture.memorySample({ stage: 'transferred', bytes: bytes.length });
     await manual.preview(file);
   } finally {
     injector.destroy();

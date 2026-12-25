@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, InjectionToken, Provider, computed, inject, signal } from '@angular/core';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
-import { BACKUP_DATASET_GATE } from '@ng-ar/backup-core';
+import { BACKUP_DATASET_GATE, INITIAL_BACKUP_HOST_ACCESS } from '@ng-ar/backup-core';
 import {
   BackupEntry, DropboxAccount, DropboxOperationState, DropboxSyncConfig, DropboxSyncError, DropboxTransport,
   NativeDropboxSyncConfig, RestoreReview, SyncErrorCode,
@@ -117,7 +117,7 @@ export class DropboxSyncService {
   readonly transferProgress = this.progressState.asReadonly();
   readonly uploadStatus = this.uploadStatusState.asReadonly();
   readonly androidControls = this.nativeControls.asReadonly();
-  private readonly hostAccessState = signal(true);
+  private readonly hostAccessState = signal(inject(INITIAL_BACKUP_HOST_ACCESS, { optional: true }) ?? true);
   readonly hostAccess = this.hostAccessState.asReadonly();
   private readonly browserCredential = signal<{ accountId: string; password: string } | undefined>(undefined);
   readonly hasSessionPassword = computed(() => !!this.account() && this.browserCredential()?.accountId === this.account()?.id);
@@ -152,7 +152,7 @@ export class DropboxSyncService {
   } as const;
 
   constructor() {
-    if (this.config.initialSchedule && this.capabilities.foregroundScheduling
+    if (this.hostAccess() && this.config.initialSchedule && this.capabilities.foregroundScheduling
         && this.config.initialSchedule.network === 'connected') {
       this.setForegroundSchedule(this.config.initialSchedule);
     }
@@ -166,7 +166,12 @@ export class DropboxSyncService {
 
   /** A host lock cancels active work and drops browser credentials and review tickets. */
   setHostAccess(allowed: boolean): void {
+    const previouslyAllowed = this.hostAccess();
     this.hostAccessState.set(allowed);
+    if (allowed && !previouslyAllowed && !this.foregroundTick && this.config.initialSchedule &&
+        this.capabilities.foregroundScheduling && this.schedule().network === 'connected') {
+      this.setForegroundSchedule(this.schedule());
+    }
     if (!allowed) {
       this.nativeGeneration++;
       this.nativeRefresh = undefined;

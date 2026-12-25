@@ -15,6 +15,12 @@ import java.util.UUID
 @CapacitorPlugin(name = "ManualSuiteFixture")
 class ManualSuiteFixture : Plugin() {
     @PluginMethod
+    fun replaceAuthorization(call: PluginCall) {
+        val host = context.applicationContext as FixtureApplication
+        host.manualGeneration = if (call.getBoolean("allow") == true) UUID.randomUUID().toString() else null
+        call.resolve()
+    }
+    @PluginMethod
     fun preparedBytes(call: PluginCall) {
         val id = runCatching { UUID.fromString(call.getString("id")).toString() }.getOrNull()
             ?: return call.reject("Missing synthetic file")
@@ -28,7 +34,7 @@ class ManualSuiteFixture : Plugin() {
     fun memorySample(call: PluginCall) {
         val stage = call.getString("stage")
         if (stage !in setOf("snapshot", "prepared", "transferred", "previewed")) return call.reject("Unknown memory stage")
-        Log.i("BackupManualMemory", "stage=$stage app_pss_kib=${Debug.getPss()}")
+        Log.i("BackupManualMemory", "stage=$stage bytes=${call.getInt("bytes", 0)} app_pss_kib=${Debug.getPss()}")
         call.resolve()
     }
 }

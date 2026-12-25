@@ -103,7 +103,8 @@ if (manualSuite) {
   edit(`${app}/FixtureApplication.kt`, source => source.replace(
     'class FixtureApplication : DropboxSyncApplication() {',
     `class FixtureApplication : DropboxSyncApplication(), io.github.actionanand.ngar.manualbackup.ManualBackupHost {
-    override fun manualBackupAccessGeneration(namespace: String) = "manual-fixture".takeIf { namespace == it }
+    @Volatile internal var manualGeneration: String? = "manual-fixture-initial"
+    override fun manualBackupAccessGeneration(namespace: String) = manualGeneration.takeIf { namespace == "manual-fixture" }
 `));
   copyFileSync(join(fixture, 'ManualSuiteFixture.kt'), join(root, app, 'ManualSuiteFixture.kt'));
   edit(`${app}/PersistentFixture.kt`, source => source.replace('registerPlugin(FixtureControls::class.java)',

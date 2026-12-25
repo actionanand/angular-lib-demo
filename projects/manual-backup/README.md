@@ -48,3 +48,10 @@ dataset, or `null` on lock. Set Capacitor `loggingBehavior` to `none` and run
 Android document intents and a private file provider. Native iOS is unsupported.
 
 See the [backup suite guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE.md).
+
+On Android, await `whenAuthorizationReady()` after service creation or an
+explicit host unlock before starting native work. The host must retire access
+before opening a replacement dataset and return a fresh native generation on
+every unlock or replacement. `saveProgress()` reports the dispatch stages.
+Await `cancelOperation(id)` for acceptance. A provider write that has started
+cannot be rolled back through this API.

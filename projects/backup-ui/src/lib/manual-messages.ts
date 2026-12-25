@@ -1,4 +1,8 @@
 export const manualMessages = {
+  checkingAccess: ['Checking backup access', 'காப்புப்பிரதி அணுகல் சரிபார்க்கப்படுகிறது', 'सञ्चयप्रवेशः परीक्ष्यते'],
+  waitingDestination: ['Waiting for a save location', 'சேமிப்பு இடத்திற்காகக் காத்திருக்கிறது', 'रक्षणस्थानं प्रतीक्षते'],
+  destinationSelected: ['Save location selected', 'சேமிப்பு இடம் தேர்ந்தெடுக்கப்பட்டது', 'रक्षणस्थानं चितम्'],
+  writingFile: ['Writing backup file', 'காப்புப்பிரதிக் கோப்பு எழுதப்படுகிறது', 'सञ्चयसञ्चिका लिख्यते'],
   title: ['Manual backup', 'கைமுறைக் காப்புப்பிரதி', 'हस्तचालितसञ्चयः'],
   create: ['Create backup', 'காப்புப்பிரதி உருவாக்கு', 'सञ्चयं रचय'],
   restore: ['Restore from file', 'கோப்பிலிருந்து மீட்டமை', 'सञ्चिकातः पुनर्स्थापय'],

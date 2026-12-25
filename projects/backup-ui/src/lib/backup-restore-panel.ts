@@ -1,5 +1,5 @@
 import { Component, InjectionToken, Provider, computed, inject, input } from '@angular/core';
-import { BackupDataAdapter, DropboxSyncError, SyncTheme } from '@ng-ar/backup-core';
+import { BackupDataAdapter, DropboxSyncError, INITIAL_BACKUP_HOST_ACCESS, SyncTheme } from '@ng-ar/backup-core';
 import { DropboxSyncConfig, DropboxSyncPanel, DropboxSyncService, DropboxTransport, SyncLanguage, SyncMessage,
   provideDropboxSync } from '@ng-ar/dropbox-sync';
 import { ManualBackupConfig, ManualBackupService, provideManualBackup } from '@ng-ar/manual-backup';
@@ -15,6 +15,7 @@ export interface BackupSuiteConfig {
   readonly prefix?: string;
   readonly extension?: string;
   readonly theme?: SyncTheme;
+  readonly initialHostAccess?: boolean;
   readonly manual?: false | Omit<ManualBackupConfig, 'appName' | 'adapter' | 'namespace'> & {
     readonly namespace?: string;
     readonly theme?: SyncTheme;
@@ -43,6 +44,7 @@ export function provideBackup(config: BackupSuiteConfig, cloudTransport?: Dropbo
   const cloudNamespace = cloud?.namespace ?? namespace;
   if (cloud && !/^[A-Za-z0-9_-]{1,64}$/.test(cloudNamespace)) throw new DropboxSyncError('configuration');
   return [
+    { provide: INITIAL_BACKUP_HOST_ACCESS, useValue: config.initialHostAccess ?? true },
     { provide: BackupSuiteAccess, useFactory: () => new BackupSuiteAccess() },
     { provide: BACKUP_THEME, useValue: (manual === false ? undefined : manual?.theme) ?? config.theme ?? 'host' },
     ...(cloud ? provideDropboxSync({ ...cloud, appName: config.appName, adapter: config.adapter,

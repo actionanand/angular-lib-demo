@@ -2,7 +2,7 @@
   <header>
     <div>
       <h2>{{ text('title') }}</h2>
-      <p class="muted">{{ text(manual.hostAccess() ? 'offline' : 'locked') }}</p>
+      <p class="muted" role="status">{{ text(!manual.hostAccess() ? 'locked' : manual.authorizationPending() ? 'checkingAccess' : manual.authorizationReady() ? 'offline' : 'unavailable') }}</p>
     </div>
     <button type="button" class="icon" [attr.aria-label]="text('settings')" [title]="text('settings')"
       [disabled]="busy() || !manual.hostAccess()" (click)="settings()">
@@ -21,7 +21,7 @@
   </div>
   @if (manual.operation(); as operation) {
     <div class="progress" role="status">
-      <span>{{ text('working') }}</span><progress [attr.aria-label]="text('working')"></progress>
+      <span>{{ text(progressText()) }}</span><progress [attr.aria-label]="text(progressText())"></progress>
       @if (operation.canCancel) { <button type="button" (click)="manual.cancelOperation(operation.id)">{{ text('cancel') }}</button> }
     </div>
   }
@@ -118,7 +118,7 @@
     }
     @if (manual.operation(); as operation) {
       <div class="progress" role="status">
-        <span>{{ text('working') }}</span><progress [attr.aria-label]="text('working')"></progress>
+        <span>{{ text(progressText()) }}</span><progress [attr.aria-label]="text(progressText())"></progress>
         @if (operation.canCancel) { <button type="button" (click)="manual.cancelOperation(operation.id)">{{ text('cancel') }}</button> }
       </div>
     }

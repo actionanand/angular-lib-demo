@@ -122,6 +122,16 @@ its PIN, deletes all data or replaces the dataset. After the current dataset
 is authorized, call `setHostAccess(true)` on that same instance. Standalone
 integrations can keep calling the appropriate engine's existing method.
 
+The combined configuration defaults `initialHostAccess` to `true`. Set it to
+`false` for protected hosts. Both engines are closed when instantiated, including
+headless access before any component or route mounts. Android manual hosts
+should await `whenAuthorizationReady()` after service creation or a host unlock
+before dispatching work. The bridge binds an opaque handle to the active native
+host generation and checks it on every sensitive call and after relevant
+asynchronous boundaries. JavaScript generations are local retirement counters.
+They are independent of the native generation. Rotate native authorization and
+retire JavaScript authorization before opening a replacement dataset.
+
 Use a distinct stable namespace for every dataset with independent credentials.
 Ordinary edits advance the snapshot revision and can stale a restore review.
 The prepared backup remains an intentional point-in-time file. Host lock or
@@ -155,6 +165,16 @@ An accepted mutation may commit while the host locks. A completed mutation
 returns success and the retired view clears its credential state. Supporting
 strict pre-commit revocation inside that internal mutex requires a separately
 reviewed Maven API change.
+
+See the [Maven credential commit and file API proposal](MANUAL-BACKUP-MAVEN-BOUNDARIES.md).
+Native save reports `waiting`, `selected`, `writing`, then `committed`, `failed`
+or `cancelled`. Cancellation targets the original request and only succeeds
+before write dispatch. A `saved` result follows successful closure of the
+document output stream. Some providers create an empty placeholder at selection
+or can retain a partial output after a failed write. The library does not ask a
+provider to roll it back. A detached restore result can be acknowledged by the
+reopened panel within the same active authorization. Lock or dataset replacement
+clears unacknowledged results.
 
 ## Legacy host formats
 
