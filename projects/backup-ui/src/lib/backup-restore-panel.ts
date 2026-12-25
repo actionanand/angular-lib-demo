@@ -1,12 +1,12 @@
 import { Component, InjectionToken, Provider, computed, inject, input } from '@angular/core';
-import { BackupDataAdapter, SyncTheme } from '@ng-ar/backup-core';
+import { BackupDataAdapter, DropboxSyncError, SyncTheme } from '@ng-ar/backup-core';
 import { DropboxSyncConfig, DropboxSyncPanel, DropboxSyncService, DropboxTransport, SyncLanguage, SyncMessage,
   provideDropboxSync } from '@ng-ar/dropbox-sync';
 import { ManualBackupConfig, ManualBackupService, provideManualBackup } from '@ng-ar/manual-backup';
 import { ManualBackupPanel } from './manual-backup-panel';
 import { ManualBackupMessage } from './manual-messages';
 
-const BACKUP_THEME = new InjectionToken<SyncTheme>('Backup suite theme');
+const BACKUP_THEME = new InjectionToken<SyncTheme>('Manual backup suite theme');
 
 export interface BackupSuiteConfig {
   readonly appName: string;
@@ -15,23 +15,45 @@ export interface BackupSuiteConfig {
   readonly prefix?: string;
   readonly extension?: string;
   readonly theme?: SyncTheme;
-  readonly manual?: false | Omit<ManualBackupConfig, 'appName' | 'adapter' | 'namespace'> & { readonly namespace?: string };
-  readonly dropbox?: Omit<DropboxSyncConfig, 'appName' | 'adapter'>;
+  readonly manual?: false | Omit<ManualBackupConfig, 'appName' | 'adapter' | 'namespace'> & {
+    readonly namespace?: string;
+    readonly theme?: SyncTheme;
+  };
+  readonly dropbox?: Omit<DropboxSyncConfig, 'appName' | 'adapter' | 'namespace' | 'prefix'> &
+    Partial<Pick<DropboxSyncConfig, 'namespace' | 'prefix'>>;
+}
+
+/** The authorization boundary for the engines in this provider scope. */
+export class BackupSuiteAccess {
+  private readonly manual = inject(ManualBackupService, { optional: true });
+  private readonly dropbox = inject(DropboxSyncService, { optional: true });
+
+  setHostAccess(allowed: boolean): void {
+    this.manual?.setHostAccess(allowed);
+    this.dropbox?.setHostAccess(allowed);
+  }
 }
 
 export function provideBackup(config: BackupSuiteConfig, cloudTransport?: DropboxTransport): Provider[] {
   const cloud = config.dropbox;
   const manual = config.manual;
+  const namespace = config.namespace ?? cloud?.namespace ?? 'backup';
+  const prefix = config.prefix ?? cloud?.prefix ?? 'Backup';
+  const extension = config.extension ?? cloud?.extension;
+  const cloudNamespace = cloud?.namespace ?? namespace;
+  if (cloud && !/^[A-Za-z0-9_-]{1,64}$/.test(cloudNamespace)) throw new DropboxSyncError('configuration');
   return [
-    { provide: BACKUP_THEME, useValue: config.theme ?? 'host' },
+    { provide: BackupSuiteAccess, useFactory: () => new BackupSuiteAccess() },
+    { provide: BACKUP_THEME, useValue: (manual === false ? undefined : manual?.theme) ?? config.theme ?? 'host' },
     ...(cloud ? provideDropboxSync({ ...cloud, appName: config.appName, adapter: config.adapter,
+      namespace: cloudNamespace, prefix: cloud.prefix ?? prefix, extension: (cloud.extension ?? extension)?.replace(/^\./, ''),
       theme: cloud.theme ?? config.theme }, cloudTransport) : []),
     ...(manual === false ? [] : provideManualBackup(() => {
       const cloudService = inject(DropboxSyncService, { optional: true });
       return { ...manual, appName: config.appName, adapter: config.adapter,
-        namespace: manual?.namespace ?? config.namespace ?? cloud?.namespace ?? 'backup',
-        prefix: manual?.prefix ?? config.prefix, extension: manual?.extension ?? config.extension,
-        datasetBusy: () => !!cloudService?.busy() || manual?.datasetBusy?.() === true };
+        namespace: manual?.namespace ?? namespace,
+        prefix: manual?.prefix ?? prefix, extension: manual?.extension ?? extension,
+        datasetBusy: () => !!cloudService?.activeOperation()?.active || manual?.datasetBusy?.() === true };
     })),
   ];
 }
@@ -48,7 +70,7 @@ export function provideBackup(config: BackupSuiteConfig, cloudTransport?: Dropbo
       }
       @if (cloud) {
         <ng-ar-dropbox-sync [language]="language()" [fallbackLanguage]="fallbackLanguage()"
-          [themeMode]="effectiveTheme()" [translations]="dropboxTranslations()" />
+          [themeMode]="themeMode() ?? cloud.config.theme ?? 'host'" [translations]="dropboxTranslations()" />
       }
     </section>`,
   styles: `

@@ -291,10 +291,16 @@ async function afterActivityRecreation(app, sync, id) {
   const routeInjector = createEnvironmentInjector(provideNativeDropboxSync({ ...config, nativeOnly: true }), app.injector);
   const routeSync = routeInjector.get(DropboxSyncService);
   await routeSync.refresh();
+  await trace('detached_preview_begin');
   await routeSync.previewRestore(original);
+  await trace('detached_preview_end');
   check(routeSync.restoreReview().details.includes('1 incoming'), 'Missing preview details');
-  onRestoreDispatched = () => routeInjector.destroy();
+  onRestoreDispatched = () => {
+    routeInjector.destroy();
+    void trace('detached_restore_dispatched').catch(() => undefined);
+  };
   await routeSync.restore('replace');
+  await trace('detached_restore_end');
   check((await fixture('local')).notes[0].startsWith('Initial'), 'Replacement did not commit');
   await sync.refresh();
   const [restoreId] = sync.unconsumedRestoreOperationIds();

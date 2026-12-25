@@ -49,6 +49,48 @@ supplies preview details and the allowed modes. Replace and merge must apply
 in one host transaction and recheck the revision and authorization. Only expose
 merge for schemas with defined merge semantics.
 
+The following in-memory adapter demonstrates a single revision check for a
+small notes dataset. Replace the synchronous mutation with one database
+transaction in a persistent host.
+
+```ts
+import type { BackupDataAdapter } from '@ng-ar/backup-ui';
+
+let notes = ['Sample note'];
+let revision = 0;
+let authorized = true; // Set by the example host's independent access control.
+
+async function decode(bytes: Blob): Promise<string[]> {
+  const data: unknown = JSON.parse(await bytes.text());
+  if (!Array.isArray(data) || !data.every(note => typeof note === 'string')) {
+    throw new Error('Invalid notes snapshot');
+  }
+  return data;
+}
+
+export const adapter: BackupDataAdapter = {
+  async snapshot(signal) {
+    signal.throwIfAborted();
+    if (!authorized) throw new Error('Host access denied');
+    const content = JSON.stringify(notes);
+    return { bytes: new Blob([content]), revision: String(revision), fingerprint: content };
+  },
+  async preview(bytes) {
+    const incoming = await decode(bytes);
+    return { summary: `${incoming.length} notes`, canReplace: true, canMerge: false };
+  },
+  async applyRestore(bytes, mode, expected, signal) {
+    const incoming = await decode(bytes);
+    signal.throwIfAborted();
+    if (!authorized || mode !== 'replace' || expected !== String(revision)) {
+      throw new Error('Restore guard no longer holds');
+    }
+    notes = incoming;
+    revision++;
+  },
+};
+```
+
 Manual passwords belong to a different namespace in the credential store from
 Dropbox passwords. Browser manual passwords live in memory and are cleared on
 host lock or service destruction. A refresh or a new tab requires the original
@@ -74,7 +116,16 @@ native Dropbox adapter and OAuth callback scheme when cloud sync is enabled.
 The Angular adapter supplies manual snapshots and restore transactions. The
 native Dropbox adapter is still required for WorkManager outside the WebView.
 Both must enforce the host's revision and authorization boundaries in the same
-backing store. Call each service's `setHostAccess(false)` when the host locks.
+backing store. In a combined provider scope, call
+`inject(BackupSuiteAccess).setHostAccess(false)` when the host locks, changes
+its PIN, deletes all data or replaces the dataset. After the current dataset
+is authorized, call `setHostAccess(true)` on that same instance. Standalone
+integrations can keep calling the appropriate engine's existing method.
+
+Use a distinct stable namespace for every dataset with independent credentials.
+Ordinary edits advance the snapshot revision and can stale a restore review.
+The prepared backup remains an intentional point-in-time file. Host lock or
+dataset replacement revokes the authorization generation and its artifacts.
 
 The common foreground gate arbitrates dataset operations for services that
 share the same adapter object and Angular root injector. Native work can start
@@ -96,6 +147,14 @@ Android preparation and decoding can finish an in-flight Maven call before the
 bridge returns. The cancelled workflow discards the result and offers no
 restore ticket or destination. Transactional restore becomes noncancellable
 after it enters the host adapter.
+
+The Android bridge checks the native generation after waiting for its own
+password-mutation mutex and before entering Maven 1.5.0. Maven has an internal
+credential mutex and exposes no host-generation callback at its write boundary.
+An accepted mutation may commit while the host locks. A completed mutation
+returns success and the retired view clears its credential state. Supporting
+strict pre-commit revocation inside that internal mutex requires a separately
+reviewed Maven API change.
 
 ## Legacy host formats
 

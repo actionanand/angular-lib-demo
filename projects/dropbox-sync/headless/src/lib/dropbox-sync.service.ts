@@ -102,6 +102,7 @@ export class DropboxSyncService {
     return !!this.operation() || !!operation?.active ||
       (operation?.status === 'WAITING_FOR_NETWORK' && operation.canCancel);
   });
+  readonly datasetBusy = computed(() => this.datasetGate.busy(this.config.adapter));
   readonly localSettingsAvailable = computed(() => this.hostAccess() && !this.operation() && !this.activeOperation()?.active);
   readonly nativeOperationSubmitted = this.nativeSubmittedState.asReadonly();
   readonly error = this.errorState.asReadonly();
@@ -994,6 +995,7 @@ export class DropboxSyncService {
       throw new DropboxSyncError('busy');
     }
     const controller = new AbortController();
+    const generation = this.nativeGeneration;
     const signal = owner ? AbortSignal.any([owner, controller.signal]) : controller.signal;
     const usesDataset = ['backup', 'preview', 'restore', 'prepare', 'password', 'keepLocal', 'confirmReset', 'resumeReset'].includes(operation);
     const releaseDataset = usesDataset ? this.datasetGate.acquire(this.config.adapter) : undefined;
@@ -1013,7 +1015,7 @@ export class DropboxSyncService {
         : failure instanceof DropboxSyncError ? failure : new DropboxSyncError('provider');
       if (operation === 'refresh') this.staleState.set(true);
       if (error.code === 'disconnected') this.clearSession();
-      if (this.hostAccess() && !owner?.aborted) this.errorState.set(error.code);
+      if (this.hostAccess() && generation === this.nativeGeneration && !owner?.aborted) this.errorState.set(error.code);
       throw error;
     } finally {
       releaseDataset?.();

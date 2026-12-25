@@ -47,4 +47,4 @@ dataset, or `null` on lock. Set Capacitor `loggingBehavior` to `none` and run
 `npx cap sync android`. The plugin uses the Maven Keystore-backed manual vault,
 Android document intents and a private file provider. Native iOS is unsupported.
 
-See the [backup suite guide](https://github.com/actionanand/angular-lib-demo/blob/feature/backup-ui-suite/documentation/BACKUP-UI-SUITE.md).
+See the [backup suite guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE.md).

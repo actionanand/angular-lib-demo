@@ -1,6 +1,10 @@
 {
   "name": "@ng-ar/backup-ui",
   "version": "22.0.0",
+  "description": "Angular panels for offline backup, Dropbox sync and transactional restore",
+  "homepage": "https://github.com/actionanand/angular-lib-demo#readme",
+  "bugs": { "url": "https://github.com/actionanand/angular-lib-demo/issues" },
+  "keywords": ["angular", "backup", "restore", "dropbox", "capacitor"],
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/actionanand/angular-lib-demo.git", "directory": "projects/backup-ui" },
   "peerDependencies": { "@angular/core": "^22.0.0", "@angular/common": "^22.0.0", "@capacitor/core": "^8.0.0", "@lucide/angular": "^1.91.0" },

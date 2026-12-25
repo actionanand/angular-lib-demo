@@ -1,6 +1,10 @@
 {
   "name": "@ng-ar/manual-backup",
   "version": "22.0.0",
+  "description": "Offline file backup and transactional restore for Angular and Capacitor Android",
+  "homepage": "https://github.com/actionanand/angular-lib-demo#readme",
+  "bugs": { "url": "https://github.com/actionanand/angular-lib-demo/issues" },
+  "keywords": ["angular", "capacitor", "backup", "restore", "offline"],
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/actionanand/angular-lib-demo.git", "directory": "projects/manual-backup" },
   "peerDependencies": { "@angular/core": "^22.0.0", "@angular/common": "^22.0.0", "@capacitor/core": "^8.0.0" },

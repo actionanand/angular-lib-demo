@@ -119,6 +119,8 @@ dialog {
 }
 dialog::backdrop { background: #081911aa; }
 .dialog-actions { justify-content: end; margin-bottom: 0; }
+.dialog-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:.625rem; }
+dialog .dialog-close { block-size:44px; border-radius:50%; }
 fieldset { margin: .75rem 0; padding: 0; border: 0; min-inline-size: 0; }
 legend { font-weight: 600; }
 .weekdays { display: flex; flex-wrap: wrap; gap: .3rem; margin-block-start: .45rem; }

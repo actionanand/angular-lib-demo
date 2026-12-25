@@ -1,16 +1,30 @@
-import { InjectionToken } from '@angular/core';
+import { InjectionToken, WritableSignal, signal } from '@angular/core';
 import { BackupDataAdapter, DropboxSyncError } from './contracts';
 
 /** Coordinates foreground operations using the same adapter instance in one Angular app. */
 export class BackupDatasetGate {
-  private readonly owners = new WeakMap<BackupDataAdapter, symbol>();
+  private readonly owners = new WeakMap<BackupDataAdapter, WritableSignal<symbol | null>>();
+
+  private state(adapter: BackupDataAdapter): WritableSignal<symbol | null> {
+    let owner = this.owners.get(adapter);
+    if (!owner) {
+      owner = signal<symbol | null>(null);
+      this.owners.set(adapter, owner);
+    }
+    return owner;
+  }
+
+  busy(adapter: BackupDataAdapter): boolean {
+    return this.state(adapter)() !== null;
+  }
 
   acquire(adapter: BackupDataAdapter): () => void {
-    if (this.owners.has(adapter)) throw new DropboxSyncError('busy');
+    const owner = this.state(adapter);
+    if (owner()) throw new DropboxSyncError('busy');
     const token = Symbol();
-    this.owners.set(adapter, token);
+    owner.set(token);
     return () => {
-      if (this.owners.get(adapter) === token) this.owners.delete(adapter);
+      if (owner() === token) owner.set(null);
     };
   }
 }

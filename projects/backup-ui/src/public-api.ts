@@ -1,4 +1,4 @@
-export { BackupRestorePanel, provideBackup } from './lib/backup-restore-panel';
+export { BackupRestorePanel, BackupSuiteAccess, provideBackup } from './lib/backup-restore-panel';
 export type { BackupSuiteConfig } from './lib/backup-restore-panel';
 export { ManualBackupPanel } from './lib/manual-backup-panel';
 export type { ManualBackupMessage } from './lib/manual-messages';

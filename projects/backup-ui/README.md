@@ -17,9 +17,9 @@ import { BackupRestorePanel, provideBackup } from '@ng-ar/backup-ui';
 import { notesAdapter } from './notes-adapter';
 
 export const providers = provideBackup({
-  appName: 'Notes', adapter: notesAdapter,
+  appName: 'Notes', namespace: 'notes', prefix: 'Notes', extension: 'bknotes', adapter: notesAdapter,
   dropbox: {
-    namespace: 'notes', directory: '/notes-backups', prefix: 'Notes',
+    directory: '/notes-backups',
     appKey: '<public-app-key>', redirectUri: 'https://example.org/settings',
   },
 });
@@ -27,6 +27,12 @@ export const providers = provideBackup({
 
 Add the providers to app or route configuration. Import `BackupRestorePanel`
 in a standalone component and render `<ng-ar-backup-restore />`.
+
+Inject `BackupSuiteAccess` in the same provider scope and call
+`setHostAccess(false)` when locking, changing the PIN, deleting all data or
+replacing the dataset. Call `setHostAccess(true)` after the host approves the
+current dataset access. Use a unique stable namespace for each dataset that
+needs its own credentials. The host controls the corresponding native generation.
 
 For manual-only use, omit `dropbox`. For Dropbox-only use, set `manual: false`
 and provide `dropbox`. Standalone components are `ManualBackupPanel`
@@ -43,7 +49,7 @@ check current host authorization in the same transaction as the data write.
 | --- | --- | --- | --- | --- |
 | `appName` | string | Yes | — | Application display name |
 | `adapter` | `BackupDataAdapter` | Yes | — | Host dataset shared by both backup paths |
-| `namespace`, `prefix`, `extension` | string | No | Dropbox namespace or `backup`, `Backup`, `ards` | Manual dataset and file naming defaults |
+| `namespace`, `prefix`, `extension` | string | No | Engine defaults `backup`, `Backup`, `ards` | Shared identifiers and filenames. Values in `manual` or `dropbox` override them |
 | `manual` | options or `false` | No | Enabled | Manual backup settings and explicit opt-out |
 | `dropbox` | Dropbox configuration | No | Omitted | Show Dropbox when configured |
 | `theme` | `host`, `system`, `light`, `dark` | No | `host` | Default Dropbox theme |
@@ -68,4 +74,4 @@ WebView. The native engines use Maven 1.5.0. Native iOS is unsupported.
 Existing imports of `DropboxSyncPanel` from `@ng-ar/dropbox-sync` continue to
 work. For headless cloud use, import `DropboxSyncService` and its providers
 from `@ng-ar/dropbox-sync/headless`. See the
-[backup suite guide](https://github.com/actionanand/angular-lib-demo/blob/feature/backup-ui-suite/documentation/BACKUP-UI-SUITE.md).
+[backup suite guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE.md).

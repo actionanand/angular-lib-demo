@@ -5,16 +5,16 @@
       <p class="muted">{{ text(manual.hostAccess() ? 'offline' : 'locked') }}</p>
     </div>
     <button type="button" class="icon" [attr.aria-label]="text('settings')" [title]="text('settings')"
-      [disabled]="!!manual.operation() || !manual.hostAccess()" (click)="settings()">
+      [disabled]="busy() || !manual.hostAccess()" (click)="settings()">
       <svg lucideSettings aria-hidden="true"></svg>
     </button>
   </header>
   <p>{{ text(manual.passwordProtection ? 'protected' : 'unprotected') }}</p>
   <div class="actions">
-    <button type="button" class="primary" [disabled]="!!manual.operation() || !manual.hostAccess()" (click)="create()">
+    <button type="button" class="primary" [disabled]="datasetBusy() || !manual.hostAccess()" (click)="create()">
       <svg lucideArchive aria-hidden="true"></svg>{{ text('create') }}
     </button>
-    <button type="button" [disabled]="!!manual.operation() || !manual.hostAccess()" (click)="pick()">
+    <button type="button" [disabled]="datasetBusy() || !manual.hostAccess()" (click)="pick()">
       <svg lucideFileUp aria-hidden="true"></svg>{{ text('restore') }}
     </button>
     <input #picker type="file" hidden (change)="select(picker)" />
@@ -32,7 +32,7 @@
 <dialog #dialog [attr.aria-label]="text(title())" (cancel)="$event.preventDefault(); close()">
   <header>
     <h3 tabindex="-1">{{ text(title()) }}</h3>
-    <button type="button" class="icon dialog-close" [disabled]="!!manual.operation()" [attr.aria-label]="text('close')"
+    <button type="button" class="icon dialog-close" [disabled]="busy()" [attr.aria-label]="text('close')"
       [title]="text('close')" (click)="close()"><svg lucideX aria-hidden="true"></svg></button>
   </header>
   <section class="dialog-content">
@@ -82,10 +82,10 @@
           <p class="muted">{{ text('confirmNote') }}</p>
           <div class="actions">
             @if (review.canMerge) {
-              <button type="button" [disabled]="!!manual.operation()" (click)="restore(review.id, 'merge')">{{ text('merge') }}</button>
+              <button type="button" [disabled]="datasetBusy()" (click)="restore(review.id, 'merge')">{{ text('merge') }}</button>
             }
             @if (review.canReplace !== false) {
-              <button type="button" class="destructive" [disabled]="!!manual.operation()" (click)="restore(review.id, 'replace')">{{ text('replace') }}</button>
+              <button type="button" class="destructive" [disabled]="datasetBusy()" (click)="restore(review.id, 'replace')">{{ text('replace') }}</button>
             }
           </div>
         }

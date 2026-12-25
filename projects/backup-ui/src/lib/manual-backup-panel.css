@@ -38,13 +38,17 @@ button {
 button.icon { width:44px; padding:.45rem; flex:none; }
 button.dialog-close { height:44px; border-radius:50%; }
 svg { width:1.05rem; height:1.05rem; flex:none; }
-.primary { color:var(--ng-ar-ds-contrast,var(--ds-contrast)); background:var(--ng-ar-ds-primary,var(--ds-primary)); border-color:transparent; }
-.primary:hover:enabled { background:var(--ng-ar-ds-hover,var(--ds-hover)); }
+.primary { color:var(--ng-ar-ds-primary-contrast,var(--ng-ar-ds-contrast,var(--ds-contrast))); background:var(--ng-ar-ds-primary,var(--ds-primary)); border-color:transparent; }
+.primary:hover:enabled { background:var(--ng-ar-ds-primary-hover,var(--ng-ar-ds-hover,var(--ds-hover))); }
 .danger,.destructive { color:var(--ng-ar-ds-danger,var(--ds-danger)); }
 .destructive { border-color:currentColor; }
 button:focus-visible,input:focus-visible { outline:2px solid var(--ng-ar-ds-primary,var(--ds-primary)); outline-offset:2px; }
 button:disabled { opacity:.6; cursor:default; }
-dialog { width:min(32rem,calc(100% - 1rem)); max-height:min(88dvh,44rem); overflow:auto; }
+dialog { width:min(var(--ng-ar-ds-dialog-width,33rem),calc(100% - 1.5rem)); max-height:min(88dvh,44rem); overflow:auto; }
+@media (max-width:40rem) {
+  dialog { margin-block-end:max(var(--ds-viewport-inset,0px), env(safe-area-inset-bottom));
+    max-height:min(88dvh,calc(100dvh - var(--ds-viewport-inset,0px) - env(safe-area-inset-top) - .5rem)); }
+}
 dialog::backdrop { background:#0b1912a0; }
 .dialog-content { margin-block:.55rem 0; }
 .password-actions { justify-content:end; }

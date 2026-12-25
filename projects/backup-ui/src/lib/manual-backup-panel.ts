@@ -1,11 +1,12 @@
-import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
-import { BackupPasswordField, BackupPasswordRules, SyncLanguage } from '@ng-ar/dropbox-sync';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { BackupPasswordField, BackupPasswordRules, SyncLanguage, trackBackupDialogViewport } from '@ng-ar/dropbox-sync';
 import { DropboxSyncError, SyncTheme } from '@ng-ar/backup-core';
-import { ManualBackupService, ManualDelivery } from '@ng-ar/manual-backup';
+import { ManualBackupService, ManualBackupStorageError, ManualDelivery } from '@ng-ar/manual-backup';
 import { LucideArchive, LucideSettings, LucideDownload, LucideShare2, LucideFileUp, LucideX } from '@lucide/angular';
 import { ManualBackupMessage, manualMessages } from './manual-messages';
 
 type DialogMode = 'settings' | 'setup' | 'historical' | 'change' | 'reset' | 'destination' | 'review';
+type PanelAction = { current(): boolean; own<T>(request: Promise<T>): Promise<T> };
 
 @Component({
   selector: 'ng-ar-manual-backup',
@@ -20,8 +21,8 @@ export class ManualBackupPanel {
   readonly fallbackLanguage = input<SyncLanguage>('en');
   readonly themeMode = input<SyncTheme>('host');
   readonly translations = input<Partial<Record<ManualBackupMessage, string>>>({});
-  readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  readonly picker = viewChild.required<ElementRef<HTMLInputElement>>('picker');
+  readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
+  readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
   readonly mode = signal<DialogMode | null>(null);
   readonly status = signal<ManualBackupMessage | null>(null);
   readonly error = signal<ManualBackupMessage | null>(null);
@@ -32,6 +33,16 @@ export class ManualBackupPanel {
   readonly showCurrent = signal(false);
   readonly showConfirmation = signal(false);
   readonly consent = signal(false);
+  private readonly working = signal(false);
+  readonly busy = computed(() => this.working() || !!this.manual.operation());
+  readonly datasetBusy = computed(() => this.busy() || this.manual.datasetBusy());
+  private owner = 0;
+  private destroyed = false;
+  private operationId?: string;
+  private preparedId?: string;
+  private reviewId?: string;
+  private ownsSelection = false;
+  private stopViewportTracking?: () => void;
   private resumeCreate = false;
   private readonly locale = computed(() => {
     const prefix = this.language().toLowerCase().split('-')[0];
@@ -51,15 +62,24 @@ export class ManualBackupPanel {
       passed: !!this.password() && !failed.includes(rule) }));
   });
   readonly canSubmit = computed(() => {
-    if (this.manual.operation() || !this.password()) return false;
+    if (this.busy() || !this.password() || (this.mode() === 'historical' && this.manual.datasetBusy())) return false;
     if (!this.newPassword()) return true;
     return this.password() === this.confirmation() && this.passwordRows().every(rule => rule.passed)
       && (this.mode() !== 'reset' || this.consent()) && (this.mode() !== 'change' || !!this.current());
   });
 
   constructor() {
+    let generation = this.manual.accessGeneration();
     effect(() => {
-      if (!this.manual.hostAccess()) this.dismissDialog();
+      const current = this.manual.accessGeneration();
+      if (current !== generation) {
+        generation = current;
+        untracked(() => this.dismissDialog());
+      }
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.dismissDialog();
     });
   }
 
@@ -80,38 +100,51 @@ export class ManualBackupPanel {
   }
 
   create(): void {
-    this.perform(async () => {
+    if (this.datasetBusy()) return;
+    this.perform(async action => {
       if (this.manual.passwordProtection) {
         const state = await this.manual.refreshPasswordState();
+        if (!action.current()) return;
         if (state !== 'configured') {
           this.resumeCreate = true;
           this.open(state === 'unavailable' ? 'reset' : 'setup');
           return;
         }
       }
-      await this.manual.prepare();
-      this.open('destination');
+      await this.prepare(action);
     });
   }
 
   pick(): void {
+    if (this.datasetBusy()) return;
     if (this.manual.platform === 'android') {
-      this.perform(async () => { const file = await this.manual.pickNativeFile(); if (file) await this.inspect(file); });
-    } else this.picker().nativeElement.click();
+      this.perform(async action => {
+        const file = await action.own(this.manual.pickNativeFile());
+        if (file && action.current()) await this.inspect(file, action);
+      });
+    } else this.picker()?.nativeElement.click();
   }
 
   select(input: HTMLInputElement): void {
     const file = input.files?.[0];
     input.value = '';
-    if (file) this.perform(() => this.inspect(file));
+    if (file) this.perform(action => this.inspect(file, action));
   }
 
-  private async inspect(file: File): Promise<void> {
+  private async prepare(action: PanelAction): Promise<void> {
+    const prepared = await action.own(this.manual.prepare());
+    if (!action.current()) { this.manual.discardPrepared(prepared.id); return; }
+    this.preparedId = prepared.id;
+    this.open('destination');
+  }
+
+  private async inspect(file: File, action: PanelAction): Promise<void> {
     try {
-      await this.manual.preview(file);
-      this.open('review');
+      this.showReview((await action.own(this.manual.preview(file))).id, action);
     } catch (error) {
+      if (!action.current()) return;
       if (error instanceof DropboxSyncError && (error.code === 'password-required' || error.code === 'wrong-password')) {
+        this.ownsSelection = true;
         this.open('historical');
         if (error.code === 'wrong-password') this.error.set('wrongPassword');
       } else throw error;
@@ -119,18 +152,22 @@ export class ManualBackupPanel {
   }
 
   settings(): void {
+    if (this.busy()) return;
     this.open('settings');
     this.perform(async () => { await this.manual.refreshPasswordState(); });
   }
 
   open(mode: DialogMode): void {
-    if (!this.manual.hostAccess()) return;
+    const dialog = this.dialog()?.nativeElement;
+    if (this.destroyed || !dialog?.isConnected || !this.manual.hostAccess()) return;
     this.clearFields();
     this.error.set(null);
     this.mode.set(mode);
-    const dialog = this.dialog().nativeElement;
-    if (!dialog.open) dialog.showModal();
-    else requestAnimationFrame(() => dialog.querySelector<HTMLElement>('h3')?.focus());
+    if (!dialog.open) {
+      dialog.showModal();
+      this.stopViewportTracking = trackBackupDialogViewport(dialog);
+    }
+    else dialog.querySelector<HTMLElement>('h3')?.focus();
   }
 
   submit(): void {
@@ -139,20 +176,19 @@ export class ManualBackupPanel {
     const password = this.password();
     const confirmation = this.confirmation();
     const current = this.current();
-    this.perform(async () => {
+    this.perform(async action => {
       if (mode === 'historical') {
-        await this.manual.retryPreview(password);
-        this.open('review');
+        this.showReview((await action.own(this.manual.retryPreview(password))).id, action);
       } else {
-        if (mode === 'change') await this.manual.changePassword(current, password, confirmation);
-        else if (mode === 'reset') await this.manual.resetPassword(password, confirmation, true);
-        else await this.manual.setPassword(password, confirmation);
+        if (mode === 'change') await action.own(this.manual.changePassword(current, password, confirmation));
+        else if (mode === 'reset') await action.own(this.manual.resetPassword(password, confirmation, true));
+        else await action.own(this.manual.setPassword(password, confirmation));
+        if (!action.current()) return;
         if (this.resumeCreate) {
           this.resumeCreate = false;
-          await this.manual.prepare();
-          this.open('destination');
+          await this.prepare(action);
         } else {
-          this.close();
+          this.dismissDialog();
           this.status.set('credentialSaved');
         }
       }
@@ -160,29 +196,51 @@ export class ManualBackupPanel {
   }
 
   deliver(destination: 'save' | 'share', id: string): void {
-    this.perform(async () => this.deliveryStatus(await this.manual[destination](id)));
+    this.perform(async action => {
+      const result = await action.own(this.manual[destination](id));
+      if (action.current()) this.deliveryStatus(result);
+    });
   }
 
   restore(id: string, mode: 'merge' | 'replace'): void {
-    this.perform(async () => {
-      await this.manual.restore(id, mode, true);
-      this.close();
+    if (this.datasetBusy()) return;
+    this.perform(async action => {
+      await action.own(this.manual.restore(id, mode, true));
+      if (!action.current()) return;
+      this.dismissDialog();
       this.status.set('restored');
     });
   }
 
   close(): void {
-    if (this.manual.operation()) return;
+    if (this.busy()) return;
     this.dismissDialog();
   }
 
   private dismissDialog(): void {
-    if (this.mode()) this.dialog().nativeElement.close();
+    this.owner++;
+    this.working.set(false);
+    if (this.operationId) this.manual.cancelOperation(this.operationId);
+    this.operationId = undefined;
+    if (!this.destroyed && this.mode()) this.dialog()?.nativeElement.close();
+    this.stopViewportTracking?.();
+    this.stopViewportTracking = undefined;
     this.mode.set(null);
     this.resumeCreate = false;
-    this.manual.dismissRestore();
-    this.manual.discardPrepared();
+    if (this.reviewId) this.manual.dismissRestore(this.reviewId);
+    else if (this.ownsSelection) this.manual.dismissRestore();
+    if (this.preparedId) this.manual.discardPrepared(this.preparedId);
+    this.reviewId = undefined;
+    this.preparedId = undefined;
+    this.ownsSelection = false;
     this.clearFields();
+  }
+
+  private showReview(id: string, action: PanelAction): void {
+    if (!action.current()) { this.manual.dismissRestore(id); return; }
+    this.reviewId = id;
+    this.ownsSelection = false;
+    this.open('review');
   }
 
   size(bytes: number): string {
@@ -203,10 +261,20 @@ export class ManualBackupPanel {
     if (result !== 'cancelled') this.status.set(result === 'saved' ? 'saved' : result === 'download-started' ? 'download' : 'shared');
   }
 
-  private perform(action: () => Promise<void>): void {
+  private perform(action: (owner: PanelAction) => Promise<void>): void {
+    if (this.destroyed || this.busy() || !this.manual.hostAccess()) return;
+    const owner = ++this.owner;
+    const generation = this.manual.accessGeneration();
+    const current = () => !this.destroyed && owner === this.owner && generation === this.manual.accessGeneration();
+    this.working.set(true);
     this.error.set(null);
     this.status.set(null);
-    void action().catch(error => {
+    void action({ current, own: request => { this.operationId = this.manual.operation()?.id; return request; } }).catch(error => {
+      if (!current()) return;
+      if (error instanceof ManualBackupStorageError) {
+        this.error.set(error.code === 'document-permission' ? 'documentPermission' : error.code === 'file-missing' ? 'fileMissing' : 'storage');
+        return;
+      }
       if (!(error instanceof DropboxSyncError)) { this.error.set('failed'); return; }
       switch (error.code) {
         case 'cancelled': break;
@@ -214,11 +282,15 @@ export class ManualBackupPanel {
         case 'permission': this.error.set('locked'); break;
         case 'unsupported-platform': this.error.set('unavailable'); break;
         case 'wrong-password': this.error.set('wrongPassword'); break;
-        case 'local-changed': this.error.set('stale'); break;
+        case 'local-changed': this.dismissDialog(); this.error.set('stale'); break;
         case 'too-large': this.error.set('tooLarge'); break;
         case 'invalid-backup': case 'unsupported-encryption': this.error.set('invalid'); break;
         default: this.error.set('failed');
       }
+    }).finally(() => {
+      if (owner !== this.owner) return;
+      this.operationId = undefined;
+      this.working.set(false);
     });
   }
 }

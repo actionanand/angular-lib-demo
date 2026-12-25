@@ -4,13 +4,17 @@ on:
   push:
     branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression, feature/dropbox-sync-background-transfers, feature/backup-ui-suite]
   pull_request:
-    branches: [upgrade/angular-22]
+    branches: [main, upgrade/angular-22]
     paths:
       - 'projects/dropbox-sync/**'
       - 'projects/backup-core/**'
       - 'projects/manual-backup/**'
+      - 'projects/backup-ui/**'
+      - 'scripts/*backup*'
       - 'scripts/*dropbox*'
       - 'scripts/pack-libraries.mjs'
+      - 'angular.json'
+      - 'tsconfig.json'
       - 'package*.json'
       - '.github/workflows/dropbox-sync-android.yml'
 
@@ -18,6 +22,37 @@ permissions:
   contents: read
 
 jobs:
+  packed-backup-suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run validate
+      - run: npm audit --omit=dev
+      - run: npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
+      - name: Test independent packed Angular applications
+        shell: bash
+        run: |
+          axe_archive=$(npm pack axe-core@4.12.0 --pack-destination "$RUNNER_TEMP" --silent)
+          tar -xOzf "$RUNNER_TEMP/$axe_archive" package/axe.min.js > "$RUNNER_TEMP/axe.min.js"
+          export BACKUP_AXE_PATH="$RUNNER_TEMP/axe.min.js"
+          BACKUP_CAPACITOR_SYNC=1 BACKUP_SCREENSHOTS="$RUNNER_TEMP/backup-screens/zoneless" \
+            npm exec -- node scripts/backup-packed-consumer.mjs dist
+          BACKUP_ANGULAR_VERSION=22.3.3 BACKUP_USE_ZONE=1 BACKUP_SCREENSHOTS="$RUNNER_TEMP/backup-screens/zoned" \
+            npm exec -- node scripts/backup-packed-consumer.mjs dist
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: packed-backup-screens
+          path: ${{ runner.temp }}/backup-screens/
+          if-no-files-found: ignore
+
   android-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 25

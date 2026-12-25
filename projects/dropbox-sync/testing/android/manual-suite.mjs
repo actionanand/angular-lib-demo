@@ -63,3 +63,43 @@ export async function verifyManualCredentialAfterRestart(app) {
     injector.destroy();
   }
 }
+
+export async function exerciseManualMemory(app) {
+  const fixture = registerPlugin('ManualSuiteFixture');
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const surface = canvas.getContext('2d');
+  surface.fillStyle = 'green';
+  surface.fillRect(0, 0, 512, 512);
+  surface.strokeText('Synthetic receipt', 30, 30);
+  const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg'));
+  const random = new Uint8Array(4 * 1024 * 1024);
+  for (let offset = 0; offset < random.length; offset += 65536) crypto.getRandomValues(random.subarray(offset, offset + 65536));
+  const snapshot = new Blob([random, ...Array(Math.ceil(random.length / jpeg.size)).fill(jpeg)]);
+  const adapter = {
+    async snapshot() { return { bytes: snapshot, revision: '1', fingerprint: 'synthetic-media' }; },
+    async preview(bytes) {
+      if (bytes.size !== snapshot.size) throw Error('Invalid media snapshot length');
+      const prefix = new Uint8Array(await bytes.slice(0, random.length).arrayBuffer());
+      if (!prefix.every((value, index) => value === random[index])) throw Error('Invalid round trip of synthetic media');
+      await fixture.memorySample({ stage: 'previewed' });
+      return { summary: 'Synthetic media' };
+    },
+    async applyRestore() {},
+  };
+  const injector = createEnvironmentInjector(provideManualBackup({ appName: 'Synthetic', namespace: 'manual-fixture',
+    filename: () => 'manual-fixture.ards', adapter }), app.injector);
+  try {
+    const manual = injector.get(ManualBackupService);
+    await fixture.memorySample({ stage: 'snapshot' });
+    const prepared = await manual.prepare();
+    await fixture.memorySample({ stage: 'prepared' });
+    const { bytes } = await fixture.preparedBytes({ id: prepared.id, memory: true });
+    const file = new File([Uint8Array.from(atob(bytes), character => character.charCodeAt(0))], 'media.ards');
+    await fixture.memorySample({ stage: 'transferred' });
+    await manual.preview(file);
+  } finally {
+    injector.destroy();
+  }
+}

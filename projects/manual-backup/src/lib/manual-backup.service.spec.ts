@@ -156,3 +156,46 @@ it('reports browser share cancellation separately and reuses the prepared file',
     else Reflect.deleteProperty(navigator, 'canShare');
   }
 });
+
+it('prevents an old save selection from writing after authorization is replaced', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  await manual.setPassword(originalPassword, originalPassword);
+  const prepared = await manual.prepare();
+  const createWritable = vi.fn();
+  let selectLocation!: (handle: { createWritable: typeof createWritable }) => void;
+  const choice = new Promise<{ createWritable: typeof createWritable }>(resolve => { selectLocation = resolve; });
+  const picker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
+  const select = vi.fn(() => choice);
+  Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: select });
+  try {
+    const saving = manual.save(prepared.id);
+    expect(select).toHaveBeenCalled();
+    manual.setHostAccess(false);
+    manual.setHostAccess(true);
+    selectLocation({ createWritable });
+    await expect(saving).rejects.toMatchObject({ code: 'permission' });
+    expect(createWritable).not.toHaveBeenCalled();
+    await expect(manual.save(prepared.id)).rejects.toMatchObject({ code: 'conflict' });
+  } finally {
+    if (picker) Object.defineProperty(window, 'showSaveFilePicker', picker);
+    else Reflect.deleteProperty(window, 'showSaveFilePicker');
+  }
+});
+
+it('keeps the prepared artifact after a document-provider denial', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  await manual.setPassword(originalPassword, originalPassword);
+  const prepared = await manual.prepare();
+  const picker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
+  Object.defineProperty(window, 'showSaveFilePicker', { configurable: true,
+    value: async () => { throw new DOMException('Fixture provider denial', 'NotAllowedError'); },
+  });
+  try {
+    await expect(manual.save(prepared.id)).rejects.toMatchObject({ code: 'document-permission' });
+    expect(manual.hostAccess()).toBe(true);
+    expect(manual.prepared()).toBe(prepared);
+  } finally {
+    if (picker) Object.defineProperty(window, 'showSaveFilePicker', picker);
+    else Reflect.deleteProperty(window, 'showSaveFilePicker');
+  }
+});

@@ -41,6 +41,7 @@ private fun marker(event: String) {
 private val webMarkers = setOf(
     "first_start", "history_recovery_done", "notification_granted", "notification_denied", "negative_done",
     "activity_reattached", "reconnected", "reconnected_preview_done", "reconnected_restore_done",
+    "detached_preview_begin", "detached_preview_end", "detached_restore_dispatched", "detached_restore_end",
     "restore_done", "interop_done", "reset_review_begin", "reset_review_end",
     "reset_confirm_begin", "reset_confirm_end", "cached_state_begin", "cached_state_end", "cached_state_rejected",
     "recovery_asserted", "remote_change_begin", "remote_change_end", "restart_persist_begin", "restart_persist_end",

@@ -138,7 +138,11 @@
   }
 
   <dialog #dialog (cancel)="$event.preventDefault(); requestDismiss()" (close)="onDialogClosed()" [attr.aria-label]="text(reviewTitle())">
-    <h3 tabindex="-1">{{ text(reviewTitle()) }}</h3>
+    <header class="dialog-heading">
+      <h3 tabindex="-1">{{ text(reviewTitle()) }}</h3>
+      <button type="button" class="icon dialog-close" [attr.aria-label]="text('closeProgress')"
+        [disabled]="sync.nativeOperationSubmitted()" (click)="requestDismiss()"><svg lucideX aria-hidden="true"></svg></button>
+    </header>
     @switch (screen()) {
       @case ('settings') {
         @if (hasLocalConnection() && !sync.androidControls().resetPending) {

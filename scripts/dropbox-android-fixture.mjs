@@ -10,6 +10,8 @@ const args = process.argv.slice(2);
 const modern = args.includes('--modern');
 const prepareOnly = args.includes('--prepare-only');
 const manualSuite = args.includes('--manual-suite');
+const manualMemory = args.includes('--manual-memory');
+if (manualMemory && !manualSuite) throw Error('--manual-memory requires --manual-suite');
 const version = JSON.parse(readFileSync(new URL('../projects/dropbox-sync/package.json', import.meta.url), 'utf8')).version;
 const archive = resolve(args.find(arg => !arg.startsWith('--')) ?? `dist/ng-ar-dropbox-sync-${version}.tgz`);
 const coreArchive = join(dirname(archive), 'ng-ar-backup-core-22.0.0.tgz');
@@ -44,11 +46,11 @@ copyFileSync(join(fixture, 'end-to-end.mjs'), join(root, 'end-to-end.mjs'));
 if (manualSuite) {
   copyFileSync(join(fixture, 'manual-suite.mjs'), join(root, 'manual-suite.mjs'));
   edit('end-to-end.mjs', source => source.replace("import '@angular/compiler';",
-    "import '@angular/compiler';\nimport { exerciseManualSuite, verifyManualCredentialAfterRestart } from './manual-suite.mjs';")
+    "import '@angular/compiler';\nimport { exerciseManualSuite, exerciseManualMemory, verifyManualCredentialAfterRestart } from './manual-suite.mjs';")
     .replace('if (session) await afterProcessRestart(sync, session);',
       "if (session) { await verifyManualCredentialAfterRestart(app); await trace('manual_cold_password_pass'); await afterProcessRestart(sync, session); }")
     .replace('else await firstProcess(app, sync);',
-      "else { await trace('manual_suite_begin'); await exerciseManualSuite(app); await trace('manual_suite_pass'); await firstProcess(app, sync); }"));
+      `else { await trace('manual_suite_begin'); await exerciseManualSuite(app); ${manualMemory ? 'await exerciseManualMemory(app);' : ''} await trace('manual_suite_pass'); await firstProcess(app, sync); }`));
 }
 write('package.json', {
   name: 'dropbox-sync-android-fixture', version: '1.0.0', private: true,

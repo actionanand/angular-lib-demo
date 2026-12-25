@@ -1,3 +1,4 @@
+import { trackBackupDialogViewport } from './backup-dialog';
 import { Component, DestroyRef, ElementRef, WritableSignal, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { LucideChevronRight, LucideCloudBackup, LucideLink, LucideRefreshCw,
   LucideSettings, LucideShieldCheck, LucideUnplug, LucideX } from '@lucide/angular';
@@ -43,7 +44,7 @@ export class DropboxSyncPanel {
   readonly offerNotificationPermission = signal(false);
   readonly restoreReport = signal<NativeResults['restore'] | null>(null);
   readonly progressError = signal(false);
-  readonly cloudBusy = computed(() => this.sync.busy() || !this.sync.networkEligible());
+  readonly cloudBusy = computed(() => this.sync.busy() || this.sync.datasetBusy() || !this.sync.networkEligible());
   readonly hasLocalConnection = computed(() => !!this.sync.account() || this.sync.connectionStatus() === 'UNVERIFIED');
   readonly notificationPending = signal(false);
   private notificationSequence = 0;
@@ -755,7 +756,7 @@ export class DropboxSyncPanel {
     const dialog = this.dialog().nativeElement;
     if (!dialog.open) {
       dialog.showModal();
-      this.trackViewport(dialog);
+      this.stopViewportTracking = trackBackupDialogViewport(dialog);
     }
     else requestAnimationFrame(() => {
       if (dialog.open && this.screen() === screen) dialog.querySelector<HTMLElement>('h3')?.focus();
@@ -901,24 +902,6 @@ export class DropboxSyncPanel {
   formatRetry(milliseconds: number): string {
     return new Intl.NumberFormat(this.locale(), { style: 'unit', unit: 'second', unitDisplay: 'long' })
       .format(Math.ceil(milliseconds / 1000));
-  }
-
-  private trackViewport(dialog: HTMLDialogElement): void {
-    const view = dialog.ownerDocument.defaultView;
-    const viewport = view?.visualViewport;
-    if (!view || !viewport) return;
-    const resize = () => {
-      const inset = viewport.scale === 1 ? Math.max(0, view.innerHeight - viewport.height - viewport.offsetTop) : 0;
-      dialog.style.setProperty('--ds-viewport-inset', `${inset}px`);
-    };
-    viewport.addEventListener('resize', resize);
-    viewport.addEventListener('scroll', resize);
-    resize();
-    this.stopViewportTracking = () => {
-      viewport.removeEventListener('resize', resize);
-      viewport.removeEventListener('scroll', resize);
-      dialog.style.removeProperty('--ds-viewport-inset');
-    };
   }
 
   async disconnect(): Promise<void> {

@@ -1,6 +1,8 @@
 package io.ngar.dropboxfixture
 
 import android.util.Base64
+import android.os.Debug
+import android.util.Log
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -17,7 +19,16 @@ class ManualSuiteFixture : Plugin() {
         val id = runCatching { UUID.fromString(call.getString("id")).toString() }.getOrNull()
             ?: return call.reject("Missing synthetic file")
         val file = File(context.cacheDir, "ngar-manual-backups/$id/manual-fixture.ards")
-        if (!file.isFile || file.length() > 8192) return call.reject("Invalid synthetic file")
+        val maximum = if (call.getBoolean("memory") == true) 12 * 1024 * 1024 else 8192
+        if (!file.isFile || file.length() > maximum) return call.reject("Invalid synthetic file")
         call.resolve(JSObject().put("bytes", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)))
+    }
+
+    @PluginMethod
+    fun memorySample(call: PluginCall) {
+        val stage = call.getString("stage")
+        if (stage !in setOf("snapshot", "prepared", "transferred", "previewed")) return call.reject("Unknown memory stage")
+        Log.i("BackupManualMemory", "stage=$stage app_pss_kib=${Debug.getPss()}")
+        call.resolve()
     }
 }

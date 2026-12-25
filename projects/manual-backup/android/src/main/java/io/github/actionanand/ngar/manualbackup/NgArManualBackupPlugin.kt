@@ -20,15 +20,19 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Read current host authorization without capturing an Activity. */
 interface ManualBackupHost {
@@ -40,9 +44,12 @@ class ManualBackupFileProvider : FileProvider()
 @CapacitorPlugin(name = "NgArManualBackup")
 class NgArManualBackupPlugin : Plugin() {
     private data class Prepared(val namespace: String, val generation: String, val file: File, var shared: Boolean = false)
+    private data class DocumentRequest(val call: PluginCall, val namespace: String, val id: String, val generation: String,
+        val callback: String, var cancelled: Boolean = false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prepared = mutableMapOf<String, Prepared>()
-    private var documentRequest: Pair<String, String>? = null
+    private var documentRequest: DocumentRequest? = null
+    private val passwordMutations = Mutex()
 
     @PluginMethod
     fun passwordState(call: PluginCall) = guarded(call) { namespace ->
@@ -59,19 +66,24 @@ class NgArManualBackupPlugin : Plugin() {
     @PluginMethod
     fun password(call: PluginCall) = guarded(call) { namespace ->
         requirePrivateBridge()
+        val generation = authorize(namespace)
         val password = call.getString("password").orEmpty().toCharArray()
         val confirmation = call.getString("confirmation").orEmpty().toCharArray()
         val current = call.getString("current").orEmpty().toCharArray()
         try {
-            val manager = manager(call, namespace)
-            val result = when (call.getString("action")) {
-                "create" -> manager.setPassword(password, confirmation)
-                "change" -> manager.changePassword(current, password, confirmation)
-                "reset" -> manager.resetPassword(password, confirmation, confirmed = call.getBoolean("consent") == true)
-                else -> fail("CONFLICT")
+            passwordMutations.withLock {
+                authorize(namespace, generation)
+                val manager = manager(call, namespace)
+                val result = when (call.getString("action")) {
+                    "create" -> manager.setPassword(password, confirmation)
+                    "change" -> manager.changePassword(current, password, confirmation)
+                    "reset" -> manager.resetPassword(password, confirmation, confirmed = call.getBoolean("consent") == true)
+                    else -> fail("CONFLICT")
+                }
+                // Maven owns its internal credential lock and write. A success means it committed.
+                result.value()
+                call.resolve()
             }
-            result.value()
-            call.resolve()
         } finally {
             password.fill('\u0000')
             current.fill('\u0000')
@@ -87,24 +99,31 @@ class NgArManualBackupPlugin : Plugin() {
         if (filename.length !in 1..180 || filename.any { it == '/' || it == '\\' || it.isISOControl() } ||
             filename.all { it == '.' }) fail("CONFLICT")
         val input = readBridgeBytes(call, "maxDecodedBackupBytes")
-        val encoded = try { manager(call, namespace).encode(input).value() } finally { input.fill(0) }
+        val encoded = try {
+            authorize(namespace, generation)
+            manager(call, namespace).encode(input).value()
+        } finally { input.fill(0) }
+        var staging: File? = null
         try {
-            authorize(namespace)
+            authorize(namespace, generation)
             val id = UUID.randomUUID().toString()
             val file = withContext(Dispatchers.IO) {
                 val directory = backupDirectory()
                 val cutoff = System.currentTimeMillis() - SHARE_TTL_MILLIS
                 directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
                 val owner = File(directory, id)
-                check(owner.mkdir())
-                File(owner, filename).also {
-                    try { it.writeBytes(encoded) } catch (error: IOException) { owner.deleteRecursively(); throw error }
-                }
+                if (!owner.mkdir()) fail("STORAGE")
+                staging = owner
+                File(owner, filename).also { it.writeBytes(encoded) }
             }
-            try { authorize(namespace, generation) } catch (error: BackupFailure) { file.delete(); throw error }
+            authorize(namespace, generation)
             prepared[id] = Prepared(namespace, generation, file)
+            staging = null
             call.resolve(JSObject().put("id", id).put("size", file.length()))
-        } finally { encoded.fill(0) }
+        } finally {
+            encoded.fill(0)
+            staging?.let { directory -> withContext(NonCancellable + Dispatchers.IO) { removeCache(directory) } }
+        }
     }
 
     @PluginMethod
@@ -113,7 +132,10 @@ class NgArManualBackupPlugin : Plugin() {
         val generation = authorize(namespace)
         val stored = readBridgeBytes(call, "maximumBytes")
         val password = call.getString("password")?.toCharArray()
-        val result = try { manager(call, namespace).decodeForRestore(stored, password) } finally {
+        val result = try {
+            authorize(namespace, generation)
+            manager(call, namespace).decodeForRestore(stored, password)
+        } finally {
             stored.fill(0)
             password?.fill('\u0000')
         }
@@ -139,7 +161,7 @@ class NgArManualBackupPlugin : Plugin() {
 
     @ActivityCallback
     private fun picked(call: PluginCall?, result: ActivityResult) {
-        val generation = endDocumentRequest(call) ?: return
+        val generation = endDocumentRequest(call, "picked") ?: return
         if (call == null) return
         guarded(call) { namespace ->
             authorize(namespace, generation)
@@ -186,7 +208,7 @@ class NgArManualBackupPlugin : Plugin() {
 
     @ActivityCallback
     private fun saved(call: PluginCall?, result: ActivityResult) {
-        val generation = endDocumentRequest(call) ?: return
+        val generation = endDocumentRequest(call, "saved") ?: return
         if (call == null) return
         guarded(call) { namespace ->
             authorize(namespace, generation)
@@ -195,9 +217,10 @@ class NgArManualBackupPlugin : Plugin() {
             val file = preparedFile(call, namespace).file
             withContext(Dispatchers.IO) {
                 authorize(namespace, generation)
-                context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-                    file.inputStream().use { input -> input.copyTo(output) }
-                } ?: fail("STORAGE")
+                file.inputStream().use { input ->
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { output -> input.copyTo(output) }
+                        ?: fail("STORAGE")
+                }
             }
             call.resolve(JSObject().put("delivery", "saved"))
         }
@@ -209,7 +232,7 @@ class NgArManualBackupPlugin : Plugin() {
         val file = entry.file
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.ngar.manualbackup.files", file)
         val current = activity ?: fail("STORAGE")
-        authorize(namespace)
+        authorize(namespace, entry.generation)
         current.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "application/octet-stream"
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -226,9 +249,23 @@ class NgArManualBackupPlugin : Plugin() {
             val id = call.getString("id")
             if (id != null && prepared[id]?.namespace == call.getString("namespace")) {
                 val entry = prepared.remove(id)
-                if (entry != null && !entry.shared) withContext(Dispatchers.IO) { entry.file.parentFile?.deleteRecursively() }
+                if (entry != null && !entry.shared) withContext(Dispatchers.IO) { entry.file.parentFile?.let(::removeCache) }
             }
             // A file already granted to a recipient remains available until bounded cache cleanup.
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun cancelDocument(call: PluginCall) {
+        scope.launch {
+            val pending = documentRequest
+            if (pending != null && !pending.cancelled && pending.id == call.getString("requestId") &&
+                pending.namespace == call.getString("namespace")) {
+                // Keep the slot until Android returns so a late result cannot settle a newer call.
+                pending.cancelled = true
+                pending.call.reject("Manual document request cancelled", "CANCELLED")
+            }
             call.resolve()
         }
     }
@@ -236,28 +273,45 @@ class NgArManualBackupPlugin : Plugin() {
     private fun beginDocumentRequest(call: PluginCall, generation: String, intent: Intent, callback: String) {
         if (documentRequest != null) fail("BUSY")
         if (activity == null) fail("STORAGE")
-        documentRequest = call.callbackId to generation
+        val namespace = call.getString("namespace") ?: fail("PERMISSION")
+        val id = call.getString("requestId") ?: fail("CONFLICT")
+        documentRequest = DocumentRequest(call, namespace, id, generation, callback)
         try { startActivityForResult(call, intent, callback) } catch (error: RuntimeException) {
             documentRequest = null
             throw error
         }
     }
 
-    private fun endDocumentRequest(call: PluginCall?): String? {
+    private fun endDocumentRequest(call: PluginCall?, callback: String): String? {
         val request = documentRequest
-        if (call != null && request?.first != call.callbackId) return null
+        if (request?.callback == callback && request.cancelled) {
+            documentRequest = null
+            return null
+        }
+        if (call == null) return null
+        if (request?.callback != callback || request.call.callbackId != call.callbackId) {
+            if (bridge.getSavedCall(call.callbackId) != null) call.reject("Manual document request expired", "CANCELLED")
+            return null
+        }
         documentRequest = null
-        return request?.second
+        return request.generation
     }
 
     private fun preparedFile(call: PluginCall, namespace: String): Prepared {
         val generation = authorize(namespace)
-        return prepared[call.getString("id")]?.takeIf {
-            it.namespace == namespace && it.generation == generation && it.file.isFile
-        } ?: fail("CONFLICT")
+        val entry = prepared[call.getString("id")]?.takeIf { it.namespace == namespace && it.generation == generation }
+            ?: fail("CONFLICT")
+        if (!entry.file.isFile) fail("FILE_MISSING")
+        return entry
     }
 
-    private fun backupDirectory() = File(context.cacheDir, "ngar-manual-backups").apply { mkdirs() }
+    private fun backupDirectory() = File(context.cacheDir, "ngar-manual-backups").apply {
+        if (!isDirectory && !mkdirs() && !isDirectory) fail("STORAGE")
+    }
+
+    private fun removeCache(directory: File) {
+        try { directory.deleteRecursively() } catch (_: SecurityException) { /* System cache eviction can retry. */ }
+    }
 
     private fun manager(call: PluginCall, namespace: String): ManualBackupPasswordManager {
         val policy = call.getObject("passwordPolicy") ?: JSObject()
@@ -318,7 +372,9 @@ class NgArManualBackupPlugin : Plugin() {
             } catch (error: BackupFailure) {
                 call.reject("Manual backup failed", error.code)
             } catch (_: SecurityException) {
-                call.reject("Manual backup access denied", "PERMISSION")
+                call.reject("Manual backup document access denied", "DOCUMENT_PERMISSION")
+            } catch (_: FileNotFoundException) {
+                call.reject("Manual backup file missing", "FILE_MISSING")
             } catch (_: IOException) {
                 call.reject("Manual backup file unavailable", "STORAGE")
             } catch (_: android.content.ActivityNotFoundException) {
@@ -335,8 +391,12 @@ class NgArManualBackupPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        documentRequest?.takeUnless { it.cancelled }?.call?.reject("Manual document request interrupted", "CANCELLED")
+        documentRequest = null
+        val unshared = prepared.values.filterNot { it.shared }.mapNotNull { it.file.parentFile }
         prepared.clear()
         scope.cancel()
+        CoroutineScope(Dispatchers.IO).launch { unshared.forEach(::removeCache) }
         super.handleOnDestroy()
     }
 

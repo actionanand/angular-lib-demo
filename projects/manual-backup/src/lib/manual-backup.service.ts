@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Injectable, InjectionToken, Provider, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, Provider, computed, inject, signal } from '@angular/core';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   BACKUP_DATASET_GATE, BackupDataAdapter, BackupPasswordPolicy, DropboxSyncError, RestoreReview,
@@ -35,6 +35,9 @@ export interface PreparedManualBackup {
 }
 
 export type ManualDelivery = 'saved' | 'download-started' | 'share-opened' | 'cancelled';
+export class ManualBackupStorageError extends Error {
+  constructor(readonly code: 'document-permission' | 'file-missing' | 'storage') { super(code); }
+}
 export type ManualPasswordState = 'not-configured' | 'configured' | 'unavailable';
 export type ManualRestoreReview = RestoreReview & { readonly id: string; readonly filename: string };
 
@@ -53,8 +56,9 @@ interface NativeManualPlugin {
     confirmation: string; current?: string; consent?: true }): Promise<void>;
   prepare(options: NativeConfiguration & { bytes: string; filename: string }): Promise<{ id: string; size: number }>;
   decode(options: NativeConfiguration & { bytes: string; password?: string }): Promise<{ bytes: string }>;
-  pick(options: NativeConfiguration): Promise<{ bytes?: string; filename?: string }>;
-  save(options: { namespace: string; id: string }): Promise<{ delivery: ManualDelivery }>;
+  pick(options: NativeConfiguration & { requestId: string }): Promise<{ bytes?: string; filename?: string }>;
+  save(options: { namespace: string; id: string; requestId: string }): Promise<{ delivery: ManualDelivery }>;
+  cancelDocument(options: { namespace: string; requestId: string }): Promise<void>;
   share(options: { namespace: string; id: string }): Promise<{ delivery: ManualDelivery }>;
   release(options: { namespace: string; id: string }): Promise<void>;
 }
@@ -81,11 +85,14 @@ export class ManualBackupService {
   private readonly reviewState = signal<ManualRestoreReview | null>(null);
   private readonly operationState = signal<{ id: string; type: string; canCancel: boolean } | null>(null);
   private readonly accessState = signal(true);
+  private readonly generation = signal(0);
   private readonly passwordState = signal<ManualPasswordState>('not-configured');
   readonly prepared = this.preparedState.asReadonly();
   readonly review = this.reviewState.asReadonly();
   readonly operation = this.operationState.asReadonly();
   readonly hostAccess = this.accessState.asReadonly();
+  readonly accessGeneration = this.generation.asReadonly();
+  readonly datasetBusy = computed(() => this.gate.busy(this.config.adapter) || !!this.config.datasetBusy?.());
   readonly credentialState = this.passwordState.asReadonly();
   readonly platform = !this.document.defaultView ? 'server' : Capacitor.getPlatform();
   readonly passwordProtection = this.config.passwordProtection ?? true;
@@ -95,15 +102,16 @@ export class ManualBackupService {
   private readonly extension = (this.config.extension ?? 'ards').replace(/^\./, '');
   private readonly prefix = this.config.prefix ?? 'Backup';
   private credential?: string;
-  private generation = 0;
+  private preparation = 0;
+  private preparedGeneration?: number;
   private selectionGeneration = 0;
   private controller?: AbortController;
   private preparedFile?: File;
-  private selectedFile?: File;
-  private reviewed?: { id: string; bytes: Blob; revision: string };
+  private selectedFile?: { file: File; generation: number };
+  private reviewed?: { id: string; bytes: Blob; revision: string; generation: number };
 
   constructor() {
-    if (!/^[\w-]+$/.test(this.config.namespace) || !/^[\w-]+$/.test(this.prefix) || !/^[a-z0-9]{1,16}$/i.test(this.extension)) {
+    if (!/^[\w-]{1,64}$/.test(this.config.namespace) || !/^[\w-]+$/.test(this.prefix) || !/^[a-z0-9]{1,16}$/i.test(this.extension)) {
       throw new DropboxSyncError('configuration');
     }
     inject(DestroyRef).onDestroy(() => this.setHostAccess(false));
@@ -112,8 +120,9 @@ export class ManualBackupService {
   setHostAccess(allowed: boolean): void {
     this.accessState.set(allowed);
     if (allowed) return;
-    this.generation++;
-    if (this.operation()?.canCancel) this.controller?.abort();
+    this.generation.update(value => value + 1);
+    const operation = this.operation();
+    if (operation?.canCancel) this.cancelOperation(operation.id);
     this.credential = undefined;
     this.passwordState.set('not-configured');
     this.discardPrepared();
@@ -123,13 +132,16 @@ export class ManualBackupService {
   cancelOperation(id: string): boolean {
     const operation = this.operation();
     if (!operation?.canCancel || operation.id !== id) return false;
-    this.controller?.abort();
+    if (operation.type !== 'save') this.controller?.abort();
+    if (this.platform === 'android' && (operation.type === 'select' || operation.type === 'save')) {
+      void native.cancelDocument({ namespace: this.config.namespace, requestId: id }).catch(() => undefined);
+    }
     return true;
   }
 
   async refreshPasswordState(): Promise<ManualPasswordState> {
     this.assertAccess();
-    const generation = this.generation;
+    const generation = this.generation();
     const state = this.platform === 'android' ? (await this.nativeCall(() => native.passwordState(this.nativeOptions()))).state
       : this.credential ? 'configured' : 'not-configured';
     this.assertAccess(generation);
@@ -157,6 +169,7 @@ export class ManualBackupService {
   prepare(): Promise<PreparedManualBackup> {
     return this.run('prepare', async (signal, generation) => {
       this.discardPrepared();
+      const preparation = this.preparation;
       if (this.platform === 'web' && this.passwordProtection && !this.credential) {
         throw new DropboxSyncError('password-required');
       }
@@ -177,7 +190,7 @@ export class ManualBackupService {
         const result = await this.nativeCall(() => native.prepare({ ...this.nativeOptions(), bytes, filename }));
         id = result.id;
         size = result.size;
-        if (signal.aborted || generation !== this.generation) {
+        if (signal.aborted || generation !== this.generation() || preparation !== this.preparation) {
           void native.release({ namespace: this.config.namespace, id }).catch(() => undefined);
           throw new DropboxSyncError('cancelled');
         }
@@ -186,18 +199,24 @@ export class ManualBackupService {
         const bytes = await encodeBackup(snapshot.bytes, this.storedLimit, this.decodedLimit,
           this.passwordProtection ? this.credential : undefined, this.compressionEnabled, signal);
         signal.throwIfAborted();
+        this.assertAccess(generation);
+        if (preparation !== this.preparation) throw new DropboxSyncError('cancelled');
         id = crypto.randomUUID();
         size = bytes.size;
         this.preparedFile = new File([bytes], filename, { type: 'application/octet-stream' });
       }
       const prepared = { id, filename, size, encrypted: this.passwordProtection, compressed: this.compressionEnabled };
+      this.preparedGeneration = generation;
       this.preparedState.set(prepared);
       return prepared;
     });
   }
 
   discardPrepared(id = this.prepared()?.id): void {
+    if (id === undefined) { this.preparation++; return; }
     if (!id || id !== this.prepared()?.id) return;
+    this.preparation++;
+    this.preparedGeneration = undefined;
     this.preparedState.set(null);
     this.preparedFile = undefined;
     if (this.platform === 'android') void native.release({ namespace: this.config.namespace, id }).catch(() => undefined);
@@ -212,9 +231,9 @@ export class ManualBackupService {
 
   save(id: string): Promise<ManualDelivery> {
     if (this.config.saveEnabled === false) return Promise.reject(new DropboxSyncError('permission'));
-    return this.run('save', async (signal, generation) => {
+    return this.run('save', async (signal, generation, requestId) => {
       this.requirePrepared(id);
-      if (this.platform === 'android') return (await this.nativeCall(() => native.save({ namespace: this.config.namespace, id }))).delivery;
+      if (this.platform === 'android') return (await this.nativeCall(() => native.save({ namespace: this.config.namespace, id, requestId }))).delivery;
       const browser: FileSaveWindow | null = this.document.defaultView;
       const file = this.preparedFile;
       if (!browser || !file) throw new DropboxSyncError('invalid-backup');
@@ -230,6 +249,7 @@ export class ManualBackupService {
             this.requirePrepared(id);
             await output.write(file);
             this.assertAccess(generation);
+            this.requirePrepared(id);
             await output.close();
           } catch (error) {
             await output.abort().catch(() => undefined);
@@ -238,7 +258,7 @@ export class ManualBackupService {
           return 'saved';
         } catch (error) {
           if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
-          if (!(error instanceof DOMException) || error.name !== 'NotSupportedError') throw error;
+          if (!(error instanceof DOMException) || error.name !== 'NotSupportedError') throw this.documentError(error);
         }
       }
       this.assertAccess(generation);
@@ -265,15 +285,16 @@ export class ManualBackupService {
         return 'share-opened';
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
-        throw error;
+        throw this.documentError(error);
       }
     });
   }
 
   pickNativeFile(): Promise<File | undefined> {
-    return this.run('select', async (_signal, generation) => {
+    return this.run('select', async (signal, generation, requestId) => {
       if (this.platform !== 'android') throw new DropboxSyncError('unsupported-platform');
-      const picked = await this.nativeCall(() => native.pick(this.nativeOptions()));
+      const picked = await this.nativeCall(() => native.pick({ ...this.nativeOptions(), requestId }));
+      signal.throwIfAborted();
       this.assertAccess(generation);
       return picked.bytes === undefined ? undefined : new File([fromBase64(picked.bytes)], picked.filename ?? 'Backup');
     });
@@ -284,23 +305,30 @@ export class ManualBackupService {
       this.dismissRestore();
       const selection = this.selectionGeneration;
       if (file.size > this.storedLimit) throw new DropboxSyncError('too-large');
-      this.selectedFile = file;
       const snapshot = await this.config.adapter.snapshot(signal);
       const ext = file.name.split('.').pop()?.toLowerCase();
       const legacy = (this.config.legacyExtensions ?? []).some(value => value.replace(/^\./, '').toLowerCase() === ext);
       const protectedFile = await isProtectedBackup(file);
       const originalPassword = password ?? (protectedFile ? this.credential : undefined);
-      const legacyPayload = !protectedFile && legacy ? await this.config.legacyDecode?.(file, password, signal) : undefined;
-      let payload = legacyPayload;
-      if (!payload) {
-        if (this.platform === 'android') {
-          const bytes = await toBase64(file);
-          signal.throwIfAborted();
-          const result = await this.nativeCall(() => native.decode({ ...this.nativeOptions(), bytes, password }));
-          payload = new Blob([fromBase64(result.bytes)]);
-        } else {
-          payload = await openBackup(file, this.storedLimit, originalPassword, false, signal, this.decodedLimit);
+      let payload: Blob | undefined;
+      try {
+        payload = !protectedFile && legacy ? await this.config.legacyDecode?.(file, password, signal) : undefined;
+        if (!payload) {
+          if (this.platform === 'android') {
+            const bytes = await toBase64(file);
+            signal.throwIfAborted();
+            const result = await this.nativeCall(() => native.decode({ ...this.nativeOptions(), bytes, password }));
+            payload = new Blob([fromBase64(result.bytes)]);
+          } else {
+            payload = await openBackup(file, this.storedLimit, originalPassword, false, signal, this.decodedLimit);
+          }
         }
+      } catch (error) {
+        if (selection === this.selectionGeneration && generation === this.generation() && !signal.aborted &&
+            error instanceof DropboxSyncError && (error.code === 'password-required' || error.code === 'wrong-password')) {
+          this.selectedFile = { file, generation };
+        }
+        throw error;
       }
       if (payload.size > this.decodedLimit) throw new DropboxSyncError('too-large');
       signal.throwIfAborted();
@@ -309,7 +337,7 @@ export class ManualBackupService {
       signal.throwIfAborted();
       if (selection !== this.selectionGeneration) throw new DropboxSyncError('cancelled');
       const id = crypto.randomUUID();
-      this.reviewed = { id, bytes: payload, revision: snapshot.revision };
+      this.reviewed = { id, bytes: payload, revision: snapshot.revision, generation };
       const review = { ...result, id, filename: file.name };
       this.reviewState.set(review);
       return review;
@@ -317,10 +345,12 @@ export class ManualBackupService {
   }
 
   retryPreview(password: string): Promise<ManualRestoreReview> {
-    return this.selectedFile ? this.preview(this.selectedFile, password) : Promise.reject(new DropboxSyncError('conflict'));
+    const selected = this.selectedFile;
+    return selected?.generation === this.generation() ? this.preview(selected.file, password) : Promise.reject(new DropboxSyncError('conflict'));
   }
 
-  dismissRestore(): void {
+  dismissRestore(id?: string): void {
+    if (id !== undefined && this.reviewed?.id !== id) return;
     this.selectionGeneration++;
     this.selectedFile = undefined;
     this.reviewed = undefined;
@@ -331,7 +361,7 @@ export class ManualBackupService {
     return this.run('restore', async (signal, generation) => {
       const review = this.review();
       const ticket = this.reviewed;
-      if (consent !== true || (mode !== 'replace' && mode !== 'merge') || !review || ticket?.id !== id ||
+      if (consent !== true || (mode !== 'replace' && mode !== 'merge') || !review || ticket?.id !== id || ticket.generation !== generation ||
           (mode === 'replace' ? review.canReplace === false : review.canMerge !== true)) {
         throw new DropboxSyncError('conflict');
       }
@@ -346,6 +376,7 @@ export class ManualBackupService {
       this.dismissRestore();
       this.operationState.update(operation => operation ? { ...operation, canCancel: false } : null);
       await this.config.adapter.applyRestore(ticket.bytes, mode, ticket.revision, signal);
+      if (mode === 'replace' && generation === this.generation()) this.discardPrepared();
     });
   }
 
@@ -363,13 +394,12 @@ export class ManualBackupService {
         if (action === 'change' && (!this.credential || this.credential !== current)) throw new DropboxSyncError('wrong-password');
         this.credential = password;
       }
-      this.assertAccess(generation);
-      this.passwordState.set('configured');
+      if (generation === this.generation() && this.hostAccess()) this.passwordState.set('configured');
     });
   }
 
   private requirePrepared(id: string): void {
-    if (this.prepared()?.id !== id) throw new DropboxSyncError('conflict');
+    if (this.prepared()?.id !== id || this.preparedGeneration !== this.generation()) throw new DropboxSyncError('conflict');
   }
 
   private limit(value?: number): number {
@@ -378,30 +408,40 @@ export class ManualBackupService {
     return limit;
   }
 
-  private assertAccess(generation = this.generation): void {
-    if (!this.hostAccess() || generation !== this.generation) throw new DropboxSyncError('permission');
+  private assertAccess(generation = this.generation()): void {
+    if (!this.hostAccess() || generation !== this.generation()) throw new DropboxSyncError('permission');
     if (this.platform !== 'web' && (this.platform !== 'android' || !Capacitor.isPluginAvailable('NgArManualBackup'))) {
       throw new DropboxSyncError('unsupported-platform');
     }
   }
 
-  private async run<T>(type: string, work: (signal: AbortSignal, generation: number) => Promise<T>): Promise<T> {
+  private async run<T>(type: string, work: (signal: AbortSignal, generation: number, id: string) => Promise<T>): Promise<T> {
     this.assertAccess();
-    if (this.controller || this.config.datasetBusy?.()) throw new DropboxSyncError('busy');
-    const release = this.gate.acquire(this.config.adapter);
+    const usesDataset = type === 'prepare' || type === 'preview' || type === 'restore';
+    if (this.controller || (usesDataset && this.datasetBusy())) throw new DropboxSyncError('busy');
+    const release = usesDataset ? this.gate.acquire(this.config.adapter) : undefined;
     const controller = new AbortController();
     this.controller = controller;
-    this.operationState.set({ id: crypto.randomUUID(), type, canCancel: !['save', 'share', 'select'].includes(type) });
+    const id = crypto.randomUUID();
+    const canCancel = type !== 'share' && (type !== 'save' || this.platform === 'android');
+    this.operationState.set({ id, type, canCancel });
     try {
-      return await work(controller.signal, this.generation);
+      return await work(controller.signal, this.generation(), id);
     } catch (error) {
       if (controller.signal.aborted) throw new DropboxSyncError('cancelled');
       throw error;
     } finally {
       this.controller = undefined;
       this.operationState.set(null);
-      release();
+      release?.();
     }
+  }
+
+  private documentError(error: unknown): unknown {
+    if (!(error instanceof DOMException)) return error;
+    if (error.name === 'NotFoundError') return new ManualBackupStorageError('file-missing');
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') return new ManualBackupStorageError('document-permission');
+    return new ManualBackupStorageError('storage');
   }
 
   private nativeOptions(): NativeConfiguration {
@@ -413,6 +453,10 @@ export class ManualBackupService {
     try { return await call(); } catch (error) {
       const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
       switch (code) {
+        case 'DOCUMENT_PERMISSION': throw new ManualBackupStorageError('document-permission');
+        case 'FILE_MISSING': throw new ManualBackupStorageError('file-missing');
+        case 'STORAGE': throw new ManualBackupStorageError('storage');
+        case 'CANCELLED': throw new DropboxSyncError('cancelled');
         case 'SETUP_REQUIRED': case 'MISSING_PASSWORD': case 'PASSWORD_REQUIRED': throw new DropboxSyncError('password-required');
         case 'INCORRECT_PASSWORD_OR_TAMPERED': case 'CURRENT_PASSWORD_INCORRECT':
         case 'SAVED_PASSWORD_UNAVAILABLE': throw new DropboxSyncError('wrong-password');
