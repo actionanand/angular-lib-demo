@@ -4,6 +4,7 @@
   "lib": {
     "entryFile": "src/public-api.ts"
   },
+  "allowedNonPeerDependencies": ["@ng-ar/backup-core"],
   "assets": [
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",

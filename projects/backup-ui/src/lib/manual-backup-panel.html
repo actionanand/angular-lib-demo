@@ -1,0 +1,126 @@
+<section class="card" [attr.aria-label]="text('title')">
+  <header>
+    <div>
+      <h2>{{ text('title') }}</h2>
+      <p class="muted">{{ text(manual.hostAccess() ? 'offline' : 'locked') }}</p>
+    </div>
+    <button type="button" class="icon" [attr.aria-label]="text('settings')" [title]="text('settings')"
+      [disabled]="!!manual.operation() || !manual.hostAccess()" (click)="settings()">
+      <svg lucideSettings aria-hidden="true"></svg>
+    </button>
+  </header>
+  <p>{{ text(manual.passwordProtection ? 'protected' : 'unprotected') }}</p>
+  <div class="actions">
+    <button type="button" class="primary" [disabled]="!!manual.operation() || !manual.hostAccess()" (click)="create()">
+      <svg lucideArchive aria-hidden="true"></svg>{{ text('create') }}
+    </button>
+    <button type="button" [disabled]="!!manual.operation() || !manual.hostAccess()" (click)="pick()">
+      <svg lucideFileUp aria-hidden="true"></svg>{{ text('restore') }}
+    </button>
+    <input #picker type="file" hidden (change)="select(picker)" />
+  </div>
+  @if (manual.operation(); as operation) {
+    <div class="progress" role="status">
+      <span>{{ text('working') }}</span><progress [attr.aria-label]="text('working')"></progress>
+      @if (operation.canCancel) { <button type="button" (click)="manual.cancelOperation(operation.id)">{{ text('cancel') }}</button> }
+    </div>
+  }
+  @if (!mode() && status(); as message) { <p role="status">{{ text(message) }}</p> }
+  @if (!mode() && error(); as message) { <p role="alert" class="danger">{{ text(message) }}</p> }
+</section>
+
+<dialog #dialog [attr.aria-label]="text(title())" (cancel)="$event.preventDefault(); close()">
+  <header>
+    <h3 tabindex="-1">{{ text(title()) }}</h3>
+    <button type="button" class="icon" [disabled]="!!manual.operation()" [attr.aria-label]="text('close')"
+      [title]="text('close')" (click)="close()"><svg lucideX aria-hidden="true"></svg></button>
+  </header>
+  <section class="dialog-content">
+    @switch (mode()) {
+      @case ('settings') {
+        <p>{{ text(manual.passwordProtection ? 'protected' : 'unprotected') }}</p>
+        @if (manual.passwordProtection) {
+          <div class="actions vertical">
+            @if (manual.credentialState() === 'not-configured') {
+              <button type="button" [disabled]="!!manual.operation()" (click)="open('setup')">{{ text('setup') }}</button>
+            }
+            @if (manual.credentialState() === 'configured') {
+              <button type="button" [disabled]="!!manual.operation()" (click)="open('change')">{{ text('change') }}</button>
+            }
+            @if (manual.credentialState() !== 'not-configured') {
+              <button type="button" class="danger" [disabled]="!!manual.operation()" (click)="open('reset')">{{ text('reset') }}</button>
+            }
+          </div>
+        }
+      }
+      @case ('destination') {
+        @if (manual.prepared(); as backup) {
+          <p class="filename">{{ backup.filename }}</p>
+          <p class="muted">{{ size(backup.size) }} · {{ text(backup.encrypted ? 'protected' : 'unprotected') }}
+            @if (backup.compressed) { · {{ text('compressed') }} }
+          </p>
+          <div class="actions">
+            @if (manual.config.saveEnabled !== false) {
+              <button type="button" class="primary" [disabled]="!!manual.operation()" (click)="deliver('save', backup.id)">
+                <svg lucideDownload aria-hidden="true"></svg>{{ text('save') }}
+              </button>
+            }
+            @if (manual.canShare()) {
+              <button type="button" [disabled]="!!manual.operation()" (click)="deliver('share', backup.id)">
+                <svg lucideShare2 aria-hidden="true"></svg>{{ text('share') }}
+              </button>
+            }
+          </div>
+          @if (manual.config.shareEnabled !== false && !manual.canShare()) { <p class="muted">{{ text('shareUnavailable') }}</p> }
+        }
+      }
+      @case ('review') {
+        @if (manual.review(); as review) {
+          <p class="filename">{{ review.filename }}</p>
+          <p>{{ review.summary }}</p>
+          @if (review.details?.length) { <ul>@for (detail of review.details; track $index) { <li>{{ detail }}</li> }</ul> }
+          <p class="muted">{{ text('confirmNote') }}</p>
+          <div class="actions">
+            @if (review.canMerge) {
+              <button type="button" [disabled]="!!manual.operation()" (click)="restore(review.id, 'merge')">{{ text('merge') }}</button>
+            }
+            @if (review.canReplace !== false) {
+              <button type="button" class="destructive" [disabled]="!!manual.operation()" (click)="restore(review.id, 'replace')">{{ text('replace') }}</button>
+            }
+          </div>
+        }
+      }
+      @default {
+        @if (mode() === 'reset') {
+          <p>{{ text('resetNote') }}</p>
+          <label class="check"><input type="checkbox" [checked]="consent()" (change)="consent.set($event.target.checked)" />{{ text('resetConsent') }}</label>
+        }
+        @if (mode() === 'change') {
+          <ng-ar-backup-password-field [label]="text('current')" [value]="current()" [visible]="showCurrent()"
+            [visibilityLabel]="text(showCurrent() ? 'hide' : 'show')" (changed)="current.set($event)"
+            (visibility)="showCurrent.update(value => !value)" />
+        }
+        <ng-ar-backup-password-field [label]="text(newPassword() ? 'next' : 'password')" [value]="password()"
+          [visible]="showPassword()" [autocomplete]="newPassword() ? 'new-password' : 'current-password'"
+          [visibilityLabel]="text(showPassword() ? 'hide' : 'show')" (changed)="password.set($event)"
+          (visibility)="showPassword.update(value => !value)" />
+        @if (newPassword()) {
+          <ng-ar-backup-password-field [label]="text('confirmation')" [value]="confirmation()"
+            autocomplete="new-password" [visible]="showConfirmation()" [visibilityLabel]="text(showConfirmation() ? 'hide' : 'show')"
+            (changed)="confirmation.set($event)" (visibility)="showConfirmation.update(value => !value)" />
+          <ng-ar-backup-password-rules [rules]="passwordRows()" [metLabel]="text('met')" />
+          @if (confirmation() && password() !== confirmation()) { <p role="status">{{ text('passwordMismatch') }}</p> }
+        }
+        <button type="button" class="primary" [disabled]="!canSubmit()" (click)="submit()">{{ text('continue') }}</button>
+      }
+    }
+    @if (manual.operation(); as operation) {
+      <div class="progress" role="status">
+        <span>{{ text('working') }}</span><progress [attr.aria-label]="text('working')"></progress>
+        @if (operation.canCancel) { <button type="button" (click)="manual.cancelOperation(operation.id)">{{ text('cancel') }}</button> }
+      </div>
+    }
+    @if (status(); as message) { <p role="status">{{ text(message) }}</p> }
+    @if (error(); as message) { <p role="alert" class="danger">{{ text(message) }}</p> }
+  </section>
+</dialog>

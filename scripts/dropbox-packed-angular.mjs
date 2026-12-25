@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, createReadStream, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const npm = process.env.npm_execpath;
@@ -12,13 +12,17 @@ const angular = process.env.DROPBOX_ANGULAR_VERSION ?? '22.0.0';
 const zoned = process.env.DROPBOX_USE_ZONE === '1';
 const version = JSON.parse(readFileSync(new URL('../projects/dropbox-sync/package.json', import.meta.url), 'utf8')).version;
 const root = mkdtempSync(join(tmpdir(), 'ng-ar-dropbox-angular-'));
-copyFileSync(resolve(process.argv[2] ?? `dist/ng-ar-dropbox-sync-${version}.tgz`), join(root, 'candidate.tgz'));
+const archive = resolve(process.argv[2] ?? `dist/ng-ar-dropbox-sync-${version}.tgz`);
+const coreArchive = join(dirname(archive), 'ng-ar-backup-core-22.0.0.tgz');
+copyFileSync(archive, join(root, 'candidate.tgz'));
+if (existsSync(coreArchive)) copyFileSync(coreArchive, join(root, 'backup-core.tgz'));
 writeFileSync(join(root, 'package.json'), JSON.stringify({
   private: true, type: 'module', dependencies: {
     '@angular/common': angular, '@angular/compiler': angular, '@angular/core': angular,
     '@angular/platform-browser': angular, '@capacitor/core': '8.7.1', '@lucide/angular': '1.91.0',
     ...(zoned ? { 'zone.js': '0.16.0' } : {}),
     '@ng-ar/dropbox-sync': 'file:candidate.tgz', esbuild: '0.28.2', rxjs: '7.8.2', tslib: '2.9.1',
+    ...(existsSync(coreArchive) ? { '@ng-ar/backup-core': 'file:backup-core.tgz' } : {}),
   },
 }));
 writeFileSync(join(root, 'index.html'), '<!doctype html><html lang="en"><title>Independent Angular 22.0.0 consumer</title><script type="module" src="/bundle.js"></script>');

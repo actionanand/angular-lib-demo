@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { execFile, execFileSync } from 'node:child_process';
+import { copyFileSync, createReadStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const npm = process.env.npm_execpath;
+if (!npm) throw Error('Run with npm exec -- node scripts/backup-packed-consumer.mjs [archive-directory]');
+
+const root = mkdtempSync(join(tmpdir(), 'ng-ar-backup-consumer-'));
+const directory = resolve(process.argv[2] ?? 'dist');
+const angular = process.env.BACKUP_ANGULAR_VERSION ?? '22.0.0';
+const axe = process.env.BACKUP_AXE_PATH;
+const screenshots = process.env.BACKUP_SCREENSHOTS;
+const zoned = process.env.BACKUP_USE_ZONE === '1';
+if (!!axe !== !!screenshots) throw Error('Provide both BACKUP_AXE_PATH and BACKUP_SCREENSHOTS for browser review');
+const packages = new Map([
+  ['backup-ui', '22.0.0'], ['manual-backup', '22.0.0'], ['backup-core', '22.0.0'], ['dropbox-sync', '22.3.0'],
+].map(([name, version]) => {
+  const archive = join(directory, `ng-ar-${name}-${version}.tgz`);
+  const manifest = JSON.parse(execFileSync('tar', ['-xOzf', archive, 'package/package.json'], { encoding: 'utf8' }));
+  assert.equal(manifest.name, `@ng-ar/${name}`);
+  assert.equal(manifest.version, version);
+  return [manifest.name, { archive, manifest }];
+}));
+
+const registry = createServer((request, response) => {
+  const path = decodeURIComponent(request.url ?? '').slice(1);
+  const record = packages.get(path.replace(/\/candidate\.tgz$/, ''));
+  if (!record) return response.writeHead(404).end();
+  if (path.endsWith('/candidate.tgz')) {
+    response.writeHead(200, { 'content-type': 'application/octet-stream' });
+    return createReadStream(record.archive).pipe(response);
+  }
+  const { manifest } = record;
+  response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+    name: manifest.name,
+    'dist-tags': { latest: manifest.version },
+    versions: { [manifest.version]: {
+      ...manifest, dist: { tarball: `${origin}/${encodeURIComponent(path)}/candidate.tgz` },
+    } },
+  }));
+});
+await new Promise(resolveListen => registry.listen(0, '127.0.0.1', resolveListen));
+const origin = `http://127.0.0.1:${registry.address().port}`;
+const run = async (command, args) => {
+  const { stdout, stderr } = await promisify(execFile)(command, args, { cwd: root });
+  if (stdout) process.stdout.write(stdout);
+  if (stderr) process.stderr.write(stderr);
+};
+
+try {
+  writeFileSync(join(root, '.npmrc'), `@ng-ar:registry=${origin}\n`);
+  writeFileSync(join(root, 'package.json'), JSON.stringify({
+    name: 'packed-backup-consumer', private: true, type: 'module',
+    dependencies: {
+      '@ng-ar/backup-ui': '22.0.0',
+      '@angular/core': angular, '@angular/common': angular, '@angular/compiler': angular,
+      '@capacitor/core': '8.7.1', '@capacitor/cli': '8.7.1', '@capacitor/android': '8.7.1',
+      '@lucide/angular': '1.91.0', rxjs: '7.8.2', tslib: '2.9.1',
+      ...(axe ? { '@angular/platform-browser': angular, '@angular/router': angular, esbuild: '0.28.2' } : {}),
+      ...(axe && zoned ? { 'zone.js': '0.16.0' } : {}),
+    },
+  }));
+  await run(process.execPath, [npm, 'install', '--no-audit', '--no-fund']);
+  const check = `
+    import '@angular/compiler';
+    import assert from 'node:assert/strict';
+    import { BackupRestorePanel, DropboxSyncPanel, ManualBackupPanel, provideBackup } from '@ng-ar/backup-ui';
+    import { DropboxSyncPanel as originalPanel, DropboxSyncService } from '@ng-ar/dropbox-sync';
+    import { DropboxSyncService as headlessService } from '@ng-ar/dropbox-sync/headless';
+    import { ManualBackupService } from '@ng-ar/manual-backup';
+    assert(BackupRestorePanel && ManualBackupPanel && provideBackup && ManualBackupService);
+    assert.equal(DropboxSyncService, headlessService);
+    assert.equal(DropboxSyncPanel, originalPanel);
+  `;
+  await run(process.execPath, ['--input-type=module', '-e', check]);
+  if (axe && screenshots) {
+    mkdirSync(join(root, 'browser'));
+    copyFileSync(new URL('../projects/ngx-testing-app/src/app/pages/library-demos/backup-suite-demo.ts', import.meta.url),
+      join(root, 'backup-suite-demo.ts'));
+    writeFileSync(join(root, 'browser/index.html'), '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Packed Backup Fixture</title>' +
+      '<base href="/angular-lib-demo/"></head><body><fixture-root></fixture-root><script type="module" src="main.js"></script></body></html>');
+    writeFileSync(join(root, 'main.ts'), `
+      ${zoned ? "import 'zone.js';" : ''}
+      import '@angular/compiler';
+      import { Component, ${zoned ? 'provideZoneChangeDetection' : 'provideZonelessChangeDetection'} } from '@angular/core';
+      import { bootstrapApplication } from '@angular/platform-browser';
+      import { provideRouter, RouterOutlet } from '@angular/router';
+      import { backupSuiteRoutes } from './backup-suite-demo';
+      @Component({ selector: 'fixture-root', imports: [RouterOutlet], template: '<router-outlet />' })
+      class FixtureRoot {}
+      await bootstrapApplication(FixtureRoot, { providers: [
+        ${zoned ? 'provideZoneChangeDetection()' : 'provideZonelessChangeDetection()'},
+        provideRouter([{ path: 'backup-restore', children: backupSuiteRoutes }]),
+      ] });
+    `);
+    await run(process.execPath, [npm, 'exec', '--', 'esbuild', 'main.ts', '--bundle', '--format=esm',
+      '--outfile=browser/main.js', '--tsconfig-raw={"compilerOptions":{"experimentalDecorators":true}}']);
+    await run(process.execPath, [fileURLToPath(new URL('./backup-ui-browser-review.mjs', import.meta.url)),
+      join(root, 'browser'), resolve(axe), resolve(screenshots)]);
+  }
+  if (process.env.BACKUP_CAPACITOR_SYNC === '1') {
+    mkdirSync(join(root, 'www'));
+    writeFileSync(join(root, 'www/index.html'), '<html><head><title>Backup Fixture</title></head><body></body></html>');
+    writeFileSync(join(root, 'capacitor.config.json'), JSON.stringify({
+      appId: 'io.ngar.backuppacked', appName: 'Backup Fixture', webDir: 'www', loggingBehavior: 'none',
+      includePlugins: ['@ng-ar/manual-backup', '@ng-ar/dropbox-sync'],
+    }));
+    const cli = join(root, 'node_modules/@capacitor/cli/bin/capacitor');
+    await run(process.execPath, [cli, 'add', 'android']);
+    await run(process.execPath, [cli, 'sync', 'android']);
+    const plugins = JSON.parse(readFileSync(join(root, 'android/app/src/main/assets/capacitor.plugins.json'), 'utf8'));
+    for (const name of ['@ng-ar/dropbox-sync', '@ng-ar/manual-backup']) {
+      assert.equal(plugins.filter(plugin => plugin.pkg === name).length, 1, `${name} discovered exactly once`);
+    }
+  }
+  console.log(`Packed Angular ${angular} consumer passed in ${root}`);
+} finally {
+  registry.close();
+}

@@ -2,7 +2,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { DropboxSyncService, provideDropboxSync } from './dropbox-sync.service';
+import { DropboxSyncService, provideDropboxSync } from '@ng-ar/dropbox-sync/headless';
 import { DropboxSyncPanel } from './settings-panel';
 
 const bridge = vi.hoisted(() => ({

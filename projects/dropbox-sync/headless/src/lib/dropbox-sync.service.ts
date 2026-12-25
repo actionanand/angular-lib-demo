@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, InjectionToken, Provider, computed, inject, signal } from '@angular/core';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
+import { BACKUP_DATASET_GATE } from '@ng-ar/backup-core';
 import {
   BackupEntry, DropboxAccount, DropboxOperationState, DropboxSyncConfig, DropboxSyncError, DropboxTransport,
   NativeDropboxSyncConfig, RestoreReview, SyncErrorCode,
@@ -47,6 +48,7 @@ interface ReviewedRestore {
 
 export class DropboxSyncService {
   readonly config = inject(DROPBOX_SYNC_CONFIG);
+  private readonly datasetGate = inject(BACKUP_DATASET_GATE);
   private readonly document = inject(DOCUMENT);
   private readonly overrideTransport = inject(TRANSPORT, { optional: true });
   private readonly memoryJournal = inject(MEMORY_JOURNAL, { optional: true }) ? new Map<string, string>() : undefined;
@@ -993,6 +995,8 @@ export class DropboxSyncService {
     }
     const controller = new AbortController();
     const signal = owner ? AbortSignal.any([owner, controller.signal]) : controller.signal;
+    const usesDataset = ['backup', 'preview', 'restore', 'prepare', 'password', 'keepLocal', 'confirmReset', 'resumeReset'].includes(operation);
+    const releaseDataset = usesDataset ? this.datasetGate.acquire(this.config.adapter) : undefined;
     this.active = controller;
     if (this.platform === 'web' || this.platform === 'mock') {
       this.browserOperationId.set(crypto.randomUUID());
@@ -1012,6 +1016,7 @@ export class DropboxSyncService {
       if (this.hostAccess() && !owner?.aborted) this.errorState.set(error.code);
       throw error;
     } finally {
+      releaseDataset?.();
       this.active = undefined;
       this.browserOperationId.set(null);
       this.nativeDispatched = false;

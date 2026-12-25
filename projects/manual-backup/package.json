@@ -1,0 +1,9 @@
+{
+  "name": "@ng-ar/manual-backup",
+  "version": "22.0.0",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/actionanand/angular-lib-demo.git", "directory": "projects/manual-backup" },
+  "peerDependencies": { "@angular/core": "^22.0.0", "@angular/common": "^22.0.0", "@capacitor/core": "^8.0.0" },
+  "dependencies": { "@ng-ar/backup-core": "^22.0.0", "tslib": "^2.3.0" },
+  "capacitor": { "android": { "src": "android" } }
+}

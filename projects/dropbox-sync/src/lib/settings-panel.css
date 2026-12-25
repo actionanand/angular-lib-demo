@@ -86,15 +86,13 @@ dialog input:not([type="checkbox"]), dialog select {
   inline-size: 100%; block-size: auto; padding: .55rem .65rem; min-height: 44px; max-width: 100%;
   background: var(--ng-ar-ds-surface, var(--ds-surface)); border: 1px solid var(--ng-ar-ds-control-border, var(--ds-muted));
   border-radius: var(--ng-ar-ds-control-radius, .6rem); }
-.password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: end; margin-block: .75rem; }
-.password-field label { margin: 0; }
 dialog .checkbox { display: flex; align-items: center; min-height: 44px; gap: .65rem; }
 dialog .checkbox input[type="checkbox"] {
   width: 19px; height: 19px; min-width: 19px; min-height: 19px; max-width: 19px; max-height: 19px;
   margin: 0; padding: 0; flex: none; accent-color: var(--ng-ar-ds-primary, var(--ds-primary));
 }
 .history { padding-block-start: .85rem; border-top: 1px solid var(--ng-ar-ds-border, var(--ds-border)); }
-.history-list, .rules { padding: 0; margin: .55rem 0 0; list-style: none; }
+.history-list { padding: 0; margin: .55rem 0 0; list-style: none; }
 .history-list li + li { margin-block-start: .45rem; }
 .panel .history-row {
   display: flex; justify-content: space-between; align-items: center; gap: .65rem;
@@ -103,9 +101,6 @@ dialog .checkbox input[type="checkbox"] {
 }
 .history-row span, .file-path { overflow-wrap: anywhere; min-inline-size: 0; }
 small { display: block; margin-block-start: .2rem; }
-.rules li { display: flex; align-items: center; gap: .4rem; margin-block: .25rem; }
-.rules .met { color: var(--ng-ar-ds-primary, var(--ds-primary)); }
-.rules .met > span:last-child { text-decoration: line-through; }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .match { font-size: .875rem; }
 .progress { min-height: 48px; font-size: .875rem; }

@@ -1,0 +1,144 @@
+# Backup and Restore suite
+
+## Package boundaries
+
+`@ng-ar/backup-core` owns the existing browser wire codec, compression, password
+policy and generic snapshot and transaction contracts. It performs no Dropbox
+authentication or document handling.
+
+`@ng-ar/dropbox-sync` owns cloud synchronization and its existing Capacitor
+adapter. The public `DropboxSyncPanel` remains available from this package for
+22.x consumers. Backup UI reuses that component and the original service.
+
+`@ng-ar/manual-backup` owns offline credential state, exact preparation and
+restore tickets, and save and share services. It uses backup-core on web and
+the Maven 1.5.0 manual password manager on Android. Its Android document
+bridge handles manual files and has no cloud scheduler or account handling.
+
+`@ng-ar/backup-ui` composes the public engines. The combined provider passes a
+single dataset adapter to both services. The host remains responsible for
+validating snapshots and implementing revision checks and atomic writes inside
+its restore transactions. Native hosts enforce authorization at their own
+dataset boundary, including workers running without a WebView.
+
+```text
+backup-ui ──► dropbox-sync ──► backup-core
+          └─► manual-backup ─► backup-core
+```
+
+## Install and migrate
+
+1. Install `@ng-ar/backup-ui`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively.
+2. Register `provideBackup({ appName, adapter, namespace })`. Add `dropbox` to enable cloud sync, or set `manual: false` to run cloud-only.
+3. Import `BackupRestorePanel` in a standalone component and render `<ng-ar-backup-restore />`. Pass `language`, `fallbackLanguage`, `themeMode` or translation overrides when the host provides these preferences.
+
+Existing Dropbox applications can keep their original providers, namespace,
+directory, redirect configuration, file naming and component imports. The
+optional `@ng-ar/dropbox-sync/headless` entry point exposes the same service,
+tokens, providers and contracts without the component code. Its symbols have
+the same identity as those reexported from the root package. Browser fixed-name
+replacement, destructive retention and forgotten-password reset remain native
+features. Browser scheduling runs while the page is active.
+
+`provideManualBackup` and `ManualBackupService` support custom UI. Prepare one
+file with `prepare()`, retain its ID for save and share, and release it when
+closing the destination dialog. `preview(file)` validates the selected data.
+Use `retryPreview(originalPassword)` for a historical encrypted file and call
+`restore(review.id, mode, true)` only after user confirmation. The adapter
+supplies preview details and the allowed modes. Replace and merge must apply
+in one host transaction and recheck the revision and authorization. Only expose
+merge for schemas with defined merge semantics.
+
+Manual passwords belong to a different namespace in the credential store from
+Dropbox passwords. Browser manual passwords live in memory and are cleared on
+host lock or service destruction. A refresh or a new tab requires the original
+password to restore an existing encrypted file. Android stores the manual
+credential with the Maven Keystore-backed vault. A password reset applies to
+future files. Earlier files retain their original passwords.
+
+## Android host registration
+
+Use Capacitor 8, API 26 or later and a WebView supported by Angular 22. Configure
+`loggingBehavior: 'none'`. If the two bridges are transitive, include their npm
+names alongside the other native plugins in the host's `includePlugins` list
+and run `npx cap sync android`. Both libraries resolve the same Maven artifact,
+`io.github.actionanand.ar:dropbox-sync:1.5.0`. Manual-only apps need no Dropbox app
+key, notification permission or scheduler.
+
+Implement `ManualBackupHost` on the Android `Application`, returning a stable
+authorization generation for the current unlocked dataset. Rotate it whenever
+the authorization or dataset changes and return `null` while locked. The
+callback is invoked on both the main and I/O threads. Register the existing
+native Dropbox adapter and OAuth callback scheme when cloud sync is enabled.
+The Angular adapter supplies manual snapshots and restore transactions. The
+native Dropbox adapter is still required for WorkManager outside the WebView.
+Both must enforce the host's revision and authorization boundaries in the same
+backing store. Call each service's `setHostAccess(false)` when the host locks.
+
+The common foreground gate arbitrates dataset operations for services that
+share the same adapter object and Angular root injector. Native work can start
+without JavaScript. Hosts must enforce native worker exclusion and atomic
+transaction guards at the dataset store, where both sides can check them.
+
+Android save uses the system document creator. Share uses a private cache and
+a read-only content URI. Unshared files are removed when released. Cache files
+needed after share handoff can survive until the next age-based cleanup or
+system cache eviction. This bridge stages bounded whole-file data through the
+WebView with the shared browser limit of 64 MiB for stored and decoded data.
+Hosts may configure lower values. Dropbox native file-backed transfers retain
+their own limits and streaming behavior. Browser save may use a file picker or
+a download. Browser share is available only when the platform reports file
+sharing support. Native iOS is unsupported.
+
+## Legacy host formats
+
+Use a stable logical fingerprint across both backup methods. Preserve your
+published decoder and schema migrations inside the host, and keep historical
+extensions on the read path. For a future CardNest integration, set the manual
+output `extension` to `bkcn`, include `cnbak` in `legacyExtensions`, and pass
+the host's audited `.cnbak` decoder as `legacyDecode`. The decoder receives the
+selected file, an optional historical password and the cancellation signal.
+It returns validated snapshot bytes or `undefined` when the shared format
+should handle the file. Throw a typed backup error when a legacy file is
+recognized but invalid or needs its original password. Flowra and other hosts
+can use the same hook for their own historical formats. The suite contains no
+app-specific parser and does not rename existing files.
+
+## Prepare and review the packages
+
+From the repository root in WSL2 using a supported Node version:
+
+```sh
+npm ci
+npm run validate
+npm audit --omit=dev
+npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
+npm exec -- node scripts/backup-packed-consumer.mjs dist
+BACKUP_CAPACITOR_SYNC=1 npm exec -- node scripts/backup-packed-consumer.mjs dist
+npm run fixture:dropbox-android -- --manual-suite --modern
+git diff --check
+git log -3 --oneline
+```
+
+The independent packed consumer resolves the exact archives from a temporary
+localhost registry. Its application declares `@ng-ar/backup-ui` as its only
+direct `@ng-ar` dependency. Set `BACKUP_AXE_PATH` and `BACKUP_SCREENSHOTS` to
+exercise the packed components in a browser. Set `BACKUP_USE_ZONE=1` for a
+Zone.js consumer and `BACKUP_ANGULAR_VERSION` to select a compatible Angular 22
+release. To review the production workspace demo instead, run:
+
+```sh
+node scripts/backup-ui-browser-review.mjs dist/ngx-testing-app/browser /path/to/axe.min.js dist/backup-review-screens
+```
+
+After independent approval, the publication order is `@ng-ar/backup-core`
+22.0.0, `@ng-ar/manual-backup` 22.0.0 and `@ng-ar/dropbox-sync` 22.3.0 in either
+order, then `@ng-ar/backup-ui` 22.0.0. Use `angular-22` and `latest` as the future
+distribution tags. Authorized live Dropbox validation in an isolated test
+account and backup directory remains a release gate.
+
+After independent review, the proposed branch push is:
+
+```sh
+git push origin HEAD:feature/backup-ui-suite
+```

@@ -1,6 +1,4 @@
-export * from './lib/contracts';
-export * from './lib/native-contracts';
-export * from './lib/dropbox-sync.service';
+export * from '@ng-ar/dropbox-sync/headless';
 export * from './lib/settings-panel';
+export { BackupPasswordField, BackupPasswordRules } from './lib/backup-password-components';
 export type { SyncLanguage, SyncMessage } from './lib/messages';
-export { MockDropboxTransport } from './lib/mock-transport';

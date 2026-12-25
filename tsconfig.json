@@ -12,7 +12,11 @@
     "noFallthroughCasesInSwitch": true,
     "sourceMap": true,
     "paths": {
+      "@ng-ar/backup-core": ["./dist/backup-core"],
+      "@ng-ar/manual-backup": ["./dist/manual-backup"],
+      "@ng-ar/backup-ui": ["./dist/backup-ui"],
       "@ng-ar/dropbox-sync": ["./dist/dropbox-sync"],
+      "@ng-ar/dropbox-sync/headless": ["./dist/dropbox-sync/headless"],
       "@ng-ar/dropdown": [
         "./dist/dropdown"
       ],

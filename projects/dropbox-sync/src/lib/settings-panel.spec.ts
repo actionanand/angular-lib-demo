@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { DropboxSyncPanel } from './settings-panel';
-import { provideDropboxSync } from './dropbox-sync.service';
-import { MockDropboxTransport } from './mock-transport';
+import { provideDropboxSync } from '@ng-ar/dropbox-sync/headless';
+import { MockDropboxTransport } from '@ng-ar/dropbox-sync/headless';
 
 it('updates language and host theme reactively with and without an explicit theme override', async () => {
   const hostTheme = signal<'light' | 'dark'>('dark');

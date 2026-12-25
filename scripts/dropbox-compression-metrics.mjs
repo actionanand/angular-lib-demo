@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
 const output = await build({
-  entryPoints: ['projects/dropbox-sync/src/lib/protocol.ts'], bundle: true,
+  entryPoints: ['projects/backup-core/src/lib/protocol.ts'], bundle: true,
   platform: 'node', format: 'esm', write: false,
 });
 const { encodeBackup, openBackup } = await import('data:text/javascript;base64,' +

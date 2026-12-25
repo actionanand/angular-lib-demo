@@ -1,0 +1,8 @@
+{
+  "name": "@ng-ar/backup-core",
+  "version": "22.0.0",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/actionanand/angular-lib-demo.git", "directory": "projects/backup-core" },
+  "peerDependencies": { "@angular/core": "^22.0.0" },
+  "dependencies": { "tslib": "^2.3.0" }
+}

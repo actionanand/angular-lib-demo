@@ -1,11 +1,9 @@
 import { Component, DestroyRef, ElementRef, WritableSignal, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
-import { LucideCheck, LucideChevronRight, LucideCloudBackup, LucideEye, LucideEyeOff, LucideLink, LucideRefreshCw,
+import { LucideChevronRight, LucideCloudBackup, LucideLink, LucideRefreshCw,
   LucideSettings, LucideShieldCheck, LucideUnplug, LucideX } from '@lucide/angular';
-import { BackupEntry, DropboxOperationState, DropboxSyncError, PasswordRule, RestoreReview, SyncErrorCode, SyncSchedule, SyncTheme, passwordFailures } from './contracts';
-import { NativePreferences, NativeResults } from './native-contracts';
-import type { NativeNotificationStatus } from './native-transport';
-import { DropboxSyncService } from './dropbox-sync.service';
+import { BackupEntry, DropboxOperationState, DropboxSyncError, DropboxSyncService, NativeNotificationStatus, NativePreferences, NativeResults, PasswordRule, RestoreReview, SyncErrorCode, SyncSchedule, SyncTheme, passwordFailures } from '@ng-ar/dropbox-sync/headless';
 import { errorKeys, syncMessages, SyncLanguage, SyncMessage } from './messages';
+import { BackupPasswordField, BackupPasswordRules } from './backup-password-components';
 
 interface DialogWork {
   controller: AbortController;
@@ -18,7 +16,7 @@ interface DialogWork {
 
 @Component({
   selector: 'ng-ar-dropbox-sync',
-  imports: [LucideCheck, LucideChevronRight, LucideCloudBackup, LucideEye, LucideEyeOff, LucideLink, LucideRefreshCw,
+  imports: [BackupPasswordField, BackupPasswordRules, LucideChevronRight, LucideCloudBackup, LucideLink, LucideRefreshCw,
     LucideSettings, LucideShieldCheck, LucideUnplug, LucideX],
   templateUrl: './settings-panel.html',
   styleUrl: './settings-panel.css',
@@ -130,6 +128,10 @@ export class DropboxSyncPanel {
     const language = this.language().toLowerCase().split('-')[0];
     return language === 'en' || language === 'ta' || language === 'sa' ? language : this.fallbackLanguage();
   });
+  readonly passwordRuleRows = computed(() => this.displayedRules().map(rule => ({
+    label: this.text(rule) + (rule === 'length' ? this.lengthRange() : ''),
+    passed: !!this.nextPassword() && (this.sync.platform !== 'android' || this.nativePasswordChecked()) && !this.passwordRules().includes(rule),
+  })));
 
   readonly theme = computed(() => {
     const mode = this.themeMode() ?? this.sync.config.theme ?? 'host';

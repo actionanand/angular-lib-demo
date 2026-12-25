@@ -46,7 +46,8 @@ private val webMarkers = setOf(
     "recovery_asserted", "remote_change_begin", "remote_change_end", "restart_persist_begin", "restart_persist_end",
     "restart_required", "cold_start",
     "cold_refresh_end", "resume_conflict", "renewed_review_begin", "renewed_review_end", "renewed_confirm_begin",
-    "renewed_confirm_end", "fixture_pass", "fixture_fail",
+    "renewed_confirm_end", "manual_suite_begin", "manual_suite_pass", "manual_cold_password_pass",
+    "fixture_pass", "fixture_fail",
 )
 
 private data class Notes(val entries: List<String>) {

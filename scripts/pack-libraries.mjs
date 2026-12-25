@@ -3,7 +3,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-const packages = ['svg-icon', 'md-input', 'input', 'bg-svg', 'popover', 'dropdown', 'select', 'toggle', 'directives', 'dropbox-sync'];
+const packages = ['svg-icon', 'md-input', 'input', 'bg-svg', 'popover', 'dropdown', 'select', 'toggle', 'directives',
+  'backup-core', 'dropbox-sync', 'manual-backup', 'backup-ui'];
+const dependencies = { input: ['svg-icon'], 'dropbox-sync': ['backup-core'], 'manual-backup': ['backup-core'],
+  'backup-ui': ['backup-core', 'dropbox-sync', 'manual-backup'] };
 const requested = process.argv.slice(2);
 const selected = requested.length ? [...new Set(requested)] : packages;
 for (const name of selected) {
@@ -40,7 +43,7 @@ try {
   }
   runNpm(['install', '--no-audit']);
   const required = new Set(selected);
-  if (required.has('input')) required.add('svg-icon');
+  for (const name of required) for (const dependency of dependencies[name] ?? []) required.add(dependency);
   if (required.size === packages.length) {
     runNpm(['run', 'build:libs']);
   } else {

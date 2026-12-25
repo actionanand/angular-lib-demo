@@ -1,5 +1,11 @@
 # Changelog
 
+## Backup & Restore suite
+
+- Add `@ng-ar/backup-ui` and `@ng-ar/manual-backup` 22.0.0 for combined, manual-only and Dropbox-only backup screens. The manual workflow prepares a reusable file, supports available save and share destinations, and reviews each restore before applying it through the host adapter.
+- Prepare `@ng-ar/dropbox-sync` 22.3.0 with a `/headless` entry point. Existing package-root imports, the Dropbox panel and the Maven 1.5.0 integration remain available.
+- Share the browser wire codec, password policy and dataset operation gate through `@ng-ar/backup-core` 22.0.0.
+
 ## 22.0.1
 
 - Migrate the remaining template inputs in SVG Icon, Popover, Dropdown, Select and Toggle to signals. Existing imperative accessors remain available.

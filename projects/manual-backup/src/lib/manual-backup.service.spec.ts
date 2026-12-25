@@ -1,0 +1,158 @@
+import { TestBed } from '@angular/core/testing';
+import { BACKUP_DATASET_GATE, BackupDataAdapter, DropboxSyncError, encodeBackup, openBackup } from '@ng-ar/backup-core';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { ManualBackupService, provideManualBackup } from './manual-backup.service';
+
+const originalPassword = 'River stone and pine';
+const newPassword = 'A distinct meadow phrase';
+let current: string;
+let revision: number;
+let adapter: BackupDataAdapter;
+
+beforeEach(() => {
+  current = 'synthetic notes';
+  revision = 1;
+  adapter = {
+    snapshot: vi.fn(async () => ({ bytes: new Blob([current]), revision: String(revision), fingerprint: current })),
+    async preview(bytes) { return { summary: await bytes.text(), canReplace: true, canMerge: true }; },
+    async applyRestore(bytes, mode, expected, signal) {
+      const replacement = await bytes.text();
+      signal.throwIfAborted();
+      if (expected !== String(revision)) throw new DropboxSyncError('local-changed');
+      current = mode === 'merge' ? current + replacement : replacement;
+      revision++;
+    },
+  };
+  TestBed.configureTestingModule({ providers: provideManualBackup({ appName: 'Synthetic notes', namespace: 'notes', adapter }) });
+});
+
+it('uses one prepared file for repeated offline saves and reuses the session password', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  await expect(manual.prepare()).rejects.toMatchObject({ code: 'password-required' });
+  await manual.setPassword(originalPassword, originalPassword);
+  const prepared = await manual.prepare();
+  const urls: Blob[] = [];
+  const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { if (blob instanceof Blob) urls.push(blob); return 'blob:test'; });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  const picker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
+  Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
+  try {
+    await expect(manual.save(prepared.id)).resolves.toBe('download-started');
+    await expect(manual.save(prepared.id)).resolves.toBe('download-started');
+  } finally {
+    click.mockRestore();
+    create.mockRestore();
+    if (picker) Object.defineProperty(window, 'showSaveFilePicker', picker);
+    else Reflect.deleteProperty(window, 'showSaveFilePicker');
+  }
+  expect(adapter.snapshot).toHaveBeenCalledTimes(1);
+  expect(urls[0]).toBe(urls[1]);
+  expect(await (await openBackup(urls[0], 8192, originalPassword)).text()).toBe(current);
+  manual.discardPrepared(prepared.id);
+  await expect(manual.save(prepared.id)).rejects.toMatchObject({ code: 'conflict' });
+  await expect(manual.prepare()).resolves.toMatchObject({ encrypted: true });
+});
+
+it('restores with a historical password without changing the current credential', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  await manual.setPassword(originalPassword, originalPassword);
+  await manual.changePassword(originalPassword, newPassword, newPassword);
+  const stored = await encodeBackup(new Blob(['historical notes']), 8192, 8192, originalPassword, true);
+  await expect(manual.preview(new File([stored], 'historical.ards'))).rejects.toMatchObject({ code: 'wrong-password' });
+  const review = await manual.retryPreview(originalPassword);
+  expect(current).toBe('synthetic notes');
+  await manual.restore(review.id, 'replace', true);
+  expect(current).toBe('historical notes');
+  await manual.changePassword(newPassword, originalPassword, originalPassword);
+  await manual.resetPassword(newPassword, newPassword, true);
+  expect(await manual.refreshPasswordState()).toBe('configured');
+});
+
+it('fences stale reviews and revokes prepared files and passwords on host lock', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  await manual.setPassword(originalPassword, originalPassword);
+  const prepared = await manual.prepare();
+  const review = await manual.preview(new File(['archived notes'], 'archive.ards'));
+  revision++;
+  await expect(manual.restore(review.id, 'replace', true)).rejects.toMatchObject({ code: 'local-changed' });
+  expect(current).toBe('synthetic notes');
+  manual.setHostAccess(false);
+  expect(manual.prepared()).toBeNull();
+  expect(manual.review()).toBeNull();
+  await expect(manual.save(prepared.id)).rejects.toMatchObject({ code: 'permission' });
+  manual.setHostAccess(true);
+  expect(await manual.refreshPasswordState()).toBe('not-configured');
+});
+
+it('cancels a pending review when the caller dismisses it', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  let finishReview!: (review: { summary: string; canReplace: boolean }) => void;
+  let reviewStarted!: () => void;
+  const started = new Promise<void>(resolve => { reviewStarted = resolve; });
+  vi.spyOn(adapter, 'preview').mockImplementation(() => new Promise(resolve => {
+    finishReview = resolve;
+    reviewStarted();
+  }));
+  const pending = manual.preview(new File(['synthetic archive'], 'archive.ards'));
+  await started;
+  manual.dismissRestore();
+  finishReview({ summary: 'previous selection', canReplace: true });
+  await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+  expect(manual.review()).toBeNull();
+});
+
+it('keeps a dismissed restore from reaching the transaction and rejects denied modes', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  vi.spyOn(adapter, 'preview').mockResolvedValueOnce({ summary: 'read only', canReplace: false, canMerge: false });
+  const file = new File(['synthetic archive'], 'archive.ards');
+  let review = await manual.preview(file);
+  await expect(manual.restore(review.id, 'replace', true)).rejects.toMatchObject({ code: 'conflict' });
+  await expect(manual.restore(review.id, 'merge', true)).rejects.toMatchObject({ code: 'conflict' });
+  review = await manual.preview(file);
+  const snapshot = await adapter.snapshot(new AbortController().signal);
+  vi.mocked(adapter.snapshot).mockImplementationOnce(async () => {
+    manual.dismissRestore();
+    return snapshot;
+  });
+  await expect(manual.restore(review.id, 'replace', true)).rejects.toMatchObject({ code: 'cancelled' });
+  expect(current).toBe('synthetic notes');
+});
+
+it('blocks preparation and review while another operation owns the dataset', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  const release = TestBed.inject(BACKUP_DATASET_GATE).acquire(adapter);
+  try {
+    await expect(manual.prepare()).rejects.toMatchObject({ code: 'busy' });
+    await expect(manual.preview(new File(['synthetic archive'], 'archive.ards'))).rejects.toMatchObject({ code: 'busy' });
+    expect(adapter.snapshot).not.toHaveBeenCalled();
+  } finally {
+    release();
+  }
+  await expect(manual.preview(new File(['synthetic archive'], 'archive.ards'))).resolves.toMatchObject({ summary: 'synthetic archive' });
+});
+
+it('reports browser share cancellation separately and reuses the prepared file', async () => {
+  const manual = TestBed.inject(ManualBackupService);
+  await manual.setPassword(originalPassword, originalPassword);
+  const prepared = await manual.prepare();
+  const share = vi.fn<Navigator['share']>().mockRejectedValueOnce(new DOMException('Fixture cancellation', 'AbortError'))
+    .mockResolvedValueOnce(undefined);
+  const canShare = vi.fn<Navigator['canShare']>().mockReturnValue(true);
+  const originalShare = Object.getOwnPropertyDescriptor(navigator, 'share');
+  const originalCanShare = Object.getOwnPropertyDescriptor(navigator, 'canShare');
+  Object.defineProperties(navigator, {
+    share: { configurable: true, value: share },
+    canShare: { configurable: true, value: canShare },
+  });
+  try {
+    await expect(manual.share(prepared.id)).resolves.toBe('cancelled');
+    await expect(manual.share(prepared.id)).resolves.toBe('share-opened');
+    expect(share.mock.calls[0][0]?.files?.[0]).toBe(share.mock.calls[1][0]?.files?.[0]);
+    expect(adapter.snapshot).toHaveBeenCalledTimes(1);
+  } finally {
+    if (originalShare) Object.defineProperty(navigator, 'share', originalShare);
+    else Reflect.deleteProperty(navigator, 'share');
+    if (originalCanShare) Object.defineProperty(navigator, 'canShare', originalCanShare);
+    else Reflect.deleteProperty(navigator, 'canShare');
+  }
+});

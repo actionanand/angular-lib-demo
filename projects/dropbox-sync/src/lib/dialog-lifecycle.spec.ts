@@ -1,9 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { expect, it, vi } from 'vitest';
-import { DropboxSyncError, DropboxDataAdapter } from './contracts';
-import { DropboxSyncService, provideDropboxSync } from './dropbox-sync.service';
-import { MockDropboxTransport } from './mock-transport';
-import { sealBackup } from './protocol';
+import { DropboxSyncError, DropboxDataAdapter } from '@ng-ar/dropbox-sync/headless';
+import { DropboxSyncService, provideDropboxSync } from '@ng-ar/dropbox-sync/headless';
+import { MockDropboxTransport } from '@ng-ar/dropbox-sync/headless';
+import { sealBackup } from '@ng-ar/backup-core';
 import { DropboxSyncPanel } from './settings-panel';
 
 const password = 'Amber!meadow7';

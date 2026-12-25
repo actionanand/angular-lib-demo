@@ -1,0 +1,6 @@
+{
+  "dest": "../../dist/backup-core",
+  "lib": { "entryFile": "src/public-api.ts" },
+  "allowedNonPeerDependencies": ["@ng-ar/backup-core", "@ng-ar/dropbox-sync", "@ng-ar/manual-backup"],
+  "assets": ["LICENSE"]
+}

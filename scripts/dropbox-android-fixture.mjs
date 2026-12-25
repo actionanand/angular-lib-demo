@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const npm = process.env.npm_execpath;
@@ -9,8 +9,11 @@ if (!npm) throw new Error('Run with npm run fixture:dropbox-android');
 const args = process.argv.slice(2);
 const modern = args.includes('--modern');
 const prepareOnly = args.includes('--prepare-only');
+const manualSuite = args.includes('--manual-suite');
 const version = JSON.parse(readFileSync(new URL('../projects/dropbox-sync/package.json', import.meta.url), 'utf8')).version;
 const archive = resolve(args.find(arg => !arg.startsWith('--')) ?? `dist/ng-ar-dropbox-sync-${version}.tgz`);
+const coreArchive = join(dirname(archive), 'ng-ar-backup-core-22.0.0.tgz');
+const manualArchive = join(dirname(archive), 'ng-ar-manual-backup-22.0.0.tgz');
 const fixture = fileURLToPath(new URL('../projects/dropbox-sync/testing/android/', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'ng-ar-dropbox-android-'));
 console.log('Android test fixture', root);
@@ -33,9 +36,20 @@ function edit(name, transform) {
 }
 
 copyFileSync(archive, join(root, 'dropbox-sync.tgz'));
+if (existsSync(coreArchive)) copyFileSync(coreArchive, join(root, 'backup-core.tgz'));
+if (manualSuite) copyFileSync(manualArchive, join(root, 'manual-backup.tgz'));
 mkdirSync(join(root, 'www'));
 copyFileSync(join(fixture, 'index.html'), join(root, 'www/index.html'));
 copyFileSync(join(fixture, 'end-to-end.mjs'), join(root, 'end-to-end.mjs'));
+if (manualSuite) {
+  copyFileSync(join(fixture, 'manual-suite.mjs'), join(root, 'manual-suite.mjs'));
+  edit('end-to-end.mjs', source => source.replace("import '@angular/compiler';",
+    "import '@angular/compiler';\nimport { exerciseManualSuite, verifyManualCredentialAfterRestart } from './manual-suite.mjs';")
+    .replace('if (session) await afterProcessRestart(sync, session);',
+      "if (session) { await verifyManualCredentialAfterRestart(app); await trace('manual_cold_password_pass'); await afterProcessRestart(sync, session); }")
+    .replace('else await firstProcess(app, sync);',
+      "else { await trace('manual_suite_begin'); await exerciseManualSuite(app); await trace('manual_suite_pass'); await firstProcess(app, sync); }"));
+}
 write('package.json', {
   name: 'dropbox-sync-android-fixture', version: '1.0.0', private: true,
   dependencies: {
@@ -43,6 +57,8 @@ write('package.json', {
     '@angular/platform-browser': '22.0.0', '@capacitor/android': '8.7.1',
     '@capacitor/cli': '8.7.1', '@capacitor/core': '8.7.1', '@lucide/angular': '1.91.0',
     '@ng-ar/dropbox-sync': 'file:dropbox-sync.tgz', rxjs: '7.8.2', tslib: '2.9.1',
+    ...(existsSync(coreArchive) ? { '@ng-ar/backup-core': 'file:backup-core.tgz' } : {}),
+    ...(manualSuite ? { '@ng-ar/manual-backup': 'file:manual-backup.tgz' } : {}),
   },
   devDependencies: { esbuild: '0.28.2' },
 });
@@ -79,6 +95,17 @@ edit('android/app/src/main/AndroidManifest.xml', text => text
   .replace('</application>', '    <activity android:name=".WorkerActivity" android:exported="true" />\n    </application>'));
 for (const file of ['FixtureApplication.kt', 'PersistentFixture.kt']) {
   copyFileSync(join(fixture, file), join(root, 'android/app/src/main/java/io/ngar/dropboxfixture', file));
+}
+if (manualSuite) {
+  const app = 'android/app/src/main/java/io/ngar/dropboxfixture';
+  edit(`${app}/FixtureApplication.kt`, source => source.replace(
+    'class FixtureApplication : DropboxSyncApplication() {',
+    `class FixtureApplication : DropboxSyncApplication(), io.github.actionanand.ngar.manualbackup.ManualBackupHost {
+    override fun manualBackupAccessGeneration(namespace: String) = "manual-fixture".takeIf { namespace == it }
+`));
+  copyFileSync(join(fixture, 'ManualSuiteFixture.kt'), join(root, app, 'ManualSuiteFixture.kt'));
+  edit(`${app}/PersistentFixture.kt`, source => source.replace('registerPlugin(FixtureControls::class.java)',
+    'registerPlugin(FixtureControls::class.java)\n        registerPlugin(ManualSuiteFixture::class.java)'));
 }
 unlinkSync(join(root, 'android/app/src/main/java/io/ngar/dropboxfixture/MainActivity.java'));
 run(process.execPath, [cli, 'sync', 'android']);

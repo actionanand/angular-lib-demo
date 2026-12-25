@@ -1,0 +1,350 @@
+package io.github.actionanand.ngar.manualbackup
+
+import android.app.Activity
+import android.content.Intent
+import android.content.ClipData
+import android.util.Base64
+import androidx.activity.result.ActivityResult
+import androidx.core.content.FileProvider
+import com.actionanand.ar.dropboxsync.ManualBackupPasswordConfig
+import com.actionanand.ar.dropboxsync.ManualBackupPasswordManager
+import com.actionanand.ar.dropboxsync.ManualBackupPasswordState
+import com.actionanand.ar.dropboxsync.ManualBackupRestoreResult
+import com.actionanand.ar.dropboxsync.ManualBackupResult
+import com.actionanand.ar.dropboxsync.PasswordPolicy
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
+import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Read current host authorization without capturing an Activity. */
+interface ManualBackupHost {
+    fun manualBackupAccessGeneration(namespace: String): String?
+}
+
+class ManualBackupFileProvider : FileProvider()
+
+@CapacitorPlugin(name = "NgArManualBackup")
+class NgArManualBackupPlugin : Plugin() {
+    private data class Prepared(val namespace: String, val generation: String, val file: File, var shared: Boolean = false)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prepared = mutableMapOf<String, Prepared>()
+    private var documentRequest: Pair<String, String>? = null
+
+    @PluginMethod
+    fun passwordState(call: PluginCall) = guarded(call) { namespace ->
+        val generation = authorize(namespace)
+        val result = manager(call, namespace).passwordState()
+        authorize(namespace, generation)
+        when (result) {
+            is ManualBackupResult.Success -> call.resolve(JSObject().put("state",
+                if (result.value == ManualBackupPasswordState.CONFIGURED) "configured" else "not-configured"))
+            is ManualBackupResult.Failure -> call.resolve(JSObject().put("state", "unavailable"))
+        }
+    }
+
+    @PluginMethod
+    fun password(call: PluginCall) = guarded(call) { namespace ->
+        requirePrivateBridge()
+        val password = call.getString("password").orEmpty().toCharArray()
+        val confirmation = call.getString("confirmation").orEmpty().toCharArray()
+        val current = call.getString("current").orEmpty().toCharArray()
+        try {
+            val manager = manager(call, namespace)
+            val result = when (call.getString("action")) {
+                "create" -> manager.setPassword(password, confirmation)
+                "change" -> manager.changePassword(current, password, confirmation)
+                "reset" -> manager.resetPassword(password, confirmation, confirmed = call.getBoolean("consent") == true)
+                else -> fail("CONFLICT")
+            }
+            result.value()
+            call.resolve()
+        } finally {
+            password.fill('\u0000')
+            current.fill('\u0000')
+            confirmation.fill('\u0000')
+        }
+    }
+
+    @PluginMethod
+    fun prepare(call: PluginCall) = guarded(call) { namespace ->
+        requirePrivateBridge()
+        val generation = authorize(namespace)
+        val filename = call.getString("filename") ?: fail("CONFLICT")
+        if (filename.length !in 1..180 || filename.any { it == '/' || it == '\\' || it.isISOControl() } ||
+            filename.all { it == '.' }) fail("CONFLICT")
+        val input = readBridgeBytes(call, "maxDecodedBackupBytes")
+        val encoded = try { manager(call, namespace).encode(input).value() } finally { input.fill(0) }
+        try {
+            authorize(namespace)
+            val id = UUID.randomUUID().toString()
+            val file = withContext(Dispatchers.IO) {
+                val directory = backupDirectory()
+                val cutoff = System.currentTimeMillis() - SHARE_TTL_MILLIS
+                directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+                val owner = File(directory, id)
+                check(owner.mkdir())
+                File(owner, filename).also {
+                    try { it.writeBytes(encoded) } catch (error: IOException) { owner.deleteRecursively(); throw error }
+                }
+            }
+            try { authorize(namespace, generation) } catch (error: BackupFailure) { file.delete(); throw error }
+            prepared[id] = Prepared(namespace, generation, file)
+            call.resolve(JSObject().put("id", id).put("size", file.length()))
+        } finally { encoded.fill(0) }
+    }
+
+    @PluginMethod
+    fun decode(call: PluginCall) = guarded(call) { namespace ->
+        requirePrivateBridge()
+        val generation = authorize(namespace)
+        val stored = readBridgeBytes(call, "maximumBytes")
+        val password = call.getString("password")?.toCharArray()
+        val result = try { manager(call, namespace).decodeForRestore(stored, password) } finally {
+            stored.fill(0)
+            password?.fill('\u0000')
+        }
+        when (result) {
+            is ManualBackupRestoreResult.Success -> try {
+                val encoded = encodeBridgeBytes(result.value)
+                authorize(namespace, generation)
+                call.resolve(JSObject().put("bytes", encoded))
+            } finally { result.value.fill(0) }
+            is ManualBackupRestoreResult.Failure -> fail(result.error.name)
+            is ManualBackupRestoreResult.PasswordPrompt -> fail(result.name)
+        }
+    }
+
+    @PluginMethod
+    fun pick(call: PluginCall) = guarded(call) {
+        requirePrivateBridge()
+        beginDocumentRequest(call, authorize(it), Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }, "picked")
+    }
+
+    @ActivityCallback
+    private fun picked(call: PluginCall?, result: ActivityResult) {
+        val generation = endDocumentRequest(call) ?: return
+        if (call == null) return
+        guarded(call) { namespace ->
+            authorize(namespace, generation)
+            if (result.resultCode != Activity.RESULT_OK) return@guarded call.resolve(JSObject())
+            val uri = result.data?.data ?: fail("STORAGE")
+            val limit = limit(call, "maximumBytes")
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(32 * 1024)
+                    try {
+                        var count = input.read(buffer)
+                        while (count >= 0) {
+                            if (output.size().toLong() + count > limit) fail("TOO_LARGE")
+                            output.write(buffer, 0, count)
+                            count = input.read(buffer)
+                        }
+                        output.toByteArray()
+                    } finally { buffer.fill(0) }
+                } ?: fail("STORAGE")
+            }
+            try {
+                authorize(namespace, generation)
+                val name = withContext(Dispatchers.IO) {
+                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                }
+                val encoded = encodeBridgeBytes(bytes)
+                authorize(namespace, generation)
+                call.resolve(JSObject().put("bytes", encoded).put("filename", name ?: "Backup"))
+            } finally { bytes.fill(0) }
+        }
+    }
+
+    @PluginMethod
+    fun save(call: PluginCall) = guarded(call) { namespace ->
+        val entry = preparedFile(call, namespace)
+        beginDocumentRequest(call, entry.generation, Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, entry.file.name)
+        }, "saved")
+    }
+
+    @ActivityCallback
+    private fun saved(call: PluginCall?, result: ActivityResult) {
+        val generation = endDocumentRequest(call) ?: return
+        if (call == null) return
+        guarded(call) { namespace ->
+            authorize(namespace, generation)
+            if (result.resultCode != Activity.RESULT_OK) return@guarded call.resolve(JSObject().put("delivery", "cancelled"))
+            val uri = result.data?.data ?: fail("STORAGE")
+            val file = preparedFile(call, namespace).file
+            withContext(Dispatchers.IO) {
+                authorize(namespace, generation)
+                context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                } ?: fail("STORAGE")
+            }
+            call.resolve(JSObject().put("delivery", "saved"))
+        }
+    }
+
+    @PluginMethod
+    fun share(call: PluginCall) = guarded(call) { namespace ->
+        val entry = preparedFile(call, namespace)
+        val file = entry.file
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.ngar.manualbackup.files", file)
+        val current = activity ?: fail("STORAGE")
+        authorize(namespace)
+        current.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, null))
+        entry.shared = true
+        call.resolve(JSObject().put("delivery", "share-opened"))
+    }
+
+    @PluginMethod
+    fun release(call: PluginCall) {
+        scope.launch {
+            val id = call.getString("id")
+            if (id != null && prepared[id]?.namespace == call.getString("namespace")) {
+                val entry = prepared.remove(id)
+                if (entry != null && !entry.shared) withContext(Dispatchers.IO) { entry.file.parentFile?.deleteRecursively() }
+            }
+            // A file already granted to a recipient remains available until bounded cache cleanup.
+            call.resolve()
+        }
+    }
+
+    private fun beginDocumentRequest(call: PluginCall, generation: String, intent: Intent, callback: String) {
+        if (documentRequest != null) fail("BUSY")
+        if (activity == null) fail("STORAGE")
+        documentRequest = call.callbackId to generation
+        try { startActivityForResult(call, intent, callback) } catch (error: RuntimeException) {
+            documentRequest = null
+            throw error
+        }
+    }
+
+    private fun endDocumentRequest(call: PluginCall?): String? {
+        val request = documentRequest
+        if (call != null && request?.first != call.callbackId) return null
+        documentRequest = null
+        return request?.second
+    }
+
+    private fun preparedFile(call: PluginCall, namespace: String): Prepared {
+        val generation = authorize(namespace)
+        return prepared[call.getString("id")]?.takeIf {
+            it.namespace == namespace && it.generation == generation && it.file.isFile
+        } ?: fail("CONFLICT")
+    }
+
+    private fun backupDirectory() = File(context.cacheDir, "ngar-manual-backups").apply { mkdirs() }
+
+    private fun manager(call: PluginCall, namespace: String): ManualBackupPasswordManager {
+        val policy = call.getObject("passwordPolicy") ?: JSObject()
+        return ManualBackupPasswordManager(context, ManualBackupPasswordConfig(
+            datasetNamespace = namespace,
+            maxStoredBytes = limit(call, "maximumBytes"),
+            maxDecodedBytes = limit(call, "maxDecodedBackupBytes"),
+            passwordProtectionEnabled = call.getBoolean("passwordProtection", true) == true,
+            compressionEnabled = call.getBoolean("compressionEnabled", true) == true,
+            passwordPolicy = PasswordPolicy(
+                minimumLength = policy.optInt("minimumLength", 12), maximumLength = policy.optInt("maximumLength", 1024),
+                requireUppercase = policy.optBoolean("requireUppercase"), requireLowercase = policy.optBoolean("requireLowercase"),
+                requireNumber = policy.optBoolean("requireNumber"), requireSpecialCharacter = policy.optBoolean("requireSpecialCharacter"),
+                rejectWeakPasswords = policy.optBoolean("rejectWeakPasswords", true),
+            ),
+            weakPasswordTerms = policy.optJSONArray("weakTerms")?.let { terms ->
+                (0 until terms.length()).map(terms::getString).toSet()
+            }.orEmpty(),
+        ))
+    }
+
+    private fun limit(call: PluginCall, name: String): Long = call.data.optLong(name, MAX_BYTES)
+        .takeIf { it in 1..MAX_BYTES } ?: fail("TOO_LARGE")
+
+    private suspend fun readBridgeBytes(call: PluginCall, field: String): ByteArray = withContext(Dispatchers.IO) {
+        val encoded = call.getString("bytes") ?: fail("INVALID_BACKUP")
+        val limit = limit(call, field)
+        if (encoded.length > ((limit + 2) / 3) * 4) fail("TOO_LARGE")
+        val bytes = try { Base64.decode(encoded, Base64.NO_WRAP) } catch (_: IllegalArgumentException) { fail("INVALID_BACKUP") }
+        if (bytes.size > limit) { bytes.fill(0); fail("TOO_LARGE") }
+        bytes
+    }
+
+    private suspend fun encodeBridgeBytes(bytes: ByteArray) = withContext(Dispatchers.IO) {
+        Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    private fun authorize(namespace: String, expectedGeneration: String? = null): String {
+        if (!namespace.matches(Regex("[A-Za-z0-9_-]{1,64}"))) fail("PERMISSION")
+        val generation = (context.applicationContext as? ManualBackupHost)?.manualBackupAccessGeneration(namespace)
+            ?: fail("PERMISSION")
+        if (expectedGeneration != null && generation != expectedGeneration) fail("PERMISSION")
+        return generation
+    }
+
+    private fun requirePrivateBridge() {
+        if (bridge.config.isLoggingEnabled) fail("PERMISSION")
+    }
+
+    private fun guarded(call: PluginCall, action: suspend (String) -> Unit) {
+        scope.launch {
+            try {
+                val namespace = call.getString("namespace") ?: fail("PERMISSION")
+                authorize(namespace)
+                action(namespace)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: BackupFailure) {
+                call.reject("Manual backup failed", error.code)
+            } catch (_: SecurityException) {
+                call.reject("Manual backup access denied", "PERMISSION")
+            } catch (_: IOException) {
+                call.reject("Manual backup file unavailable", "STORAGE")
+            } catch (_: android.content.ActivityNotFoundException) {
+                call.reject("Manual backup destination unavailable", "STORAGE")
+            } catch (_: IllegalArgumentException) {
+                call.reject("Invalid manual backup configuration", "CONFLICT")
+            }
+        }
+    }
+
+    private fun <T> ManualBackupResult<T>.value(): T = when (this) {
+        is ManualBackupResult.Success -> value
+        is ManualBackupResult.Failure -> fail(error.name)
+    }
+
+    override fun handleOnDestroy() {
+        prepared.clear()
+        scope.cancel()
+        super.handleOnDestroy()
+    }
+
+    private class BackupFailure(val code: String) : Exception()
+    private fun fail(code: String): Nothing = throw BackupFailure(code)
+
+    private companion object {
+        const val MAX_BYTES = 64L * 1024 * 1024
+        const val SHARE_TTL_MILLIS = 24L * 60 * 60 * 1000
+    }
+}

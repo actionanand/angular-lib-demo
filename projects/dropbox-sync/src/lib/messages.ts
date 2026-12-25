@@ -1,4 +1,4 @@
-import { SyncErrorCode } from './contracts';
+import { SyncErrorCode } from '@ng-ar/dropbox-sync/headless';
 
 export const syncMessages = {
   unverified: ['Dropbox connection saved. Waiting for verification.', 'Dropbox இணைப்பு சேமிக்கப்பட்டது. சரிபார்ப்புக்காகக் காத்திருக்கிறது.', 'Dropbox संयोजनं रक्षितम्। सत्यापनं प्रतीक्षते।'],

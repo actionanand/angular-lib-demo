@@ -246,47 +246,18 @@
       @case ('abandon') { <p>{{ text('abandonWarning') }}</p> }
     }
     @if (screen() === 'unlock' || (screen() === 'rotation' && !sync.hasSessionPassword())) {
-      <div class="password-field">
-        <label><span>{{ text(screen() === 'unlock' ? 'password' : 'currentPassword') }}</span>
-          <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="current-password"
-            [value]="password()" (input)="password.set($event.target.value)" />
-        </label>
-        <button type="button" class="icon" [attr.aria-label]="text(passwordVisible() ? 'hide' : 'show')"
-          (click)="passwordVisible.update(value => !value)">
-          @if (passwordVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
-          @else { <svg lucideEye aria-hidden="true"></svg> }
-        </button>
-      </div>
+      <ng-ar-backup-password-field [label]="text(screen() === 'unlock' ? 'password' : 'currentPassword')"
+        [value]="password()" [visible]="passwordVisible()" [visibilityLabel]="text(passwordVisible() ? 'hide' : 'show')"
+        (changed)="password.set($event)" (visibility)="passwordVisible.update(value => !value)" />
     }
     @if (requiresNewPassword()) {
-      <div class="password-field">
-        <label><span>{{ text('next') }}</span><input [type]="nextPasswordVisible() ? 'text' : 'password'" autocomplete="new-password"
-          [value]="nextPassword()" (input)="setNewPassword($event.target.value)" /></label>
-        <button type="button" class="icon" [attr.aria-label]="text(nextPasswordVisible() ? 'hideNew' : 'showNew')"
-          (click)="nextPasswordVisible.update(value => !value)">
-          @if (nextPasswordVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
-          @else { <svg lucideEye aria-hidden="true"></svg> }
-        </button>
-      </div>
-      <div class="password-field">
-        <label><span>{{ text('confirm') }}</span>
-          <input [type]="confirmationVisible() ? 'text' : 'password'" autocomplete="new-password" [value]="confirmation()"
-            (input)="confirmation.set($event.target.value)" /></label>
-        <button type="button" class="icon" [attr.aria-label]="text(confirmationVisible() ? 'hideConfirm' : 'showConfirm')"
-          (click)="confirmationVisible.update(value => !value)">
-          @if (confirmationVisible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
-          @else { <svg lucideEye aria-hidden="true"></svg> }
-        </button>
-      </div>
-      <ul class="rules" aria-live="polite">
-        @for (rule of displayedRules(); track rule) {
-          @let passed = !!nextPassword() && (sync.platform !== 'android' || nativePasswordChecked()) && !passwordRules().includes(rule);
-          <li [class.met]="passed">
-            @if (passed) { <svg lucideCheck aria-hidden="true"></svg><span class="sr-only">{{ text('met') }} </span> }
-            <span>{{ text(rule) }}{{ rule === 'length' ? lengthRange() : '' }}</span>
-          </li>
-        }
-      </ul>
+      <ng-ar-backup-password-field [label]="text('next')" autocomplete="new-password" [value]="nextPassword()"
+        [visible]="nextPasswordVisible()" [visibilityLabel]="text(nextPasswordVisible() ? 'hideNew' : 'showNew')"
+        (changed)="setNewPassword($event)" (visibility)="nextPasswordVisible.update(value => !value)" />
+      <ng-ar-backup-password-field [label]="text('confirm')" autocomplete="new-password" [value]="confirmation()"
+        [visible]="confirmationVisible()" [visibilityLabel]="text(confirmationVisible() ? 'hideConfirm' : 'showConfirm')"
+        (changed)="confirmation.set($event)" (visibility)="confirmationVisible.update(value => !value)" />
+      <ng-ar-backup-password-rules [rules]="passwordRuleRows()" [metLabel]="text('met')" />
       @if (confirmation()) {
         <p class="match" aria-live="polite">{{ text(nextPassword() === confirmation() ? 'match' : 'mismatch') }}</p>
       }

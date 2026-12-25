@@ -8,4 +8,5 @@ export const routes: Routes = [
   { path: 'toggle', loadComponent: () => import('./pages/library-demos/toggle-demo.component').then(m => m.ToggleDemoComponent) },
   { path: 'directives', loadComponent: () => import('./pages/library-demos/directives-demo.component').then(m => m.DirectivesDemoComponent) },
   { path: 'dropbox-sync', loadComponent: () => import('./pages/library-demos/dropbox-sync-demo.component').then(m => m.DropboxSyncDemoComponent) },
+  { path: 'backup-restore', loadChildren: () => import('./pages/library-demos/backup-suite-demo').then(m => m.backupSuiteRoutes) },
 ];

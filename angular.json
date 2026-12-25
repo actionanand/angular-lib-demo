@@ -3,10 +3,97 @@
   "version": 1,
   "newProjectRoot": "projects",
   "projects": {
+    "backup-core": {
+      "projectType": "library",
+      "root": "projects/backup-core",
+      "sourceRoot": "projects/backup-core/src",
+      "prefix": "ng-ar",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:ng-packagr",
+          "options": {
+            "project": "projects/backup-core/ng-package.json"
+          },
+          "configurations": {
+            "production": {
+              "tsConfig": "projects/backup-core/tsconfig.lib.prod.json"
+            },
+            "development": {
+              "tsConfig": "projects/backup-core/tsconfig.lib.json"
+            }
+          },
+          "defaultConfiguration": "production"
+        }
+      }
+    },
+    "manual-backup": {
+      "projectType": "library",
+      "root": "projects/manual-backup",
+      "sourceRoot": "projects/manual-backup/src",
+      "prefix": "ng-ar",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:ng-packagr",
+          "options": {
+            "project": "projects/manual-backup/ng-package.json"
+          },
+          "configurations": {
+            "production": {
+              "tsConfig": "projects/manual-backup/tsconfig.lib.prod.json"
+            },
+            "development": {
+              "tsConfig": "projects/manual-backup/tsconfig.lib.json"
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/manual-backup/tsconfig.spec.json",
+            "browsers": [
+              "ChromiumHeadless"
+            ]
+          }
+        }
+      }
+    },
+    "backup-ui": {
+      "projectType": "library",
+      "root": "projects/backup-ui",
+      "sourceRoot": "projects/backup-ui/src",
+      "prefix": "ng-ar",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:ng-packagr",
+          "options": {
+            "project": "projects/backup-ui/ng-package.json"
+          },
+          "configurations": {
+            "production": {
+              "tsConfig": "projects/backup-ui/tsconfig.lib.prod.json"
+            },
+            "development": {
+              "tsConfig": "projects/backup-ui/tsconfig.lib.json"
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/backup-ui/tsconfig.spec.json",
+            "browsers": [
+              "ChromiumHeadless"
+            ]
+          }
+        }
+      }
+    },
     "dropbox-sync": {
       "projectType": "library",
       "root": "projects/dropbox-sync",
-      "sourceRoot": "projects/dropbox-sync/src",
+      "sourceRoot": "projects/dropbox-sync",
       "prefix": "ng-ar",
       "architect": {
         "build": {

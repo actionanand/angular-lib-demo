@@ -2,11 +2,13 @@ name: Dropbox Sync Android fixture
 
 on:
   push:
-    branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression, feature/dropbox-sync-background-transfers]
+    branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression, feature/dropbox-sync-background-transfers, feature/backup-ui-suite]
   pull_request:
     branches: [upgrade/angular-22]
     paths:
       - 'projects/dropbox-sync/**'
+      - 'projects/backup-core/**'
+      - 'projects/manual-backup/**'
       - 'scripts/*dropbox*'
       - 'scripts/pack-libraries.mjs'
       - 'package*.json'
@@ -37,11 +39,11 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - run: npm ci
-      - run: npm run pack:libs -- dropbox-sync
+      - run: npm run pack:libs -- backup-core dropbox-sync manual-backup
       - name: Build independent Capacitor fixture
         shell: bash
         run: |
-          npm run fixture:dropbox-android -- --modern | tee "$RUNNER_TEMP/dropbox-fixture.log"
+          npm run fixture:dropbox-android -- --modern --manual-suite | tee "$RUNNER_TEMP/dropbox-fixture.log"
           apk="$(sed -n 's/^Smoke test APK //p' "$RUNNER_TEMP/dropbox-fixture.log")"
           debug="$(sed -n 's/^Debug APK //p' "$RUNNER_TEMP/dropbox-fixture.log")"
           test -f "$apk"
