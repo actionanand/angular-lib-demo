@@ -12,8 +12,9 @@ vi.mock('@capacitor/core', () => ({
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>(complete => { resolve = complete; });
-  return { promise, resolve };
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((complete, fail) => { resolve = complete; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 function setup() {
@@ -100,4 +101,37 @@ it('acknowledges save cancellation only from the native owner and preserves a co
   await expect(manual.cancelOperation(requestId)).resolves.toBe(false);
   expect(manual.saveProgress()).toBeNull();
   expect(listeners.size).toBe(0);
+});
+
+it('handles an accepted post-selection cancellation and retries a provider write failure', async () => {
+  const { manual } = setup();
+  await manual.whenAuthorizationReady();
+  bridge.prepare.mockResolvedValue({ id: 'prepared', size: 5 });
+  const prepared = await manual.prepare();
+  let emit!: (event: { requestId: string; stage: 'selected' }) => void;
+  bridge.addListener.mockImplementation(async (_event, listener) => {
+    emit = listener;
+    return { remove: async () => undefined };
+  });
+  const outcome = deferred<never>();
+  bridge.save.mockReturnValueOnce(outcome.promise);
+  const selected = manual.save(prepared.id);
+  const settled = expect(selected).rejects.toMatchObject({ code: 'cancelled' });
+  await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1));
+  const requestId = manual.operation()!.id;
+  emit({ requestId, stage: 'selected' });
+  bridge.cancelDocument.mockImplementationOnce(async () => {
+    outcome.reject({ code: 'CANCELLED' });
+    return { accepted: true };
+  });
+  await expect(manual.cancelOperation(requestId)).resolves.toBe(true);
+  await settled;
+  expect(manual.saveProgress()?.stage).toBe('cancelled');
+
+  bridge.save.mockRejectedValueOnce({ code: 'STORAGE' });
+  await expect(manual.save(prepared.id)).rejects.toMatchObject({ code: 'storage' });
+  expect(manual.saveProgress()?.stage).toBe('failed');
+  expect(manual.prepared()).toBe(prepared);
+  bridge.save.mockResolvedValueOnce({ delivery: 'saved' });
+  await expect(manual.save(prepared.id)).resolves.toBe('saved');
 });

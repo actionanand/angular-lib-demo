@@ -236,7 +236,6 @@ class NgArManualBackupPlugin : Plugin() {
     private fun saved(call: PluginCall?, result: ActivityResult) {
         val request = endDocumentRequest(call, "saved", keep = true) ?: return
         if (call == null) return
-        setSaveStage(request, "selected")
         guarded(call, onFinish = {
             if (documentRequest === request) documentRequest = null
         }) { namespace ->
@@ -245,6 +244,7 @@ class NgArManualBackupPlugin : Plugin() {
                 return@guarded call.resolve(JSObject().put("delivery", "cancelled"))
             }
             val uri = result.data?.data ?: fail("STORAGE")
+            setSaveStage(request, "selected")
             val file = preparedFile(call, namespace).file
             try {
                 withContext(Dispatchers.IO) copy@{
