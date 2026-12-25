@@ -218,7 +218,11 @@ export class DropboxSyncService {
       const authorization = await native.onAuthorization(error => {
         if (this.destroyed || !this.hostAccess()) return;
         this.nativeGeneration++;
-        if (this.account() && this.operationState() !== 'connect') this.active?.abort();
+        if (this.operationState() === 'connect') {
+          if (error) this.errorState.set(error.code);
+          return;
+        }
+        if (this.account()) this.active?.abort();
         this.clearSession();
         this.nativeRefresh = { error };
         this.flushNativeRefresh();
@@ -801,11 +805,19 @@ export class DropboxSyncService {
     this.staleState.set(true);
     if (this.platform === 'android') {
       const native = await this.android();
-      const generation = this.nativeGeneration;
-      const operations = this.nativeOperationEvents;
-      signal.throwIfAborted();
-      const state = await native.state();
-      signal.throwIfAborted();
+      const connecting = this.operationState() === 'connect';
+      // Authorization can finish while the explicit connect is reading the bridge state.
+      // Finish that read against the latest generation before releasing the caller.
+      let generation: number;
+      let operations: number;
+      let state: NativeState;
+      do {
+        generation = this.nativeGeneration;
+        operations = this.nativeOperationEvents;
+        signal.throwIfAborted();
+        state = await native.state();
+        signal.throwIfAborted();
+      } while (connecting && generation !== this.nativeGeneration);
       if (generation !== this.nativeGeneration) return;
       this.applyNativeState(state, operations === this.nativeOperationEvents);
       return;

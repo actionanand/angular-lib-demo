@@ -84,8 +84,22 @@ it('completes an explicit reconnect when queued state and authorization events a
   });
 
   await expect(sync.connect()).resolves.toBeUndefined();
-  await vi.waitFor(() => expect(sync.account()).toEqual(next.account));
+  expect(sync.account()).toEqual(next.account);
+  expect(bridge.state).toHaveBeenCalledTimes(2);
+  await expect(sync.refresh()).resolves.toBeUndefined();
   expect(sync.error()).toBeNull();
+});
+
+it('re-reads native state within connect if authorization finishes during the first read', async () => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockImplementationOnce(async () => {
+    bridge.events.get('authorization')?.({ namespace: 'fixture' });
+    return { ...connected, account: null };
+  }).mockResolvedValueOnce(connected);
+
+  await sync.connect();
+  expect(sync.account()).toEqual(account);
+  expect(bridge.state).toHaveBeenCalledTimes(2);
 });
 
 it.each(['create', 'rotate', 'confirmReset', 'unlockHead'] as const)('stops %s at delayed privacy verification', async action => {
