@@ -218,7 +218,7 @@ export class DropboxSyncService {
       const authorization = await native.onAuthorization(error => {
         if (this.destroyed || !this.hostAccess()) return;
         this.nativeGeneration++;
-        if (this.account()) this.active?.abort();
+        if (this.account() && this.operationState() !== 'connect') this.active?.abort();
         this.clearSession();
         this.nativeRefresh = { error };
         this.flushNativeRefresh();
@@ -229,8 +229,10 @@ export class DropboxSyncService {
           if (!this.destroyed && this.account()?.id === sessionId) this.progressState.set(value);
         }));
         listeners.push(await native.onState((sessionId, state) => {
+          // Explicit connect reads the new session itself. Queued observer events can still carry the old session.
+          if (this.destroyed || this.operationState() === 'connect') return;
           const accountId = this.account()?.id;
-          if (!this.destroyed && (accountId === sessionId || (!accountId && state.account?.id === sessionId))
+          if ((accountId === sessionId || (!accountId && state.account?.id === sessionId))
               && (!state.account || state.account.id === sessionId)) {
             this.applyNativeState(state, !accountId);
           }

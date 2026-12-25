@@ -72,6 +72,22 @@ const backup = { id: 'f', revision: '1', path: '/test/Test.ards', size: 12, cont
   modifiedAt: '2026-12-13T09:00:00Z' };
 const connected = { account, backups: [backup], lastVerified: null, passwordResetEnabled: true };
 
+it('completes an explicit reconnect when queued state and authorization events arrive', async () => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.refresh();
+  const next = { ...connected, account: { id: 'reauthorized', name: 'Fixture' } };
+  bridge.state.mockResolvedValueOnce(next).mockResolvedValueOnce(next);
+  bridge.connect.mockImplementationOnce(async () => {
+    bridge.events.get('syncState')?.({ namespace: 'fixture', sessionId: account.id, state: connected });
+    bridge.events.get('authorization')?.({ namespace: 'fixture' });
+  });
+
+  await expect(sync.connect()).resolves.toBeUndefined();
+  await vi.waitFor(() => expect(sync.account()).toEqual(next.account));
+  expect(sync.error()).toBeNull();
+});
+
 it.each(['create', 'rotate', 'confirmReset', 'unlockHead'] as const)('stops %s at delayed privacy verification', async action => {
   const sync = TestBed.inject(DropboxSyncService);
   bridge.state.mockResolvedValueOnce(connected);
