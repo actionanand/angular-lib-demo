@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { BackupEntry, DropboxDataAdapter, DropboxSyncError } from './contracts';
-import { DropboxSyncService, foregroundSlot, provideDropboxSync } from './dropbox-sync.service';
+import { DropboxSyncService, foregroundSlot, provideDropboxSync, provideNativeDropboxSync } from './dropbox-sync.service';
 import { MockDropboxTransport } from './mock-transport';
 import { dropboxContentHash } from './protocol';
 
@@ -27,6 +27,19 @@ function setup(remote = new MockDropboxTransport(), protectedBackups = false, me
   }, remote, { memoryJournal }) });
   return { service: TestBed.inject(DropboxSyncService), remote, change, value: () => value };
 }
+
+it('rejects native-only configuration before initiating browser authorization', async () => {
+  const open = vi.spyOn(window, 'open');
+  try {
+    TestBed.configureTestingModule({ providers: provideNativeDropboxSync({
+      nativeOnly: true, appName: 'Native only', namespace: 'native', directory: '/native', prefix: 'Native',
+      appKey: 'synthetic', redirectUri: window.location.href,
+    }) });
+    const sync = TestBed.inject(DropboxSyncService);
+    await expect(sync.connect()).rejects.toMatchObject({ code: 'unsupported-platform' });
+    expect(open).not.toHaveBeenCalled();
+  } finally { open.mockRestore(); }
+});
 
 it('writes compressed backups by default and preserves explicit opt-out without a duplicate sync', async () => {
   let enabled: boolean | undefined;

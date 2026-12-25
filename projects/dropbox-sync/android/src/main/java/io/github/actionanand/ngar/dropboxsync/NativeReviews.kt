@@ -1,5 +1,9 @@
 package io.github.actionanand.ngar.dropboxsync
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
 import com.actionanand.ar.dropboxsync.*
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -104,7 +108,18 @@ internal class NativeReviews {
                     val current = call.getBoolean("current") == true
                     val preview = if (password == null) sync.startRestorePreview(file, current)
                         else sync.startRestorePreview(file, password, current)
-                    result(call, preview.awaitOperation()) { ticket ->
+                    val outcome = try {
+                        preview.awaitOperation()
+                    } catch (cancelled: CancellationException) {
+                        // A destroyed Activity cannot expose this ticket. Dispose only the ticket
+                        // from this exact handle once the facade has finished preparing it.
+                        if (preview is SyncResult.Success) withContext(NonCancellable) {
+                            val result = try { preview.value.await() } catch (_: CancellationException) { null }
+                            if (result is SyncResult.Success) sync.dismissRestore(result.value)
+                        }
+                        throw cancelled
+                    }
+                    result(call, outcome) { ticket ->
                         val review = Review(UUID.randomUUID().toString(), ticket)
                         restores[namespace] = review
                         previewJson(ticket.preview).put("ticket", review.id).put("file", backupJson(ticket.file))
@@ -129,11 +144,8 @@ internal class NativeReviews {
                     return invalid(call)
                 }
                 if (sync.backgroundRestoreAllowed) {
-                    var operationId: String? = null
-                    result(call, sync.startRestore(ticket, mode).awaitOperation { operationId = it }) { report ->
-                        operationId?.let(sync::consumeOperationRestoreReport)
-                        restoreReportJson(report)
-                    }
+                    // Resolving a bridge call does not acknowledge delivery to a surviving UI.
+                    result(call, sync.startRestore(ticket, mode).awaitOperation(), ::restoreReportJson)
                 } else {
                     result(call, sync.restore(ticket, mode), ::restoreReportJson)
                 }

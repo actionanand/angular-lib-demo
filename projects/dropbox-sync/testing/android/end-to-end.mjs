@@ -82,6 +82,8 @@ async function negativeChecks() {
   await rejects(() => native.password({ ...verifiedScope, sessionId: 'stale', action: 'create',
     password, confirmation: password }), 'SESSION_CHANGED');
   await native.backup({ ...verifiedScope, force: true });
+  // Exercise service teardown and immediate consecutive starts with no artificial delay.
+  for (let attempt = 0; attempt < 3; attempt++) await native.backup({ ...verifiedScope, force: false });
   const state = await native.state(scope);
   check(state.account && state.lastVerified && state.backups.length === 1, 'Unverified prepared backup');
   const [file] = state.backups;
@@ -207,14 +209,19 @@ async function firstProcess(app, sync) {
     'Cancelling the review did not release the native download');
   output.textContent = 'Confirm detached replacement';
   await fixture('write', { notes: ['Local change'] });
-  await sync.previewRestore(original);
-  check(sync.restoreReview().details.includes('1 incoming'), 'Missing preview details');
-  await sync.refresh();
-  const submittedRestore = new AbortController();
-  onRestoreDispatched = () => submittedRestore.abort();
-  await sync.restore('replace', submittedRestore.signal);
-  check(submittedRestore.signal.aborted, 'Native restore cancellation did not reach the submitted phase');
+  const routeInjector = createEnvironmentInjector(provideNativeDropboxSync({ ...config, nativeOnly: true }), app.injector);
+  const routeSync = routeInjector.get(DropboxSyncService);
+  await routeSync.refresh();
+  await routeSync.previewRestore(original);
+  check(routeSync.restoreReview().details.includes('1 incoming'), 'Missing preview details');
+  onRestoreDispatched = () => routeInjector.destroy();
+  await routeSync.restore('replace');
   check((await fixture('local')).notes[0].startsWith('Initial'), 'Replacement did not commit');
+  await sync.refresh();
+  const [restoreId] = sync.unconsumedRestoreOperationIds();
+  check(restoreId, 'Destroying the original route lost the committed restore report');
+  check((await sync.consumeNativeRestoreReport(restoreId))?.changed, 'Exact restore report was not delivered');
+  check(!(await sync.consumeNativeRestoreReport(restoreId)), 'Restore report was delivered twice');
   await rejects(() => sync.restore('replace'), 'conflict');
   output.textContent = 'Guard merge, stale revisions and rollback';
   await fixture('write', { notes: ['Merge me'] });

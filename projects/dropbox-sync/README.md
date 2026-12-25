@@ -1,75 +1,168 @@
 # @ng-ar/dropbox-sync
 
-Dropbox backup and restore for standalone Angular 22 applications. Use the same settings, backup history and restore panel in a browser or in a Capacitor Android app.
+Dropbox backup and transactional restore for standalone Angular 22 apps. The reusable panel works in supported browsers and Capacitor Android.
 
-## Install
+## Installation
 
 ```sh
 npm install @ng-ar/dropbox-sync@22.2.0 @lucide/angular@^1.91.0 @capacitor/core@^8
 ```
 
-For an unpublished candidate, pass `./ng-ar-dropbox-sync-22.2.0.tgz` in place of the package name.
-
 | Dependency | Version | Installation |
 | --- | --- | --- |
-| `@angular/core`, `@angular/common` | `^22.0.0` | Peers already provided by an Angular 22 app |
-| `@lucide/angular`, `@capacitor/core` | `^1.91.0`, `^8.0.0` | Required peers, including browser builds |
+| `@angular/core`, `@angular/common` | `^22.0.0` | Peers supplied by the Angular app |
+| `@lucide/angular` | `^1.91.0` | Required peer for panel icons |
+| `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `tslib` | `^2.3.0` | Installed transitively |
-| `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match the host’s Capacitor version |
-| `io.github.actionanand.ar:dropbox-sync` | `1.5.0` | Resolved by the Android plugin from Maven Central |
+| `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match your Capacitor version |
+| `io.github.actionanand.ar:dropbox-sync` | `1.5.0` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.5.0) |
 
 ## Browser quick start
 
-Create a scoped Dropbox **App Folder** app. Enable `account_info.read`, `files.metadata.read`, `files.content.read` and `files.content.write`. Register the exact secure redirect URL for the route hosting the panel. Use the public App Key and keep App Secrets out of browser and mobile assets.
+Register the exact HTTPS redirect for your panel in a scoped Dropbox App Folder app. Enable `account_info.read`, `files.metadata.read`, `files.content.read` and `files.content.write`. Use the public App Key. Keep the App Secret on the server.
 
 ```ts
-provideDropboxSync({
-  appName: 'Notes', appKey, namespace: 'notes', directory: '/notes', prefix: 'Notes',
-  redirectUri: 'https://example.org/settings', adapter: notesAdapter,
+import { Component } from '@angular/core';
+import { bootstrapApplication } from '@angular/platform-browser';
+import { DropboxSyncPanel, provideDropboxSync } from '@ng-ar/dropbox-sync';
+import { notesAdapter } from './notes-adapter';
+
+@Component({ selector: 'app-root', imports: [DropboxSyncPanel], template: '<ng-ar-dropbox-sync />' })
+class App {}
+
+bootstrapApplication(App, {
+  providers: provideDropboxSync({
+    appName: 'Notes', appKey: '<public-dropbox-app-key>', namespace: 'notes',
+    directory: '/notes', prefix: 'Notes',
+    redirectUri: 'https://example.org/settings', adapter: notesAdapter,
+  }),
 });
 ```
 
-Register the providers at bootstrap or on a route. Import `DropboxSyncPanel` in a standalone component and render `<ng-ar-dropbox-sync />`. The adapter exports a consistent snapshot and stable fingerprint, validates restore data, and enforces the expected revision inside its restore transaction. Read-only adapters return `canReplace: false` and `canMerge: false`.
+Implement the `DropboxDataAdapter` contract with your app schema. Take consistent snapshots, use a stable logical fingerprint, validate incoming data, and compare the expected local revision inside the restore transaction. A read-only adapter returns `canReplace: false` and `canMerge: false`. Browser authorization and backup journal operations require a secure context and Web Locks.
 
 ## Capacitor Android quick start
 
 ```ts
-provideNativeDropboxSync({
-  nativeOnly: true, appName: 'Notes', appKey, namespace: 'notes', directory: '/notes', prefix: 'Notes',
+import { provideNativeDropboxSync } from '@ng-ar/dropbox-sync';
+
+export const dropboxProviders = provideNativeDropboxSync({
+  nativeOnly: true, appName: 'Notes', appKey: '<public-dropbox-app-key>',
+  namespace: 'notes', directory: '/notes', prefix: 'Notes',
 });
 ```
 
-Initialize the matching Maven `DropboxSync` facade in `Application.onCreate` with your native adapter. Register it using `DropboxSyncApplication` or delegate `DropboxSyncHost` to `DropboxSyncRegistry`. Use the same App Key, namespace, directory, file naming, protection, compression and configured limits on both sides. Set the Android callback placeholder to `db-<app-key>` and Capacitor `loggingBehavior` to `none`. Run `npx cap sync android` after installing or upgrading the package.
+Register these providers at bootstrap or on the route and import `DropboxSyncPanel` as in the browser setup. A combined browser and Android app can keep `provideDropboxSync` with its browser adapter.
 
-The Android runtime minimum is API 26. Use a WebView supported by Angular 22. The reference build uses compile SDK 36, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20 and JVM bytecode 17. The packaged plugin does not include Compose. [Maven installation](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/INSTALLATION.md)
+Initialize the Maven facade and native adapter in `Application.onCreate`. Register them through `DropboxSyncApplication` or a `DropboxSyncHost` that delegates to `DropboxSyncRegistry`. Match the App Key, namespace, directory, prefix, extension, protection, compression and configured limits on both sides. Set the Android callback placeholder to `db-<app-key>` and Capacitor `loggingBehavior` to `none`. Run `npx cap sync android`.
 
-## Common configuration
+Android requires API 26 or newer and an Angular-supported WebView. The reference build uses compile SDK 36, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20 and JVM bytecode 17. The plugin also supports the AGP 8 Kotlin-plugin setup when the host supplies a compatible `org.jetbrains.kotlin.android` plugin. Validate your R8 build with a toolchain that reads Kotlin 2.4 metadata. [Native installation](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/INSTALLATION.md)
 
-`appName`, `namespace`, `directory` and `prefix` are required. A live provider requires a public `appKey`. Browser OAuth requires `redirectUri`. Use `provideDropboxSync` with a real adapter when serving both runtimes, or `provideNativeDropboxSync` when the Android host owns the dataset.
+## Configuration
 
-| Option | Type | Default | Platforms | Supported values and behavior |
+| Property | Type | Required | Default | Supported values |
 | --- | --- | --- | --- | --- |
-| `extension` | string | `ards` | Both | Alphanumeric extension. Keep the existing extension on upgrade |
-| `enabled` | boolean | `true` | Both | Allows Dropbox operations |
-| `compressionEnabled` | boolean | **`true`** | Both | Compresses before optional encryption. Explicit `false` preserves uncompressed writes. Both modes read legacy raw, ARGZ and ARDS v1–v3 |
-| `passwordProtection` | boolean | `false` | Both | Requires the backup password workflow |
-| `passwordPolicy` | object | Minimum 12 characters and weak-password screening | Browser | Optional length and character rules. Android uses the host’s Maven policy |
-| `maximumBytes` | integer | Browser 64 MiB, Android host default | Both | Stored-byte limit, independent of the decoded cap |
-| `maxDecodedBackupBytes` | integer | Browser 64 MiB, Android host default | Both | Decoded application-payload limit. WebView staging retains its 64 MiB ceiling |
-| `initialSchedule` | `SyncSchedule` | Manual | Both | Off, manual, daily or weekly, local time and ISO weekday. Browser supports `connected`; Android also supports `metered`, `unmetered` and `wifi` |
-| `showAndroidSizeSettings`, `showAndroidRetentionSettings` | boolean | `false` | Android | Expose preferences only when the corresponding native host policy allows edits |
-| `retentionCount`, `retentionScope` | integer, string | Host defaults | Android | Optional retention with `owned-only` or explicit `managed-directory` scope |
-| `theme` | string | `host` | Both | `host`, `system`, `light`, `dark`. Use `hostTheme` or component `themeMode` to adapt it |
+| `appName` | string | Yes | — | Display name |
+| `appKey` | string | Live Dropbox | — | Public Dropbox App Key |
+| `namespace` | string | Yes | — | Letters, digits, underscores and hyphens |
+| `directory` | string | Yes | — | Slash-prefixed Dropbox path with nonempty segments of letters, digits, underscores and hyphens |
+| `prefix` | string | Yes | — | Letters, digits, underscores and hyphens |
+| `redirectUri` | string | Browser OAuth | — | Exact registered redirect URI |
+| `adapter` | `DropboxDataAdapter` | `provideDropboxSync` | — | Browser snapshot, preview and guarded restore adapter |
+| `nativeOnly` | literal `true` | `provideNativeDropboxSync` | — | Android-only provider using the registered native adapter |
 
-An optional configuration example, host authorization, notification options and upgrade steps are in the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/feature/dropbox-sync-background-transfers/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md).
+| Property | Type | Required | Default | Supported values |
+| --- | --- | --- | --- | --- |
+| `extension` | string | No | `ards` | Letters and digits |
+| `enabled` | boolean | No | `true` | Enables Dropbox cloud operations |
+| `passwordProtection` | boolean | No | `false` | Require the backup password workflow |
+| `passwordPolicy` | `BackupPasswordPolicy` | No | Below | Browser creation policy. Native uses the host policy |
+| `compressionEnabled` | boolean | No | `true` | Compress new backups before optional encryption. Explicit `false` preserves uncompressed writes |
+| `maximumBytes` | positive integer | No | Browser 64 MiB, native Maven default | Stored backup limit |
+| `maxDecodedBackupBytes` | positive integer | No | Browser 64 MiB, native Maven default | Decoded application payload limit |
+| `retentionCount` | positive integer | No | Unspecified | Android retention count when supported by the host |
+| `retentionScope` | string | No | `owned-only` | Android `owned-only` or `managed-directory` |
+| `showAndroidSizeSettings` | boolean | No | `false` | Show preferences when native policy permits editing size |
+| `showAndroidRetentionSettings` | boolean | No | `false` | Show preferences when native policy permits editing retention |
+| `initialSchedule` | `SyncSchedule` | No | Browser defaults below | Browser initial schedule. Android reads the Maven schedule |
+| `theme` | `SyncTheme` | No | `host` | `host`, `system`, `light`, `dark` |
+| `hostTheme` | `() => 'system' \| 'light' \| 'dark'` | No | System theme | Host theme resolver used in `host` mode |
 
-| Feature | Browser | Android |
+Compression reduces stored size. Password protection enables encryption. The browser enforces 64 MiB safety ceilings for stored and decoded data. JavaScript-to-native snapshot staging has a separate 64 MiB ceiling. Fully native file adapters use Maven's stored and decoded limits and can handle larger data without passing it through the WebView. [Storage and file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/FILE-BACKUPS.md)
+
+## Browser password policy
+
+| Property | Type | Required | Default | Supported values |
+| --- | --- | --- | --- | --- |
+| `minimumLength` | integer | No | 12 | Minimum Unicode code points |
+| `maximumLength` | integer | No | 1024 | Maximum Unicode code points |
+| `requireUppercase` | boolean | No | `false` | Require an uppercase letter |
+| `requireLowercase` | boolean | No | `false` | Require a lowercase letter |
+| `requireNumber` | boolean | No | `false` | Require a number |
+| `requireSpecialCharacter` | boolean | No | `false` | Require punctuation or a symbol |
+| `rejectWeakPasswords` | boolean | No | `true` | Screen for common and custom weak terms |
+| `weakTerms` | readonly string array | No | Empty | Extra case-insensitive terms to reject |
+
+## Schedule and network
+
+| Property | Type | Required | Default | Supported values |
+| --- | --- | --- | --- | --- |
+| `frequency` | string | Yes, for a supplied schedule | `manual` | `off`, `manual`, `daily`, `weekly` |
+| `time` | string | Yes | `03:00` | Local time in `HH:mm` |
+| `weekday` | integer | Yes | 7 (Sunday) | ISO 1 (Monday) through 7 |
+| `network` | string | Yes | `connected` | Browser `connected`. Android `connected`, `metered`, `unmetered`, `wifi` |
+
+Browser scheduling runs while the page is available. Android uses native validated-network policies and WorkManager. You can change the Android policy or disconnect while an eligible network is unavailable, subject to host authorization and operation ownership.
+
+## Native background operations and notifications
+
+Set these Maven `BackupOperationOptions` in the Android host.
+
+| Property | Type | Required | Default | Supported values |
+| --- | --- | --- | --- | --- |
+| `foregroundWaitMillis` | nullable Long | No | 60000 | Nonnegative milliseconds. `null` disables automatic minimization |
+| `notifyOnCompletion` | Boolean | No | `true` | Native completion notifications |
+| `notifyOnFailure` | Boolean | No | `true` | Native failure notifications |
+| `notificationIcon` | resource ID | No | 0 | Host drawable or native fallback |
+| `allowBackgroundRestore` | Boolean | No | `false` | Enable only with an authorized, transactional native adapter |
+| `isAuthorized` | `() -> Boolean` | Protected hosts | Always allowed | Thread-safe host policy independent of the Activity |
+| `manageNotificationPermission` | Boolean | No | `false` | Offer in-app controls. Keep disabled if another feature manages permission |
+| `notificationPermissionTitle` | nullable String | No | `null` | Host-localized heading |
+| `notificationPermissionDescription` | nullable String | No | `null` | Host-localized explanation |
+
+Host lock or dataset replacement must revoke access through the native host boundary and enforce authorization inside the restore transaction. The panel can display progress when notifications are denied. Android 26–32 uses system settings for notification management.
+
+For custom UI, `DropboxSyncService.activeOperation()` exposes the current state. `cancelOperation(id)` requests native cancellation for that exact ID. `cancel()` cancels local work or detaches its JavaScript waiter. Use `unconsumedRestoreOperationIds()` and `consumeNativeRestoreReport(id)` for explicit delivery of a committed detached restore result.
+
+## Component inputs and theming
+
+| Property | Type | Required | Default | Supported values |
+| --- | --- | --- | --- | --- |
+| `language` | string | No | `en` | English, Tamil and Sanskrit language tags |
+| `fallbackLanguage` | `SyncLanguage` | No | `en` | `en`, `ta`, `sa` |
+| `translations` | `Partial<Record<SyncMessage, string>>` | No | Empty | Override individual strings |
+| `themeMode` | `SyncTheme` | No | Provider theme | `host`, `system`, `light`, `dark` |
+
+## Platform features
+
+| Feature | Browser | Capacitor Android |
 | --- | --- | --- |
-| Backup | Append-only, bounded in-memory preparation | Maven file or byte-array adapter. Use a file adapter for large datasets |
-| Scheduling | Foreground while the authorized page is available | Native WorkManager, with the configured validated-network policy |
-| Progress and cancellation | In-page. A closed tab ends the session | Reattach to an exact native operation ID. Notification visibility depends on Android settings |
-| Restore | Explicit confirmation and host transaction | Explicit confirmation. Detached restore requires native host opt-in and a transaction-time authorization check |
-| Retention and forgotten-password reset | Unavailable | Optional in eligible host registrations |
-| Offline manual backups | Host-owned workflow | Optional host integration using Maven’s separate manual-backup API |
+| Backup | Bounded, append-only | Native byte or file adapter |
+| Schedule | While the page is available | WorkManager and network policy |
+| Progress | Current page | Native progress and reattachment by operation ID |
+| Restore | Explicit review and host transaction | Same, with opt-in detached restore |
+| Retention and forgotten-password reset | Unavailable | Available when allowed by host policy |
+| Offline manual backup and restore | Host workflow | Host workflow using the separate Maven manual-backup API |
 
-See [native operations](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/BACKGROUND-OPERATIONS.md), [file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/FILE-BACKUPS.md) and [offline manual backups](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/MANUAL-BACKUPS.md).
+Native iOS is unsupported. A native-only provider rejects unsupported runtimes before starting browser OAuth.
+
+## Upgrade from 22.1.0
+
+Keep the existing adapter, namespace, backup naming and restore guards. Compression now defaults to `true`. Set it to `false` on both sides to keep the previous write format. Raw, ARGZ and ARDS v1–v3 remain readable. Run `npx cap sync android` and use a host toolchain that supports Maven 1.5.0. Hosts can adopt native file adapters and optional notification management independently.
+
+## Troubleshooting and technical documentation
+
+- If Android connection remains unverified, check the callback scheme, host registration and current network. The panel loads history after verification.
+- If the panel cannot restore, verify the adapter's preview permissions, transaction guard and native host policy.
+- For browser deployment, verify HTTPS, Web Locks, redirect configuration and the scopes on the Dropbox registration.
+- See the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/upgrade/angular-22/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md), [native operation lifecycle](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/BACKGROUND-OPERATIONS.md) and [manual-backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/MANUAL-BACKUPS.md).

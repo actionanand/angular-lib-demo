@@ -95,7 +95,12 @@ export class DropboxSyncService {
       bytes: transfer?.bytes ?? null, total: transfer?.total ?? null, active: true,
       canCancel: type === 'backup' || type === 'preview', background: false, minimized: false };
   });
-  readonly busy = computed(() => !!this.operation() || !!this.activeOperation()?.active);
+  readonly busy = computed(() => {
+    const operation = this.activeOperation();
+    return !!this.operation() || !!operation?.active ||
+      (operation?.status === 'WAITING_FOR_NETWORK' && operation.canCancel);
+  });
+  readonly localSettingsAvailable = computed(() => this.hostAccess() && !this.operation() && !this.activeOperation()?.active);
   readonly nativeOperationSubmitted = this.nativeSubmittedState.asReadonly();
   readonly error = this.errorState.asReadonly();
   readonly lastVerified = this.verifiedState.asReadonly();
@@ -188,6 +193,9 @@ export class DropboxSyncService {
   }
 
   private checkConfig(): void {
+    if ('nativeOnly' in this.config && this.config.nativeOnly === true && this.platform !== 'android') {
+      throw new DropboxSyncError('unsupported-platform');
+    }
     if (this.config.enabled === false || !/^[A-Za-z0-9_-]+$/.test(this.config.namespace)
         || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(this.config.directory)
         || !/^[A-Za-z0-9_-]+$/.test(this.config.prefix)
@@ -236,7 +244,7 @@ export class DropboxSyncService {
           // Explicit connect reads the new session itself. Queued observer events can still carry the old session.
           if (this.destroyed || this.operationState() === 'connect') return;
           const accountId = this.account()?.id;
-          if ((accountId === sessionId || (!accountId && state.account?.id === sessionId))
+          if ((accountId === sessionId || (!accountId && (state.account?.id ?? null) === sessionId))
               && (!state.account || state.account.id === sessionId)) {
             this.applyNativeState(state, !accountId);
           }
@@ -301,6 +309,7 @@ export class DropboxSyncService {
     }, owner);
   }
 
+  /** Cancel local work or detach its waiter. Use cancelOperation(id) to stop detached Android work. */
   cancel(): void {
     this.active?.abort();
   }
@@ -332,7 +341,9 @@ export class DropboxSyncService {
     const native = await this.android();
     if (session !== this.session()) return;
     const report = await native.consumeRestore(account, id);
-    return session === this.session() ? report : undefined;
+    if (session !== this.session()) return;
+    this.restoreOperationIdsState.update(ids => ids.filter(operationId => operationId !== id));
+    return report;
   }
 
   async androidNotifications(action: 'status' | 'request' | 'settings' = 'status') {
@@ -974,7 +985,10 @@ export class DropboxSyncService {
     if (owner?.aborted) throw new DropboxSyncError('cancelled');
     if (!this.hostAccess()) throw new DropboxSyncError('disconnected');
     if (this.active) throw new DropboxSyncError('busy');
-    if (this.nativeProgressState()?.active && operation !== 'refresh') throw new DropboxSyncError('busy');
+    if (this.busy() && operation !== 'refresh' &&
+        !((operation === 'schedule' || operation === 'disconnect') && this.localSettingsAvailable())) {
+      throw new DropboxSyncError('busy');
+    }
     const controller = new AbortController();
     const signal = owner ? AbortSignal.any([owner, controller.signal]) : controller.signal;
     this.active = controller;

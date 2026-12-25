@@ -42,7 +42,7 @@ interface NativeOperationEvent {
 interface AndroidDropboxPlugin {
   addListener(event: 'authorization', listener: (event: { namespace: string; code?: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'syncState', listener: (event: {
-    namespace: string; sessionId: string; state: NativeState;
+    namespace: string; sessionId: string | null; state: NativeState;
   }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'transferProgress', listener: (event: {
     namespace: string; sessionId: string; progress: TransferProgress | null;
@@ -101,7 +101,7 @@ export class NativeDropboxSession {
     });
   }
 
-  onState(listener: (sessionId: string, state: NativeState) => void): Promise<PluginListenerHandle> {
+  onState(listener: (sessionId: string | null, state: NativeState) => void): Promise<PluginListenerHandle> {
     return plugin.addListener('syncState', event => {
       if (event.namespace === this.options.namespace) listener(event.sessionId, event.state);
     });

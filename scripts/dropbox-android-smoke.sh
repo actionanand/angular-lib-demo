@@ -59,6 +59,13 @@ diagnose() {
     if ($0 ~ /is null/) print "WebView provider absent"
     else print "WebView provider present"
   }' | tee -a "$trace_file" || true
+  # The process can already be gone after an Android foreground-service crash.
+  timeout 8s adb logcat -d -v monotonic AndroidRuntime:E ActivityManager:W '*:S' | awk -v epoch="$epoch" -v app="$app" '
+    int($1 * 1000) >= epoch && index($0, app) && /BackupTransferService/ {
+      if (/ForegroundServiceDidNotStartInTimeException/) print "Maven backup foreground service missed startForeground deadline"
+      if (/still waiting for start foreground/) print "Android stopped the Maven backup service before foreground promotion"
+    }
+  ' | sort -u | tee -a "$trace_file" || true
   pid=$(timeout 8s adb shell pidof "$app" | tr -d '' || true)
   if [[ "$pid" =~ ^[0-9]+$ ]]; then
     timeout 8s adb logcat -d --pid="$pid" -v threadtime AndroidRuntime:E chromium:E '*:S' | awk '

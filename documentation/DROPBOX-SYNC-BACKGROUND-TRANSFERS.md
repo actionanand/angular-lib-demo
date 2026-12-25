@@ -43,6 +43,10 @@ The host check must be thread-safe and independent of the Activity or WebView. T
 
 The facade owns execution and operation IDs. `activeOperation()` exposes current state and `cancelOperation(id)` targets the selected operation. The JavaScript waiter still receives the original typed result when present. On reattachment, the current visible session can consume an unconsumed native restore report once. A restore preview whose waiter was lost requires a fresh review before applying data. Process death drops in-memory IDs and tickets. Maven owns the existing persistent recovery workflow.
 
+Use `unconsumedRestoreOperationIds()` to surface detached restore results on the reattached screen. Call `consumeNativeRestoreReport(id)` when the current UI opens that result. Bridge promise resolution leaves the report available for acknowledgement. Cancellation of a local waiter or destruction of an Angular route leaves a submitted native operation under Maven ownership. A retained scheduled retry in `WAITING_FOR_NETWORK` owns the engine while `canCancel` remains true. Schedule changes let Maven retire that wait. A completed manual network failure has no such ownership.
+
+On an offline cold start, a saved session is unverified and exposes no account details. Once Maven recovers verification, the bridge lists history once as soon as the policy permits it. An empty listing becomes authoritative only after the read completes. Connection recovery performs read-only work. A local schedule change or disconnect can run without network verification when the host authorizes it. Maven clears a disconnected local binding before attempting provider token revocation.
+
 ## Notifications and timing
 
 | Maven option | Type | Default | Behavior |
@@ -61,8 +65,28 @@ The browser and JavaScript staging path remain bounded. Use Maven’s `FileBacku
 
 Maven owns validated connectivity, policy enforcement and provider backoff. A saved unverified connection waits for verification without initiating an upload. The browser uses its visible-page schedule and cannot enforce Android network types or continue after closure.
 
+For `PreparedSnapshotStore`, mark the next source revision dirty before the host commits its write. Reconcile the durable revision during application initialization before scheduled workers may use staged data. Reuse the same logical fingerprint across compression and protection changes. After a prepared snapshot becomes stale, stage the new durable revision or supply a native file adapter. Check the expected revision and current native authorization inside the same transaction that applies the restore.
+
+Use HTTPS and Web Locks for browser account authorization and journal serialization. The browser transport scopes its credentials and journal to the provider account and configured namespace. Passwords for historical revisions are used for the reviewed restore. Keep the provider directory, prefix, extension, and protection, limit and compression options in parity across platforms. App Secrets belong on a trusted server. Offline manual export and import have a separate credential and authorization lifecycle.
+
+For isolated tests, `provideDropboxSync(config, transport, { memoryJournal: true })` accepts a `DropboxTransport` instance or factory and optionally an in-memory journal. Production callers normally omit both testing arguments. Test transports must implement account and listing semantics explicitly. `runAndroidBackup(force)` exposes the Maven typed backup outcome to headless UI code in an Angular Android host. WorkManager and headless Android hosts use the native facade directly.
+
 For offline export and import, integrate Maven’s `ManualBackupPasswordManager` in native host UI. Keep that vault separate from Dropbox and preserve the host data format. The host owns document picker grants and transactional validation. [Manual backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/MANUAL-BACKUPS.md)
 
 ## Authorized release validation
 
 Use a dedicated scoped Dropbox test application and approved test account with a unique managed directory and exact web/native redirect registrations. Use synthetic datasets for both directions. Test offline verification, provider backoff, close and reopen during transfer, cancellation, permission grant and denial, and both sides of the restore transaction boundary. Use a genuinely above-threshold stored file for resumable-session validation. Hosted CI and live provider evidence are required before publication.
+
+## Maintainer review
+
+Run the build and package checks with Linux Node in an isolated checkout. Audit production dependencies and verify the tarball before testing it in clean consumers. Keep generated archives and checksums outside the Git commit.
+
+```sh
+npm ci
+npm run validate
+npm audit --omit=dev
+npm run pack:libs -- dropbox-sync
+(cd dist && sha256sum ng-ar-dropbox-sync-22.2.0.tgz > ng-ar-dropbox-sync-22.2.0.tgz.sha256)
+(cd dist && sha256sum -c ng-ar-dropbox-sync-22.2.0.tgz.sha256)
+git diff --check
+```

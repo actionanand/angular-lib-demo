@@ -76,6 +76,17 @@ class NgArDropboxSyncPlugin : Plugin() {
     private val observed = mutableMapOf<String, DropboxSync<*>>()
     private data class VerifiedSession(val id: String, val generation: String)
     private val sessions = mutableMapOf<String, VerifiedSession>()
+    private val loadedHistory = mutableMapOf<String, String>()
+
+    private fun canLoadHistory(sync: DropboxSync<*>, namespace: String, id: String?) =
+        isVerified(sync, namespace, id) && !sync.passwordResetPending.value && sync.networkEligible.value &&
+            sync.operationState.value?.let { it.active || it.canCancel } != true
+
+    private suspend fun loadHistory(sync: DropboxSync<*>, namespace: String, id: String): SyncResult<List<BackupFile>> {
+        val result = sync.listBackups()
+        if (result is SyncResult.Success && isVerified(sync, namespace, id)) loadedHistory[namespace] = id
+        return result
+    }
 
     private fun isVerified(sync: DropboxSync<*>, namespace: String, id: String?): Boolean {
         val session = sessions[namespace] ?: return false
@@ -137,6 +148,7 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     @PluginMethod
     fun state(call: PluginCall) = withSync(call) { sync, namespace ->
+      val refreshLoadedHistory = loadedHistory[namespace] == sessions[namespace]?.id && loadedHistory.containsKey(namespace)
       // A fresh view must be able to attach while a caller is still awaiting its typed result.
       if (sync.operationState.value?.let { it.active || it.canCancel } == true) {
           call.resolve(stateDto(sync, namespace, bindVerifiedSession(sync, namespace)))
@@ -159,11 +171,10 @@ class NgArDropboxSyncPlugin : Plugin() {
                     return@withSync reject(call, refreshed)
             }
         }
-        if (sync.state.value.connection.status == ConnectionStatus.VERIFIED) {
-            bindVerifiedSession(sync, namespace)
-            if (isVerified(sync, namespace, sessions[namespace]?.id) && !sync.passwordResetPending.value &&
-                sync.operationState.value?.let { it.active || it.canCancel } != true && sync.networkEligible.value) {
-                val listed = sync.listBackups()
+        val id = bindVerifiedSession(sync, namespace)
+        if (id != null && canLoadHistory(sync, namespace, id)) {
+            if (refreshLoadedHistory || loadedHistory[namespace] != id) {
+                val listed = loadHistory(sync, namespace, id)
                 if (listed is SyncResult.Failure && listed.error.name != "RATE_LIMITED") return@withSync reject(call, listed)
             }
         }
@@ -278,7 +289,7 @@ class NgArDropboxSyncPlugin : Plugin() {
             .put("operation", if (verified) operationJson(sync) else JSONObject.NULL)
             .put("restoreOperationIds", JSArray(if (verified) sync.unconsumedRestoreOperationIds.value else emptyList<String>()))
             .put("backups", JSArray(if (verified) state.backups.map(::backupJson) else emptyList<JSObject>()))
-            .put("historyStale", !verified || state.backupListStale || resetPending)
+            .put("historyStale", !verified || loadedHistory[namespace] != id || state.backupListStale || resetPending)
             .put("lastVerified", if (verified) state.lastSuccessAt?.let { Instant.ofEpochMilli(it).toString() }
                 ?: JSONObject.NULL else JSONObject.NULL)
             .put("lastAttempted", if (verified) state.lastAttemptAt?.let { Instant.ofEpochMilli(it).toString() }
@@ -305,9 +316,11 @@ class NgArDropboxSyncPlugin : Plugin() {
     fun disconnect(call: PluginCall) = withSync(call) { sync, namespace ->
         authorizationLock.withLock {
             val id = call.getString("sessionId")
-            if ((id != null || sessions.containsKey(namespace)) && !isVerified(sync, namespace, id)) {
+            val unverified = id == null && sync.state.value.connection.status == ConnectionStatus.UNVERIFIED
+            if (!sync.operationOptions.isAuthorized() || (!unverified && !isVerified(sync, namespace, id))) {
                 return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
             }
+            if (sync.operationState.value?.active == true) return@withLock call.reject("Dropbox operation in progress", "BUSY")
             sessions.remove(namespace)
             reviews.invalidate(namespace, sync)
             when (val result = sync.disconnect()) {
@@ -342,6 +355,7 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     @PluginMethod
     fun schedule(call: PluginCall) = withVerifiedSession(call, allowDisconnected = true) { sync ->
+        if (sync.operationState.value?.active == true) return@withVerifiedSession call.reject("Dropbox operation in progress", "BUSY")
         val frequency = BackupFrequency.valueOf(call.getString("frequency", "").orEmpty().uppercase(Locale.ROOT))
         val network = BackupNetwork.valueOf(call.getString("network", "").orEmpty().uppercase(Locale.ROOT))
         val time = LocalTime.parse(call.getString("time", "03:00"))
@@ -456,6 +470,11 @@ class NgArDropboxSyncPlugin : Plugin() {
         transfer?.file?.delete()
         transfer = null
         scope.cancel()
+        val registered = observed.toMap()
+        val pendingReviews = reviews
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            registered.forEach { (namespace, sync) -> pendingReviews.invalidate(namespace, sync) }
+        }
         super.handleOnDestroy()
     }
 
@@ -506,7 +525,9 @@ class NgArDropboxSyncPlugin : Plugin() {
                 stateJobs.getOrPut(namespace) {
                     scope.launch {
                         var lastEvent: Pair<String, String>? = null
-                        combine(sync.state, sync.passwordResetPending, sync.connectionGeneration, sync.networkEligible) { _, _, _, _ -> Unit }.collect {
+                        var attemptedHistory: String? = null
+                        combine(sync.state, sync.passwordResetPending, sync.connectionGeneration, sync.networkEligible,
+                            sync.operationState) { _, _, _, _, _ -> Unit }.collect {
                             val previous = sessions[namespace]?.id
                             val verified = bindVerifiedSession(sync, namespace)
                             if (previous != null && verified != null && verified != previous) {
@@ -524,6 +545,24 @@ class NgArDropboxSyncPlugin : Plugin() {
                             lastEvent = event
                             notifyListeners("syncState", JSObject().put("namespace", namespace)
                                 .put("sessionId", id ?: JSONObject.NULL).put("state", state))
+                            if (verified != null && attemptedHistory != verified && loadedHistory[namespace] != verified &&
+                                canLoadHistory(sync, namespace, verified)) {
+                                attemptedHistory = verified
+                                authorizationLock.withLock {
+                                    if (loadedHistory[namespace] != verified && canLoadHistory(sync, namespace, verified)) {
+                                        loadHistory(sync, namespace, verified)
+                                    } else if (loadedHistory[namespace] != verified) {
+                                        attemptedHistory = null
+                                    }
+                                }
+                                // A successful empty listing may not emit a new Maven StateFlow value.
+                                val refreshed = stateDto(sync, namespace, verified)
+                                if (isVerified(sync, namespace, verified) && refreshed.toString() != state.toString()) {
+                                    lastEvent = verified to refreshed.toString()
+                                    notifyListeners("syncState", JSObject().put("namespace", namespace)
+                                        .put("sessionId", verified).put("state", refreshed))
+                                }
+                            }
                         }
                     }
                 }
@@ -556,6 +595,7 @@ class NgArDropboxSyncPlugin : Plugin() {
                     scope.launch {
                         sync.transferProgress.collect { progress ->
                             val id = sessions[namespace]?.id ?: return@collect
+                            if (!isVerified(sync, namespace, id)) return@collect
                             notifyListeners("transferProgress", JSObject().put("namespace", namespace)
                                 .put("sessionId", id)
                                 .put("progress", progress?.let {

@@ -5,7 +5,7 @@
       <span class="status" [class.connected]="!!sync.account()">{{ text(sync.connectionStatus() === 'UNVERIFIED'
         ? 'unverified' : sync.account() ? 'statusConnected' : 'statusDisconnected') }}</span>
     </div>
-    <button class="icon" type="button" [attr.aria-label]="text('settings')" [disabled]="!sync.hostAccess() || sync.busy()"
+    <button class="icon" type="button" [attr.aria-label]="text('settings')" [disabled]="!sync.localSettingsAvailable()"
       (click)="openDialog('settings')"><svg lucideSettings aria-hidden="true"></svg></button>
   </header>
 
@@ -47,9 +47,10 @@
 
   @if (sync.account() && !sync.networkEligible()) { <p class="muted">{{ text('waitingNetwork') }}</p> }
   @if (sync.activeOperation(); as operation) {
-    @if (operation.active || operation.canCancel || operation.status === 'WAITING_FOR_NETWORK') {
+    @if (operation.active || operation.canCancel || (operation.platform === 'android'
+        && operation.status !== 'REVIEW_REQUIRED' && (operation.type !== 'DISCOVERY' || operation.status !== 'COMPLETED'))) {
       <div class="progress">
-        <span aria-live="polite">{{ text(operationLabel(operation)) }}</span>
+        <span>{{ text(operationLabel(operation)) }}</span>
         <button type="button" (click)="openProgress(operation, true)">{{ text('showProgress') }}</button>
       </div>
     }
@@ -61,7 +62,7 @@
   @if (progressError()) { <p role="alert">{{ text('progressUnavailable') }}</p> }
   @if (notificationStatus(); as notice) {
     @if (offerNotificationPermission() && notice.managed && !notice.available && !dialogVisible()) {
-      <button type="button" (click)="notificationAction(notice.canRequest ? 'request' : 'settings')">
+      <button type="button" [disabled]="notificationPending()" (click)="notificationAction(notice.canRequest ? 'request' : 'settings')">
         {{ text(notice.canRequest ? 'allowNotifications' : 'notificationSettings') }}
       </button>
     }
@@ -140,7 +141,7 @@
     <h3 tabindex="-1">{{ text(reviewTitle()) }}</h3>
     @switch (screen()) {
       @case ('settings') {
-        @if (sync.account() && !sync.androidControls().resetPending) {
+        @if (hasLocalConnection() && !sync.androidControls().resetPending) {
           <label>{{ text('frequency') }}
             <select #frequency [value]="scheduleDraft().frequency" (change)="setFrequency(frequency.value)">
               <option value="off">{{ text('off') }}</option><option value="manual">{{ text('manual') }}</option>
@@ -188,7 +189,7 @@
             @if (sync.androidControls().reset) {
               <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewPasswordReset())">{{ text('forgot') }}</button>
             }
-            <button type="button" [disabled]="cloudBusy()" (click)="openDialog('disconnect')">
+            <button type="button" [disabled]="!sync.localSettingsAvailable()" (click)="openDialog('disconnect')">
               <svg lucideUnplug aria-hidden="true"></svg>{{ text('disconnect') }}
             </button>
           </div>
@@ -300,7 +301,7 @@
         <p>{{ notice.description || text('notificationsHelp') }}</p>
         @if (notice.available) { <p>{{ text('notificationOn') }}</p> }
         @else {
-          <button type="button" (click)="notificationAction(notice.canRequest ? 'request' : 'settings')">
+          <button type="button" [disabled]="notificationPending()" (click)="notificationAction(notice.canRequest ? 'request' : 'settings')">
             {{ text(notice.canRequest ? 'allowNotifications' : 'notificationSettings') }}
           </button>
         }
@@ -331,7 +332,7 @@
         <button type="button" [disabled]="cloudBusy()" (click)="perform(() => merge())">{{ text('merge') }}</button>
       }
       @if ((screen() === 'restore' && sync.restoreReview() && sync.restoreReview()?.canReplace !== false)
-          || (screen() === 'settings' && sync.account() && !sync.androidControls().resetPending)
+          || (screen() === 'settings' && hasLocalConnection() && !sync.androidControls().resetPending)
           || (screen() !== 'restore' && screen() !== 'settings')) {
         <button type="button" class="primary" [disabled]="!canConfirm()" (click)="perform(() => positiveAction())">
           {{ text(screen() === 'restore' ? 'replace' : screen() === 'conflict' ? 'backup' : screen() === 'settings' ? 'save' : reviewTitle()) }}
@@ -354,7 +355,9 @@
       } @else if (operation.active) {
         <progress [attr.aria-label]="text('progressTitle')"></progress>
       }
-      @if (operation.retryAfterMillis && operation.retryAfterMillis > 0) { <p>{{ text('waitingRetry') }}</p> }
+      @if (operation.retryAfterMillis && operation.retryAfterMillis > 0) {
+        <p>{{ text('waitingRetry') }} · {{ formatRetry(operation.retryAfterMillis) }}</p>
+      }
       @if (progressError()) { <p role="alert">{{ text('progressUnavailable') }}</p> }
       <div class="actions dialog-actions">
         @if (operation.canCancel) {
