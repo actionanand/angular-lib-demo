@@ -40,7 +40,9 @@ interface NativeOperationEvent {
 }
 
 interface AndroidDropboxPlugin {
-  addListener(event: 'authorization', listener: (event: { namespace: string; code?: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'authorization', listener: (event: {
+    namespace: string; code?: string; sessionId?: string;
+  }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'syncState', listener: (event: {
     namespace: string; sessionId: string | null; state: NativeState;
   }) => void): Promise<PluginListenerHandle>;
@@ -89,9 +91,9 @@ export class NativeDropboxSession {
     } };
   }
 
-  onAuthorization(listener: (error?: DropboxSyncError) => void): Promise<PluginListenerHandle> {
+  onAuthorization(listener: (error?: DropboxSyncError, sessionId?: string) => void): Promise<PluginListenerHandle> {
     return plugin.addListener('authorization', event => {
-      if (event.namespace === this.options.namespace) listener(event.code ? this.translate(event.code) : undefined);
+      if (event.namespace === this.options.namespace) listener(event.code ? this.translate(event.code) : undefined, event.sessionId);
     });
   }
 

@@ -105,6 +105,26 @@ it('re-reads native state within connect if authorization finishes during the fi
   expect(bridge.state).toHaveBeenCalledTimes(2);
 });
 
+it('does not cancel a preview when reconnect already adopted the generation in a late authorization event', async () => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.connect();
+  const dispatched = deferred();
+  const release = deferred();
+  bridge.command.mockImplementationOnce(async () => {
+    dispatched.resolve();
+    await release.promise;
+    return { ticket: 'new-review', file: backup, canReplace: true, summary: 'Restore after reconnect' };
+  });
+  const preview = sync.previewRestore(backup);
+  await dispatched.promise;
+  bridge.events.get('authorization')?.({ namespace: 'fixture', sessionId: account.id });
+  release.resolve();
+  await expect(preview).resolves.toBeUndefined();
+  expect(sync.restoreReview()?.summary).toBe('Restore after reconnect');
+  expect(bridge.state).toHaveBeenCalledTimes(1);
+});
+
 it.each(['create', 'rotate', 'confirmReset', 'unlockHead'] as const)('stops %s at delayed privacy verification', async action => {
   const sync = TestBed.inject(DropboxSyncService);
   bridge.state.mockResolvedValueOnce(connected);

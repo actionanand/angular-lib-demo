@@ -223,8 +223,10 @@ export class DropboxSyncService {
     if (!Capacitor.isPluginAvailable('NgArDropboxSync')) throw new DropboxSyncError('configuration');
     return this.native ??= import('./native-transport').then(async ({ NativeDropboxSession }) => {
       const native = new NativeDropboxSession(this.config);
-      const authorization = await native.onAuthorization(error => {
+      const authorization = await native.onAuthorization((error, sessionId) => {
         if (this.destroyed || !this.hostAccess()) return;
+        // A direct reconnect response can already have adopted the generation reported by the observer.
+        if (!error && sessionId && this.account()?.id === sessionId) return;
         this.nativeGeneration++;
         if (this.operationState() === 'connect') {
           if (error) this.errorState.set(error.code);

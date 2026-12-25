@@ -92,12 +92,13 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     private fun isVerified(sync: DropboxSync<*>, namespace: String, id: String?): Boolean {
         val session = sessions[namespace] ?: return false
-        return id == session.id && sync.connectionGeneration.value == session.generation &&
+        return namespace != authorizing && id == session.id && sync.connectionGeneration.value == session.generation &&
             sync.operationOptions.isAuthorized() &&
             sync.state.value.connection.status == ConnectionStatus.VERIFIED
     }
 
     private fun bindVerifiedSession(sync: DropboxSync<*>, namespace: String): String? {
+        if (namespace == authorizing) return null
         val generation = sync.connectionGeneration.value ?: return null
         if (sync.state.value.connection.status != ConnectionStatus.VERIFIED || !sync.operationOptions.isAuthorized()) return null
         val previous = sessions[namespace]
@@ -117,9 +118,9 @@ class NgArDropboxSyncPlugin : Plugin() {
     fun connect(call: PluginCall) = withSync(call) { sync, namespace ->
         val current = activity ?: return@withSync call.reject("Android Activity unavailable", "SETUP_REQUIRED")
         authorizationLock.withLock {
+            authorizing = namespace
             sessions.remove(namespace)
             reviews.invalidate(namespace, sync)
-            authorizing = namespace
             when (val result = sync.connect(current)) {
                 is SyncResult.Success -> {
                     if (sync.state.value.connection.status != ConnectionStatus.AUTHORIZING) authorizing = null
@@ -139,10 +140,11 @@ class NgArDropboxSyncPlugin : Plugin() {
             authorizationLock.withLock {
                 val namespace = authorizing ?: return@withLock
                 val sync = observed[namespace] ?: return@withLock
-                authorizing = null
                 val event = JSObject().put("namespace", namespace)
                 val result = sync.finishAuthorization()
+                authorizing = null
                 if (result is SyncResult.Failure) event.put("code", result.error.name)
+                else bindVerifiedSession(sync, namespace)?.let { event.put("sessionId", it) }
                 notifyListeners("authorization", event)
             }
         }
@@ -535,7 +537,7 @@ class NgArDropboxSyncPlugin : Plugin() {
                             val previous = sessions[namespace]?.id
                             val verified = bindVerifiedSession(sync, namespace)
                             if (previous != null && verified != null && verified != previous) {
-                                notifyListeners("authorization", JSObject().put("namespace", namespace))
+                                notifyListeners("authorization", JSObject().put("namespace", namespace).put("sessionId", verified))
                             }
                             val id = sessions[namespace]?.id
                             val state = stateDto(sync, namespace, id)
