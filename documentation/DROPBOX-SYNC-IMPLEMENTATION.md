@@ -1,5 +1,86 @@
 # Dropbox Sync implementation and validation
 
+## Final 22.2.0 hardening review
+
+Production source `5ba4a4f0f669fe7a6f2fcf209ed8b163ef3fdbf1` keeps npm 22.2.0
+and resolves the published Maven Central `io.github.actionanand.ar:dropbox-sync:1.5.0`.
+The 144,293-byte `dist/ng-ar-dropbox-sync-22.2.0.tgz` uses Angular 22.0.0
+Partial-Ivy. Its LF-terminated manifest passed `sha256sum -c` in WSL2. SHA-256 is
+`5a65eb80693613778e50c77e3bdbd4009d65e1e09aaa6d438e944693c2aae74e`.
+The archive has 21 entries. The packed README matches the source and accompanies
+the plugin, Angular entry points, type declarations and license notices.
+
+- The Android bridge distinguishes unlisted history from a verified empty
+  directory. The recovery observer performs a read-only listing, scoped to
+  the verified generation, before the panel claims an automatic restore offer.
+  Reconnect settles authorization within the initiating call. The observer
+  leaves an already adopted verified session intact when a matching event arrives late.
+- Local schedule changes and authorized disconnect work without cloud network
+  eligibility. A retained scheduled retry blocks incompatible cloud operations
+  and remains cancellable by exact ID. A terminal manual network failure does
+  not retain that ownership.
+- Submitted native dialogs transition to native progress. Minimization leaves
+  native work running and can surface optional notification controls. The panel
+  can reopen progress and show terminal outcomes for the current session.
+  Detached restore reports remain available for explicit acknowledgement after
+  route destruction. Discarded preview tickets are dismissed by exact identity.
+- The production workspace build and 144 tests passed in WSL2, including 89
+  Dropbox Sync tests. All four independent packed
+  browser consumers passed with Angular 22.0.0 and 22.3.4, zoneless and with
+  Zone.js. The production npm audit reported zero vulnerabilities. Chromium
+  passed eight responsive widths, light and dark, English, Tamil and Sanskrit,
+  with zero axe violations across 18 captured states.
+
+### Synthetic file measurements
+
+The browser fixture round-tripped the application bytes in all three cases. The
+receipt application data includes base64 serialization of 1,133,673 bytes of
+generated JPEGs. Peak Node RSS was 168,972 KiB for the cumulative metrics
+process, excluding Chromium. This is a process measurement for this fixture.
+
+| Fixture | Raw application | Prepared encrypted ARDS v1 | Compressed encrypted ARDS v3 | Decoded |
+| --- | ---: | ---: | ---: | ---: |
+| 1,800 transactions | 283,338 B | 283,395 B | 16,384 B | 283,338 B |
+| 1,800 locations | 235,324 B | 235,381 B | 20,081 B | 235,324 B |
+| Three JPEG receipts | 1,511,700 B | 1,511,757 B | 1,135,793 B | 1,511,700 B |
+
+### Android stress investigation
+
+The fixture exercises back-to-back native backup requests without a delay,
+exact preview cancellation followed by another operation, route destruction
+during detached restore, process restart during password reset, bidirectional
+encrypted restore, and WorkManager without a WebView.
+
+Before the final reconnect fence, two debug stress trials and one R8 trial
+passed. A second R8 trial reached `reconnected`, then displayed
+`Preview after reconnecting: cancelled`. Android did not report the earlier
+foreground-service exception during that trial. The new regression reproduces
+how a matching late authorization event can invalidate an already adopted
+session and interrupt the next preview. The bridge now carries the verified
+session ID on its authorization events and avoids rebinding during connect.
+
+The exact final package built in an independent Capacitor 8.7.1 project with
+the Maven Central facade, core and crypto modules at 1.5.0. On API 35 with
+System WebView 124.0.6367.219, two debug and two R8-minified trials all passed,
+including the WorkManager verification. The final runs recorded no
+foreground-service startup crash. The original Android service lifecycle crash
+remains unconfirmed as an upstream defect. The smoke script now retains a
+sanitized foreground-start failure category even if Android has killed the app.
+
+The exact final debug APK passed the API 26 headless native file test. It stored
+135,307,605 bytes, verified unchanged sync produced no extra upload, and
+transactionally restored the original content fingerprint. This crosses the
+128 MiB stored threshold using synthetic disk storage. The API 26 image had no
+System WebView. API 33, 34 and 36 images were unavailable. The API 35 fixture
+passed with notification permission ungranted. The full Android permission,
+channel and radio-policy matrix and Activity recreation during a live transfer
+remain open. Route replacement and process restart are covered separately.
+
+The publication gate remains closed pending final source review, hosted CI
+and authorized live provider validation. In particular, the synthetic remote
+cannot verify SDK upload-session offsets, throttling, provider backoff, lost
+completion responses or duplicate prevention after a real Dropbox commit.
+
 ## Background transfers release candidate (22.2.0)
 
 The candidate uses source commit `efeb3edf2c2a059f8af02c02b5fd79fab328b0be`.
