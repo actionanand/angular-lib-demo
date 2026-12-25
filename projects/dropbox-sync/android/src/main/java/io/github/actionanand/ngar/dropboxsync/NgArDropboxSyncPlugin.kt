@@ -37,6 +37,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -526,8 +528,10 @@ class NgArDropboxSyncPlugin : Plugin() {
                     scope.launch {
                         var lastEvent: Pair<String, String>? = null
                         var attemptedHistory: String? = null
+                        val engineOwned = sync.operationState.map { it?.let { operation -> operation.active || operation.canCancel } == true }
+                            .distinctUntilChanged()
                         combine(sync.state, sync.passwordResetPending, sync.connectionGeneration, sync.networkEligible,
-                            sync.operationState) { _, _, _, _, _ -> Unit }.collect {
+                            engineOwned) { _, _, _, _, _ -> Unit }.collect {
                             val previous = sessions[namespace]?.id
                             val verified = bindVerifiedSession(sync, namespace)
                             if (previous != null && verified != null && verified != previous) {
