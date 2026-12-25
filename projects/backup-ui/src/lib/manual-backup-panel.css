@@ -36,6 +36,7 @@ button {
   color:inherit; background:transparent; text-align:start; font:inherit; line-height:1.25; cursor:pointer;
 }
 button.icon { width:44px; padding:.45rem; flex:none; }
+button.dialog-close { height:44px; border-radius:50%; }
 svg { width:1.05rem; height:1.05rem; flex:none; }
 .primary { color:var(--ng-ar-ds-contrast,var(--ds-contrast)); background:var(--ng-ar-ds-primary,var(--ds-primary)); border-color:transparent; }
 .primary:hover:enabled { background:var(--ng-ar-ds-hover,var(--ds-hover)); }
@@ -46,6 +47,7 @@ button:disabled { opacity:.6; cursor:default; }
 dialog { width:min(32rem,calc(100% - 1rem)); max-height:min(88dvh,44rem); overflow:auto; }
 dialog::backdrop { background:#0b1912a0; }
 .dialog-content { margin-block:.55rem 0; }
+.password-actions { justify-content:end; }
 .check { display:flex; gap:.5rem; align-items:start; }
 .check input { inline-size:1.1rem; block-size:1.1rem; flex:none; }
 .vertical { align-items:flex-start; flex-direction:column; }

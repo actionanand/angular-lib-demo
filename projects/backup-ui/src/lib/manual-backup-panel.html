@@ -32,7 +32,7 @@
 <dialog #dialog [attr.aria-label]="text(title())" (cancel)="$event.preventDefault(); close()">
   <header>
     <h3 tabindex="-1">{{ text(title()) }}</h3>
-    <button type="button" class="icon" [disabled]="!!manual.operation()" [attr.aria-label]="text('close')"
+    <button type="button" class="icon dialog-close" [disabled]="!!manual.operation()" [attr.aria-label]="text('close')"
       [title]="text('close')" (click)="close()"><svg lucideX aria-hidden="true"></svg></button>
   </header>
   <section class="dialog-content">
@@ -111,7 +111,9 @@
           <ng-ar-backup-password-rules [rules]="passwordRows()" [metLabel]="text('met')" />
           @if (confirmation() && password() !== confirmation()) { <p role="status">{{ text('passwordMismatch') }}</p> }
         }
-        <button type="button" class="primary" [disabled]="!canSubmit()" (click)="submit()">{{ text('continue') }}</button>
+        <div class="actions password-actions">
+          <button type="button" class="primary" [disabled]="!canSubmit()" (click)="submit()">{{ text('continue') }}</button>
+        </div>
       }
     }
     @if (manual.operation(); as operation) {

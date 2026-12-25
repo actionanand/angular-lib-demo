@@ -52,6 +52,23 @@ try {
   await create.click();
   const dialog = manual.getByRole('dialog');
   await dialog.waitFor();
+  const passwordField = dialog.locator('ng-ar-backup-password-field').first();
+  const showPassword = passwordField.getByRole('button', { name: 'Show password' });
+  for (const field of await dialog.locator('ng-ar-backup-password-field').all()) {
+    const inputBox = await field.locator('input').boundingBox();
+    const toggleBox = await field.getByRole('button').boundingBox();
+    assert(inputBox && toggleBox && toggleBox.x > inputBox.x && toggleBox.x + toggleBox.width <= inputBox.x + inputBox.width
+      && toggleBox.y >= inputBox.y && toggleBox.y + toggleBox.height <= inputBox.y + inputBox.height, 'Eye toggle is outside the input');
+  }
+  await showPassword.click();
+  await passwordField.locator('input[type="text"]').waitFor();
+  await passwordField.getByRole('button', { name: 'Hide password' }).click();
+  await passwordField.locator('input[type="password"]').waitFor();
+  const close = dialog.getByRole('button', { name: 'Close' });
+  assert(await close.evaluate(button => button.offsetWidth === button.offsetHeight && getComputedStyle(button).borderRadius === '50%'),
+    'Close button is not circular');
+  assert(await dialog.getByRole('button', { name: 'Continue' }).evaluate(button =>
+    Math.abs(button.getBoundingClientRect().right - button.parentElement.getBoundingClientRect().right) < 1), 'Continue is not right aligned');
   await scan('manual password setup');
   await page.screenshot({ path: join(images, 'manual-password-setup.png') });
   await page.keyboard.press('Escape');

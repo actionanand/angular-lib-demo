@@ -5,23 +5,30 @@ import { LucideCheck, LucideEye, LucideEyeOff } from '@lucide/angular';
   selector: 'ng-ar-backup-password-field',
   imports: [LucideEye, LucideEyeOff],
   template: `
-    <label><span>{{ label() }}</span>
-      <input [type]="visible() ? 'text' : 'password'" [attr.autocomplete]="autocomplete()"
-        [value]="value()" (input)="changed.emit($event.target.value)" />
-    </label>
-    <button type="button" [attr.aria-label]="visibilityLabel()" [title]="visibilityLabel()" (click)="visibility.emit()">
-      @if (visible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
-      @else { <svg lucideEye aria-hidden="true"></svg> }
-    </button>`,
+    <div class="field">
+      <label><span>{{ label() }}</span>
+        <input [type]="visible() ? 'text' : 'password'" [attr.autocomplete]="autocomplete()"
+          [value]="value()" (input)="changed.emit($event.target.value)" />
+      </label>
+      <button type="button" [attr.aria-label]="visibilityLabel()" [title]="visibilityLabel()" (click)="visibility.emit()">
+        @if (visible()) { <svg lucideEyeOff aria-hidden="true"></svg> }
+        @else { <svg lucideEye aria-hidden="true"></svg> }
+      </button>
+    </div>`,
   styles: `
-    :host { display:flex; align-items:end; gap:.5rem; min-width:0; margin-block:.75rem; }
-    label { display:grid; gap:.3rem; flex:1; min-width:0; }
+    :host { display:block; min-width:0; margin-block:.75rem; }
+    .field { position:relative; }
+    label { display:grid; gap:.3rem; min-width:0; }
     span { font-size:.88rem; }
-    input,button { box-sizing:border-box; min-height:44px; border:1px solid var(--ng-ar-ds-border,var(--ds-border,#dce4dc));
+    input { box-sizing:border-box; width:100%; min-height:46px; border:1px solid var(--ng-ar-ds-border,var(--ds-border,#dce4dc));
       color:inherit; background:var(--ng-ar-ds-surface,var(--ds-surface,#fff)); font:inherit; border-radius:.6rem; }
-    input { width:100%; padding:.55rem .7rem; }
-    button { display:grid; place-items:center; width:44px; flex:none; cursor:pointer; }
-    :is(input,button):focus-visible { outline:2px solid var(--ng-ar-ds-primary,var(--ds-primary,#28684e)); outline-offset:2px; }
+    input { padding-block:.55rem; padding-inline:.7rem calc(44px + .5rem); }
+    button { position:absolute; inset-inline-end:1px; inset-block-end:1px; display:grid; place-items:center;
+      inline-size:44px; block-size:44px; padding:0; border:0; border-radius:.55rem;
+      color:inherit; background:transparent; cursor:pointer; }
+    :is(input,button):focus-visible { outline:2px solid var(--ng-ar-ds-primary,var(--ds-primary,#28684e)); }
+    input:focus-visible { outline-offset:2px; }
+    button:focus-visible { outline-offset:-4px; }
     svg { width:1.1rem; height:1.1rem; }`,
 })
 export class BackupPasswordField {
