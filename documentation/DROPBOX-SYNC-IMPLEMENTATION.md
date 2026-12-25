@@ -1,5 +1,54 @@
 # Dropbox Sync implementation and validation
 
+## Initial history recovery release check (22.2.0)
+
+Production source `e7e7d446056fd7a5b8ea8e303753bafec20d0a91` uses the published
+Maven Central `io.github.actionanand.ar:dropbox-sync:1.5.0`. The bridge records
+attempted and successfully loaded history separately for the verified session.
+Connectivity or native ownership becoming eligible again can re-arm a failed
+initial read. A listing's own state emissions cannot schedule another read.
+Explicit Refresh remains available, and concurrent first reads share the same
+attempt. Maven enforces provider backoff, including for a Refresh during its
+cooldown. Connection and history recovery only read remote data.
+
+The 144,993-byte `dist/ng-ar-dropbox-sync-22.2.0.tgz` uses Angular 22.0.0 Partial-Ivy.
+The LF-terminated manifest was checked in WSL2. SHA-256 is
+`d216ace8bdc722e18510787a728c0fd1b740b4b2deeca2afa5d507d554011b66`.
+
+- WSL2 `npm run validate` passed 146 tests, including 91 Dropbox Sync tests,
+  and the production builds. The four independent packed Angular consumers
+  passed on 22.0.0 and 22.3.4 with zoneless change detection and Zone.js.
+  The production npm audit reported zero vulnerabilities. The packed README
+  matched the source. The archive contains the expected peers, public type
+  declarations, native plugin and notices. The pinned documentation targets
+  and Maven Central listing returned HTTP 200.
+- Chromium passed the eight responsive widths, light and dark themes,
+  keyboard focus and three languages. Axe found zero violations in the 18
+  captured states. The Angular regressions cover offline cold-start state,
+  eligibility loss and recovery, late results after account replacement or
+  host lock, and one automatic discovery after history loads.
+- The exact debug APK passed the full API 35 fixture, with notification
+  permission granted. The first listing failed with an injected network error.
+  The next read-only native operation held the engine, then the observer
+  recovered an empty history under the original verified session. The fixture
+  counted three provider listings and zero uploads across that scenario.
+  During backoff, three explicit Refresh calls produced one provider request.
+  A held listing also tested host revocation and replacement-session fencing.
+- The Android fixture covered discarding a preview after dispatch and before
+  Angular received its ID, automatic minimization, actual Activity recreation
+  during a held transfer, reopening and manual minimization, exact-ID
+  cancellation, encrypted restore in both directions, interrupted reset
+  recovery after process restart, and headless WorkManager backup.
+- The exact API 26 headless debug fixture stored 135,307,605 bytes, skipped
+  an unchanged backup and verified the restored content fingerprint. The
+  emulator had no System WebView. The file test uses a synthetic disk-backed
+  provider and does not exercise Dropbox SDK upload sessions.
+
+Publication requires independent source review, hosted CI and authorized live
+Dropbox validation. The synthetic fixtures inject network errors and hold
+transfers on local storage. Physical-device radio changes, additional Android
+API levels and live Dropbox throttling and resumable upload behavior remain open.
+
 ## Final 22.2.0 hardening review
 
 Production source `5ba4a4f0f669fe7a6f2fcf209ed8b163ef3fdbf1` keeps npm 22.2.0
