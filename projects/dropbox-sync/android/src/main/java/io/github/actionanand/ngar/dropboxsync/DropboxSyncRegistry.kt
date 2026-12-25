@@ -24,6 +24,11 @@ class DropboxSyncRegistry : DropboxSyncHost {
     override fun preparedDropboxSnapshots(namespace: String): PreparedSnapshotStore? = entries[namespace]?.store
     override fun allowsDropboxRestore(namespace: String): Boolean = entries[namespace]?.allowRestore == true
     override fun allowsDropboxPasswordReset(namespace: String): Boolean = entries[namespace]?.allowPasswordReset == true
+
+    /** Call after revoking the host's thread-safe authorization, even without an Activity. */
+    fun revokeDropboxAccess(namespace: String) {
+        entries[namespace]?.sync?.interruptBackgroundOperation()
+    }
 }
 
 /** Convenience base class. Hosts with a different base can delegate DropboxSyncHost to a registry. */

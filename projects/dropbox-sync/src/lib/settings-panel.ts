@@ -1,8 +1,9 @@
 import { Component, DestroyRef, ElementRef, WritableSignal, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { LucideCheck, LucideChevronRight, LucideCloudBackup, LucideEye, LucideEyeOff, LucideLink, LucideRefreshCw,
   LucideSettings, LucideShieldCheck, LucideUnplug, LucideX } from '@lucide/angular';
-import { BackupEntry, DropboxSyncError, PasswordRule, RestoreReview, SyncErrorCode, SyncSchedule, SyncTheme, passwordFailures } from './contracts';
+import { BackupEntry, DropboxOperationState, DropboxSyncError, PasswordRule, RestoreReview, SyncErrorCode, SyncSchedule, SyncTheme, passwordFailures } from './contracts';
 import { NativePreferences, NativeResults } from './native-contracts';
+import type { NativeNotificationStatus } from './native-transport';
 import { DropboxSyncService } from './dropbox-sync.service';
 import { errorKeys, syncMessages, SyncLanguage, SyncMessage } from './messages';
 
@@ -39,6 +40,14 @@ export class DropboxSyncPanel {
   readonly confirmationVisible = signal(false);
   readonly dialogVisible = signal(false);
   readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  readonly progressDialog = viewChild.required<ElementRef<HTMLDialogElement>>('progressDialog');
+  readonly notificationStatus = signal<NativeNotificationStatus | null>(null);
+  readonly offerNotificationPermission = signal(false);
+  readonly restoreReport = signal<NativeResults['restore'] | null>(null);
+  readonly progressError = signal(false);
+  readonly cloudBusy = computed(() => this.sync.busy() || !this.sync.networkEligible());
+  private shownOperation?: string;
+  private hiddenOperation?: string;
   readonly screen = signal<'restore' | 'conflict' | 'rotation' | 'setup' | 'reset' | 'resume' | 'abandon' | 'settings' | 'unlock' | 'disconnect'>('restore');
   readonly localReview = signal<BackupEntry | null>(null);
   readonly nativeConflict = signal<string | null>(null);
@@ -105,7 +114,7 @@ export class DropboxSyncPanel {
     || (this.screen() === 'reset' && this.resetReview()?.pending === false));
   readonly nativePasswordChecked = computed(() => this.nativePasswordRules() !== null
     && this.validatedSession() === this.sync.account()?.id);
-  readonly canConfirm = computed(() => !this.sync.operation()
+  readonly canConfirm = computed(() => !this.cloudBusy()
     && !this.retryReview()
     && (this.screen() !== 'rotation' || !!this.password() || this.sync.hasSessionPassword())
     && (this.screen() !== 'unlock' || !!this.password())
@@ -137,12 +146,28 @@ export class DropboxSyncPanel {
         });
       }
       if (session !== next) this.automaticAccount = undefined;
+      if (session !== next || !allowed) {
+        this.restoreReport.set(null);
+        this.offerNotificationPermission.set(false);
+      }
       session = next;
     });
     effect(() => {
       if (this.rendered() && this.sync.account() && !this.sync.historyStale() && !this.sync.operation()) {
-        untracked(() => void this.offerHead().catch(() => undefined));
+        if (!this.sync.busy() && this.sync.networkEligible()) untracked(() => void this.offerHead().catch(() => undefined));
       }
+    });
+    effect(() => {
+      const operation = this.sync.activeOperation();
+      if (!this.rendered()) return;
+      untracked(() => {
+        if (!operation || operation.minimized) this.progressDialog().nativeElement.close();
+        if (operation?.platform === 'android' && operation.type !== 'DISCOVERY'
+            && operation.active && operation.background && !operation.minimized
+            && operation.id !== this.shownOperation && operation.id !== this.hiddenOperation && !this.dialogVisible()) {
+          this.openProgress(operation);
+        }
+      });
     });
     afterNextRender(() => {
       this.rendered.set(true);
@@ -431,7 +456,7 @@ export class DropboxSyncPanel {
   }
 
   setNetwork(value: string): void {
-    if (value === 'connected' || value === 'unmetered' || value === 'wifi') {
+    if (value === 'connected' || value === 'metered' || value === 'unmetered' || value === 'wifi') {
       this.scheduleDraft.update(schedule => ({ ...schedule, network: value }));
     }
   }
@@ -642,6 +667,12 @@ export class DropboxSyncPanel {
   }
 
   cancelTransfer(): void {
+    if (this.sync.platform === 'android') {
+      const operation = this.sync.activeOperation();
+      if (operation?.canCancel) void this.stopProgress(operation.id);
+      else if (!this.sync.nativeOperationSubmitted()) this.sync.cancel();
+      return;
+    }
     if (this.sync.nativeOperationSubmitted()) return;
     if (this.sync.operation() === 'preview' && this.work) this.dismiss();
     else this.sync.cancel();
@@ -707,9 +738,104 @@ export class DropboxSyncPanel {
       if (dialog.open && this.screen() === screen) dialog.querySelector<HTMLElement>('h3')?.focus();
     });
     this.dialogVisible.set(true);
+    if (screen === 'settings' && this.sync.platform === 'android') void this.loadNotificationStatus();
     if (this.sync.platform === 'android' && this.requiresNewPassword()) {
       this.validationTimer = setTimeout(() => void this.validateNativePassword(), 0);
     }
+  }
+
+  private async loadNotificationStatus(action: 'status' | 'request' | 'settings' = 'status'): Promise<void> {
+    const session = this.sync.session();
+    try {
+      const status = await this.sync.androidNotifications(action);
+      if (!this.destroy.destroyed && session === this.sync.session()) this.notificationStatus.set(status);
+    } catch {
+      if (!this.destroy.destroyed && session === this.sync.session()) this.notificationStatus.set(null);
+    }
+  }
+
+  notificationAction(action: 'request' | 'settings'): void {
+    this.offerNotificationPermission.set(false);
+    void this.loadNotificationStatus(action);
+  }
+
+  openProgress(operation: DropboxOperationState, reopen = false): void {
+    this.progressError.set(false);
+    this.shownOperation = operation.id;
+    this.hiddenOperation = undefined;
+    if (reopen && operation.platform === 'android' && operation.active && operation.minimized) {
+      void this.sync.minimizeOperation(operation.id, false).then(accepted => {
+        if (accepted && !this.destroy.destroyed && this.sync.activeOperation()?.id === operation.id) {
+          this.progressDialog().nativeElement.showModal();
+        }
+      }).catch(() => this.progressError.set(true));
+      return;
+    }
+    const dialog = this.progressDialog().nativeElement;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  async hideProgress(operation?: DropboxOperationState, background = false): Promise<void> {
+    this.hiddenOperation = operation?.id;
+    this.progressDialog().nativeElement.close();
+    if (operation?.platform !== 'android' || !operation.active || !operation.background) return;
+    try {
+      await this.sync.minimizeOperation(operation.id, true);
+      if (background && !this.destroy.destroyed) {
+        if (this.dialogVisible()) this.dismiss(false);
+        await this.loadNotificationStatus();
+        this.offerNotificationPermission.set(true);
+      }
+    } catch {
+      if (!this.destroy.destroyed) this.progressError.set(true);
+    }
+  }
+
+  async stopProgress(id: string): Promise<void> {
+    try {
+      this.progressError.set(!await this.sync.cancelOperation(id));
+    } catch {
+      this.progressError.set(true);
+    }
+  }
+
+  async readRestoreReport(id: string): Promise<void> {
+    try {
+      const report = await this.sync.consumeNativeRestoreReport(id);
+      if (!this.destroy.destroyed && this.sync.hostAccess()) this.restoreReport.set(report ?? null);
+    } catch { this.progressError.set(true); }
+  }
+
+  operationLabel(operation: DropboxOperationState): SyncMessage {
+    switch (operation.status) {
+      case 'COMPLETED': return 'operationComplete';
+      case 'CANCELLED': return 'cancelled';
+      case 'FAILED':
+      case 'INTERRUPTED':
+      case 'RECOVERY_REQUIRED': return 'operationFailed';
+      case 'REVIEW_REQUIRED': return 'preview';
+      case 'WAITING_FOR_NETWORK': return 'waitingNetwork';
+    }
+    switch (operation.stage) {
+      case 'PREPARING': return 'workingBackup';
+      case 'COMPRESSING': return 'compressing';
+      case 'ENCRYPTING':
+      case 'PROTECTING': return 'encrypting';
+      case 'UPLOADING': return 'uploading';
+      case 'DOWNLOADING': return 'downloading';
+      case 'VERIFYING': return 'verifying';
+      case 'VALIDATING': return 'validating';
+      case 'RESTORING': return 'workingRestore';
+      case 'LISTING': return 'workingPreview';
+      default: return this.busyLabel();
+    }
+  }
+
+  percentage(operation: DropboxOperationState): number | null {
+    const { bytes, total } = operation;
+    if (bytes === null || total === null || !Number.isSafeInteger(bytes) || !Number.isSafeInteger(total)
+        || bytes < 0 || total <= 0 || bytes > total) return null;
+    return Math.round(bytes / total * 100);
   }
 
   private trackViewport(dialog: HTMLDialogElement): void {

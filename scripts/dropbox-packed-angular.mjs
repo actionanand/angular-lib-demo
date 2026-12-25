@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, createReadStream, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,8 +10,9 @@ const npm = process.env.npm_execpath;
 if (!npm) throw new Error('Run with npm exec -- node scripts/dropbox-packed-angular.mjs [archive]');
 const angular = process.env.DROPBOX_ANGULAR_VERSION ?? '22.0.0';
 const zoned = process.env.DROPBOX_USE_ZONE === '1';
+const version = JSON.parse(readFileSync(new URL('../projects/dropbox-sync/package.json', import.meta.url), 'utf8')).version;
 const root = mkdtempSync(join(tmpdir(), 'ng-ar-dropbox-angular-'));
-copyFileSync(resolve(process.argv[2] ?? 'dist/ng-ar-dropbox-sync-22.1.0.tgz'), join(root, 'candidate.tgz'));
+copyFileSync(resolve(process.argv[2] ?? `dist/ng-ar-dropbox-sync-${version}.tgz`), join(root, 'candidate.tgz'));
 writeFileSync(join(root, 'package.json'), JSON.stringify({
   private: true, type: 'module', dependencies: {
     '@angular/common': angular, '@angular/compiler': angular, '@angular/core': angular,
@@ -30,7 +31,7 @@ import { DropboxSyncService, MockDropboxTransport, provideDropboxSync } from '@n
 
 const app = await createApplication({ providers: [${zoned ? 'provideZoneChangeDetection()' : 'provideZonelessChangeDetection()'}] });
 let current = 'synthetic record'.repeat(100), revision = 1;
-let compressionEnabled = true;
+let compressionEnabled;
 const remote = new MockDropboxTransport();
 const injector = createEnvironmentInjector(provideDropboxSync({
   appName: 'Independent fixture', namespace: 'packed', directory: '/packed', prefix: 'Packed',
@@ -89,8 +90,13 @@ try {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}`);
-  await page.getByText('PACKED_ANGULAR_PASS').waitFor();
+  await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: 'commit', timeout: 60_000 });
+  try {
+    await page.getByText('PACKED_ANGULAR_PASS').waitFor({ timeout: 60_000 });
+  } catch (error) {
+    if (errors.length) throw new Error(errors.join('\n'), { cause: error });
+    throw error;
+  }
   assert.deepEqual(errors, []);
   console.log(`Independent Angular ${angular} ${zoned ? 'Zone.js' : 'zoneless'} consumer verified encrypted compression, deduplication and exact restore`);
 } finally {

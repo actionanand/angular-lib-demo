@@ -1,5 +1,7 @@
+/// <reference types="node" />
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { DropboxSyncService, provideDropboxSync } from './dropbox-sync.service';
 import { DropboxSyncPanel } from './settings-panel';
 
@@ -7,6 +9,7 @@ const bridge = vi.hoisted(() => ({
   state: vi.fn(), cachedState: vi.fn(), command: vi.fn(), password: vi.fn(), bridgePrivacy: vi.fn(),
   addListener: vi.fn(), remove: vi.fn(), connect: vi.fn(), cancel: vi.fn(),
   backup: vi.fn(), cancelReview: vi.fn(),
+  operationAction: vi.fn(), notifications: vi.fn(),
   events: new Map<string, (event: unknown) => void>(),
 }));
 vi.mock('@capacitor/core', () => ({
@@ -25,7 +28,9 @@ beforeEach(() => {
   bridge.connect.mockResolvedValue(undefined);
   bridge.cancel.mockResolvedValue(undefined);
   bridge.cancelReview.mockResolvedValue(undefined);
-  bridge.backup.mockResolvedValue(undefined);
+  bridge.backup.mockResolvedValue({ decision: 'CURRENT', uploaded: null, cleanupWarning: null });
+  bridge.operationAction.mockResolvedValue({ accepted: true });
+  bridge.notifications.mockResolvedValue({ managed: false, available: true, granted: true, canRequest: false });
   bridge.cachedState.mockResolvedValue(undefined);
   bridge.bridgePrivacy.mockResolvedValue({ private: true });
   configureNativeFixture();
@@ -59,7 +64,7 @@ it('refreshes automatically after authorization and ignores a different namespac
   expect(sync.account()).toBeNull();
   await vi.waitFor(() => expect(sync.error()).toBe('authorization-cancelled'));
   TestBed.resetTestingModule();
-  expect(bridge.remove).toHaveBeenCalledTimes(3);
+  expect(bridge.remove).toHaveBeenCalledTimes(4);
 });
 
 const account = { id: 'generation', name: 'Fixture' };
@@ -101,7 +106,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-it('cancels a dispatched unlock by request identity without cancelling native transfers', async () => {
+it('detaches the unlock owner and allows cancellation only for the exact native operation', async () => {
   const sync = TestBed.inject(DropboxSyncService);
   bridge.state.mockResolvedValueOnce(connected);
   await sync.refresh();
@@ -118,13 +123,82 @@ it('cancels a dispatched unlock by request identity without cancelling native tr
   }, owner.signal)).rejects.toMatchObject({ code: 'cancelled' });
   await started.promise;
   expect(sync.nativeOperationSubmitted()).toBe(false);
-  const [{ reviewId }] = bridge.command.mock.calls[0];
-  expect(reviewId).toBeTruthy();
+  bridge.events.get('operationState')?.({ namespace: 'fixture', sessionId: account.id, operation: running, restoreOperationIds: [] });
   owner.abort();
-  expect(bridge.cancelReview).toHaveBeenCalledExactlyOnceWith({ namespace: 'fixture', sessionId: account.id, reviewId });
+  expect(bridge.operationAction).not.toHaveBeenCalled();
+  expect(await sync.cancelOperation('stale')).toBe(false);
+  expect(await sync.cancelOperation(running.id)).toBe(true);
+  expect(bridge.operationAction).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    sessionId: account.id, operationId: running.id, action: 'cancel',
+  }));
   release.resolve();
   await result;
   expect(bridge.cancel).not.toHaveBeenCalled();
+});
+
+const running = { platform: 'android', id: 'operation-a', type: 'FORCED_BACKUP', status: 'RUNNING',
+  stage: 'UPLOADING', active: true, canCancel: true, background: true, minimized: false, bytes: 2, total: 8 } as const;
+
+it('reattaches to minimized native work and ignores stale operation events', async () => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce({ ...connected, operation: { ...running, minimized: true } });
+  await sync.refresh();
+  expect(sync.activeOperation()?.id).toBe(running.id);
+  expect(sync.activeOperation()?.minimized).toBe(true);
+  bridge.events.get('operationState')?.({ namespace: 'fixture', sessionId: 'old', operation: null });
+  expect(sync.activeOperation()?.id).toBe(running.id);
+  await expect(sync.syncNow()).rejects.toMatchObject({ code: 'busy' });
+  expect(bridge.backup).not.toHaveBeenCalled();
+  bridge.events.get('operationState')?.({ namespace: 'fixture', sessionId: account.id,
+    operation: { ...running, canCancel: false }, restoreOperationIds: [] });
+  expect(await sync.cancelOperation(running.id)).toBe(false);
+  expect(bridge.operationAction).not.toHaveBeenCalled();
+});
+
+it('renders actual native progress and closes the popup when native minimizes it', async () => {
+  bridge.state.mockResolvedValueOnce({ ...connected, operation: running });
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  const host: HTMLElement = fixture.nativeElement;
+  await vi.waitFor(() => expect(host.querySelector('dialog[open] progress')?.getAttribute('value')).toBe('25'));
+  await page.screenshot({ path: 'dist/native-background-progress.png' });
+  const sessionId = account.id;
+  bridge.events.get('operationState')?.({ namespace: 'fixture', sessionId,
+    operation: { ...running, minimized: true, bytes: 3 }, restoreOperationIds: [] });
+  await vi.waitFor(() => expect(host.querySelector('dialog[open]')).toBeNull());
+  [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Show progress')!.click();
+  await vi.waitFor(() => expect(bridge.operationAction).toHaveBeenCalledWith(expect.objectContaining({
+    operationId: running.id, action: 'minimize', minimized: false,
+  })));
+});
+
+it('shows optional notification settings and only requests from a user action', async () => {
+  bridge.state.mockResolvedValueOnce(connected);
+  bridge.notifications.mockResolvedValueOnce({ managed: true, available: false, granted: false, canRequest: true });
+  bridge.notifications.mockResolvedValueOnce({ managed: true, available: true, granted: true, canRequest: false });
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  await vi.waitFor(() => expect(fixture.componentInstance.sync.account()).toEqual(account));
+  fixture.componentInstance.openDialog('settings');
+  const host: HTMLElement = fixture.nativeElement;
+  await vi.waitFor(() => expect(host.textContent).toContain('Allow notifications'));
+  expect(bridge.notifications).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'status' }));
+  await page.screenshot({ path: 'dist/native-notification-settings.png' });
+  const button = [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Allow notifications');
+  expect(button).toBeDefined();
+  button!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('Notifications are available'));
+  expect(bridge.notifications).toHaveBeenCalledTimes(2);
+});
+
+it('recovers an unverified connection without starting a backup', async () => {
+  bridge.state.mockResolvedValueOnce({ ...connected, account: null, connectionStatus: 'UNVERIFIED', networkEligible: false });
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  await vi.waitFor(() => expect(fixture.componentInstance.sync.connectionStatus()).toBe('UNVERIFIED'));
+  const host: HTMLElement = fixture.nativeElement;
+  expect(host.textContent).toContain('Waiting for verification');
+  bridge.events.get('syncState')?.({ namespace: 'fixture', sessionId: account.id,
+    state: { ...connected, connectionStatus: 'VERIFIED', networkEligible: true } });
+  await vi.waitFor(() => expect(fixture.componentInstance.sync.account()).toEqual(account));
+  expect(bridge.backup).not.toHaveBeenCalled();
 });
 
 it.each(['switch', 'lock'] as const)('rejects a stale password command during a host %s', async change => {
@@ -507,13 +581,16 @@ it('drops native preferences on account change without cancelling unrelated work
   bridge.command.mockResolvedValueOnce(preferences);
   await panel.loadPreferences();
   panel.setRetentionConsent(true);
-  let finish!: () => void;
-  bridge.backup.mockImplementationOnce(() => new Promise<void>(done => { finish = done; }));
+  const deferredBackup = deferred();
+  bridge.backup.mockImplementationOnce(async () => {
+    await deferredBackup.promise;
+    return { decision: 'CURRENT', uploaded: null, cleanupWarning: null };
+  });
   const backupRequest = panel.sync.syncNow();
-  await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+  await vi.waitFor(() => expect(bridge.backup).toHaveBeenCalledOnce());
   panel.dismiss();
   expect(bridge.cancel).not.toHaveBeenCalled();
-  finish();
+  deferredBackup.resolve();
   await backupRequest;
   panel.openDialog('settings');
   bridge.command.mockResolvedValueOnce(preferences);

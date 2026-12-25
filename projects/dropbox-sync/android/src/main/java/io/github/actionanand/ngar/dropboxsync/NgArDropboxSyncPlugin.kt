@@ -1,6 +1,13 @@
 package io.github.actionanand.ngar.dropboxsync
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.util.Base64
+import androidx.core.app.NotificationManagerCompat
+import com.actionanand.ar.dropboxsync.BackupOperationOptions
 import com.actionanand.ar.dropboxsync.BackupFile
 import com.actionanand.ar.dropboxsync.BackupSchedule
 import com.actionanand.ar.dropboxsync.BackupFrequency
@@ -16,15 +23,17 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.PermissionState
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
@@ -47,7 +56,9 @@ interface DropboxSyncHost {
     fun allowsDropboxPasswordReset(namespace: String): Boolean = false
 }
 
-@CapacitorPlugin(name = "NgArDropboxSync")
+@CapacitorPlugin(name = "NgArDropboxSync", permissions = [
+    Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])
+])
 class NgArDropboxSyncPlugin : Plugin() {
     private data class Transfer(
         val id: String, val namespace: String, val revision: String, val format: String,
@@ -57,9 +68,10 @@ class NgArDropboxSyncPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val authorizationLock = Mutex()
     private val reviews = NativeReviews()
-    private data class ReviewRequest(val namespace: String, val session: String, val id: String)
-    private val reviewJobs = mutableMapOf<ReviewRequest, Job>()
+    private val presentationJobs = mutableMapOf<String, Job>()
+    private var notificationRequestPending = false
     private val progressJobs = mutableMapOf<String, Job>()
+    private val operationJobs = mutableMapOf<String, Job>()
     private val stateJobs = mutableMapOf<String, Job>()
     private val observed = mutableMapOf<String, DropboxSync<*>>()
     private data class VerifiedSession(val id: String, val generation: String)
@@ -68,7 +80,16 @@ class NgArDropboxSyncPlugin : Plugin() {
     private fun isVerified(sync: DropboxSync<*>, namespace: String, id: String?): Boolean {
         val session = sessions[namespace] ?: return false
         return id == session.id && sync.connectionGeneration.value == session.generation &&
+            sync.operationOptions.isAuthorized() &&
             sync.state.value.connection.status == ConnectionStatus.VERIFIED
+    }
+
+    private fun bindVerifiedSession(sync: DropboxSync<*>, namespace: String): String? {
+        val generation = sync.connectionGeneration.value ?: return null
+        if (sync.state.value.connection.status != ConnectionStatus.VERIFIED || !sync.operationOptions.isAuthorized()) return null
+        val previous = sessions[namespace]
+        if (previous?.generation == generation) return previous.id
+        return UUID.randomUUID().toString().also { sessions[namespace] = VerifiedSession(it, generation) }
     }
     private var authorizing: String? = null
     private var transfer: Transfer? = null
@@ -116,6 +137,11 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     @PluginMethod
     fun state(call: PluginCall) = withSync(call) { sync, namespace ->
+      // A fresh view must be able to attach while a caller is still awaiting its typed result.
+      if (sync.operationState.value?.let { it.active || it.canCancel } == true) {
+          call.resolve(stateDto(sync, namespace, bindVerifiedSession(sync, namespace)))
+          return@withSync
+      }
       authorizationLock.withLock {
         // The facade persists a pending marker. It can report lost SDK state after process recreation.
         if (namespace == authorizing) {
@@ -125,19 +151,20 @@ class NgArDropboxSyncPlugin : Plugin() {
         }
         if (!isVerified(sync, namespace, sessions[namespace]?.id)) {
             val finished = sync.finishAuthorization()
-            if (finished is SyncResult.Failure) return@withSync reject(call, finished)
-            val refreshed = sync.refreshConnection()
-            if (refreshed is SyncResult.Failure) return@withSync reject(call, refreshed)
+            if (finished is SyncResult.Failure && sync.state.value.connection.status != ConnectionStatus.UNVERIFIED)
+                return@withSync reject(call, finished)
+            if (sync.state.value.connection.status != ConnectionStatus.UNVERIFIED) {
+                val refreshed = sync.refreshConnection()
+                if (refreshed is SyncResult.Failure && sync.state.value.connection.status != ConnectionStatus.UNVERIFIED)
+                    return@withSync reject(call, refreshed)
+            }
         }
         if (sync.state.value.connection.status == ConnectionStatus.VERIFIED) {
-            val generation = sync.connectionGeneration.value
-            if (generation != null && sessions[namespace]?.generation != generation) {
-                reviews.invalidate(namespace, sync)
-                sessions[namespace] = VerifiedSession(UUID.randomUUID().toString(), generation)
-            }
-            if (!sync.passwordResetPending.value) {
+            bindVerifiedSession(sync, namespace)
+            if (isVerified(sync, namespace, sessions[namespace]?.id) && !sync.passwordResetPending.value &&
+                sync.operationState.value?.let { it.active || it.canCancel } != true && sync.networkEligible.value) {
                 val listed = sync.listBackups()
-                if (listed is SyncResult.Failure) return@withSync reject(call, listed)
+                if (listed is SyncResult.Failure && listed.error.name != "RATE_LIMITED") return@withSync reject(call, listed)
             }
         }
         call.resolve(stateDto(sync, namespace, sessions[namespace]?.id))
@@ -151,6 +178,81 @@ class NgArDropboxSyncPlugin : Plugin() {
             return@withSync call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
         }
         call.resolve(stateDto(sync, namespace, id))
+    }
+
+    @PluginMethod
+    fun operationAction(call: PluginCall) = withSync(call) { sync, namespace ->
+        val session = call.getString("sessionId")
+        if (!isVerified(sync, namespace, session)) {
+            return@withSync call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
+        }
+        val id = call.getString("operationId") ?: return@withSync call.reject("Operation required", "INVALID_SELECTION")
+        when (call.getString("action")) {
+            "consumeRestore" -> {
+                val report = sync.consumeOperationRestoreReport(id)
+                if (report == null) call.resolve() else call.resolve(restoreReportJson(report))
+            }
+            "cancel", "minimize" -> {
+                val operation = sync.operationState.value
+                val accepted = if (operation?.id != id) false else if (call.getString("action") == "cancel") {
+                    operation.canCancel && sync.cancelOperation(id)
+                } else {
+                    val minimized = call.getBoolean("minimized") == true
+                    sync.setOperationMinimized(id, minimized).also {
+                        if (it && minimized) OperationPresentation.rememberMinimized(sync, id)
+                    }
+                }
+                call.resolve(JSObject().put("accepted", accepted))
+            }
+            else -> call.reject("Unknown operation action", "INVALID_SELECTION")
+        }
+    }
+
+    private fun notificationStatus(sync: DropboxSync<*>): JSObject {
+        val options = sync.operationOptions
+        val channel = context.getSystemService(NotificationManager::class.java)
+            .getNotificationChannel(BackupOperationOptions.NOTIFICATION_CHANNEL_ID)
+        val permission = if (Build.VERSION.SDK_INT >= 33) getPermissionState("notifications") else PermissionState.GRANTED
+        return JSObject().put("managed", options.manageNotificationPermission)
+            .put("granted", permission == PermissionState.GRANTED)
+            .put("canRequest", Build.VERSION.SDK_INT >= 33 && permission in setOf(PermissionState.PROMPT, PermissionState.PROMPT_WITH_RATIONALE))
+            .put("available", permission == PermissionState.GRANTED && NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+                (channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE))
+            .put("title", options.notificationPermissionTitle ?: JSONObject.NULL)
+            .put("description", options.notificationPermissionDescription ?: JSONObject.NULL)
+    }
+
+    @PluginMethod
+    fun notifications(call: PluginCall) = withSync(call) { sync, _ ->
+        if (call.getString("action", "status") == "status") {
+            return@withSync call.resolve(notificationStatus(sync))
+        }
+        if (!sync.operationOptions.manageNotificationPermission || !sync.operationOptions.isAuthorized()) {
+            return@withSync call.reject("Notification settings are managed by the host", "PERMISSION")
+        }
+        val status = notificationStatus(sync)
+        when (call.getString("action")) {
+            "request" -> {
+                if (!status.optBoolean("canRequest") || notificationRequestPending) return@withSync call.resolve(status)
+                if (activity == null) return@withSync call.resolve(status)
+                notificationRequestPending = true
+                requestPermissionForAlias("notifications", call, "notificationPermissionResult")
+            }
+            "settings" -> {
+                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                activity?.startActivity(intent)
+                call.resolve(status)
+            }
+            else -> call.reject("Unknown notification action", "INVALID_SELECTION")
+        }
+    }
+
+    @PermissionCallback
+    private fun notificationPermissionResult(call: PluginCall) {
+        notificationRequestPending = false
+        val sync = call.getString("namespace")?.let { observed[it] }
+        if (sync == null) call.reject("Dropbox namespace unavailable", "SETUP_REQUIRED")
+        else call.resolve(notificationStatus(sync))
     }
 
     private suspend fun stateDto(sync: DropboxSync<*>, namespace: String, id: String?): JSObject {
@@ -171,6 +273,10 @@ class NgArDropboxSyncPlugin : Plugin() {
         val schedule = state.schedule
         val resetPending = verified && sync.passwordResetPending.value
         return JSObject().put("account", account)
+            .put("connectionStatus", state.connection.status.name)
+            .put("networkEligible", sync.networkEligible.value)
+            .put("operation", if (verified) operationJson(sync) else JSONObject.NULL)
+            .put("restoreOperationIds", JSArray(if (verified) sync.unconsumedRestoreOperationIds.value else emptyList<String>()))
             .put("backups", JSArray(if (verified) state.backups.map(::backupJson) else emptyList<JSObject>()))
             .put("historyStale", !verified || state.backupListStale || resetPending)
             .put("lastVerified", if (verified) state.lastSuccessAt?.let { Instant.ofEpochMilli(it).toString() }
@@ -213,63 +319,24 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     @PluginMethod
     fun backup(call: PluginCall) = withVerifiedSession(call) { sync ->
-        val result = if (call.getBoolean("force", false) == true) sync.manualBackup() else sync.syncNow()
+        val result = sync.startSync(call.getBoolean("force", false) == true).awaitOperation()
         when (result) {
-            is SyncResult.Success -> {
-                when (result.value.check.decision.name) {
-                    "CONFLICT", "RESTORE_AVAILABLE" -> call.reject("Backup requires review", "REMOTE_CHANGED")
-                    else -> call.resolve()
-                }
-            }
+            is SyncResult.Success -> call.resolve(JSObject()
+                .put("decision", result.value.check.decision.name)
+                .put("uploaded", result.value.uploaded?.let(::backupJson) ?: JSONObject.NULL)
+                .put("cleanupWarning", result.value.cleanupWarning?.name ?: JSONObject.NULL))
             is SyncResult.Failure -> reject(call, result)
         }
     }
 
     @PluginMethod
-    fun cancel(call: PluginCall) = withSync(call) { sync, _ ->
-        sync.cancelActiveTransfer()
-        call.resolve()
-    }
-
-    @PluginMethod
     fun command(call: PluginCall) = withSync(call) { sync, namespace ->
-        val session = call.getString("sessionId")
-        val action = call.getString("action")
-        val request = if (session != null && action in setOf("preview", "unlockHead", "discoverOffer")) {
-            call.getString("reviewId")?.let { ReviewRequest(namespace, session, it) }
-        } else null
-        if (request != null) {
-            if (reviewJobs.containsKey(request)) return@withSync call.reject("Review already active", "BUSY")
-            reviewJobs[request] = currentCoroutineContext().job
-        }
-        try {
-            authorizationLock.withLock {
-                if (!isVerified(sync, namespace, session)) {
-                    return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
-                }
-                val host = context.applicationContext as DropboxSyncHost
-                reviews.execute(call, sync, namespace, host, !bridge.config.isLoggingEnabled)
+        authorizationLock.withLock {
+            if (!isVerified(sync, namespace, call.getString("sessionId"))) {
+                return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
             }
-        } catch (error: CancellationException) {
-            if (request != null) call.reject("Review cancelled", "CANCELLED")
-            throw error
-        } finally {
-            if (request != null) reviewJobs.remove(request)
-        }
-    }
-
-    @PluginMethod
-    fun cancelReview(call: PluginCall) {
-        val namespace = call.getString("namespace")
-        val session = call.getString("sessionId")
-        val reviewId = call.getString("reviewId")
-        if (namespace == null || session == null || reviewId == null) {
-            call.reject("Missing review identity", "INVALID_SELECTION")
-            return
-        }
-        scope.launch {
-            reviewJobs[ReviewRequest(namespace, session, reviewId)]?.cancel()
-            call.resolve()
+            val host = context.applicationContext as DropboxSyncHost
+            reviews.execute(call, sync, namespace, host, !bridge.config.isLoggingEnabled)
         }
     }
 
@@ -293,9 +360,9 @@ class NgArDropboxSyncPlugin : Plugin() {
         val confirmation = call.getString("confirmation").orEmpty().toCharArray()
         try {
             when (call.getString("action")) {
-                "create" -> resolvePassword(call, sync.createBackupPassword(password, confirmation))
-                "unlock" -> resolvePassword(call, sync.unlockBackupPassword(password))
-                "rotate" -> resolvePassword(call, sync.changeBackupPassword(password, next, confirmation))
+                "create" -> resolvePassword(call, sync.startPasswordSetup(password, confirmation).awaitOperation())
+                "unlock" -> resolvePassword(call, sync.startPasswordUnlock(password).awaitOperation())
+                "rotate" -> resolvePassword(call, sync.startPasswordRotation(password, next, confirmation).awaitOperation())
                 else -> call.reject("Unsupported password action", "PASSWORD_POLICY")
             }
         } finally {
@@ -396,7 +463,7 @@ class NgArDropboxSyncPlugin : Plugin() {
         withSync(call) { sync, namespace ->
             authorizationLock.withLock {
                 val id = call.getString("sessionId")
-                val disconnected = allowDisconnected && id == null &&
+                val disconnected = allowDisconnected && id == null && sync.operationOptions.isAuthorized() &&
                     sync.state.value.connection.status != ConnectionStatus.VERIFIED
                 if (!disconnected && !isVerified(sync, namespace, id)) {
                     return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
@@ -439,19 +506,49 @@ class NgArDropboxSyncPlugin : Plugin() {
                 stateJobs.getOrPut(namespace) {
                     scope.launch {
                         var lastEvent: Pair<String, String>? = null
-                        combine(sync.state, sync.passwordResetPending, sync.connectionGeneration) { _, _, _ -> Unit }.collect {
-                            val id = sessions[namespace]?.id ?: return@collect
+                        combine(sync.state, sync.passwordResetPending, sync.connectionGeneration, sync.networkEligible) { _, _, _, _ -> Unit }.collect {
+                            val previous = sessions[namespace]?.id
+                            val verified = bindVerifiedSession(sync, namespace)
+                            if (previous != null && verified != null && verified != previous) {
+                                notifyListeners("authorization", JSObject().put("namespace", namespace))
+                            }
+                            val id = sessions[namespace]?.id
                             val state = stateDto(sync, namespace, id)
                             if (sessions[namespace]?.id != id) return@collect
-                            if (state.isNull("account")) {
+                            if (id != null && state.isNull("account")) {
                                 sessions.remove(namespace)
                                 reviews.invalidate(namespace, sync)
                             }
-                            val event = id to state.toString()
+                            val event = (id ?: "") to state.toString()
                             if (event == lastEvent) return@collect
                             lastEvent = event
                             notifyListeners("syncState", JSObject().put("namespace", namespace)
-                                .put("sessionId", id).put("state", state))
+                                .put("sessionId", id ?: JSONObject.NULL).put("state", state))
+                        }
+                    }
+                }
+                operationJobs.getOrPut(namespace) {
+                    scope.launch {
+                        combine(sync.operationState, sync.unconsumedRestoreOperationIds, sync.connectionGeneration) { operation, ids, _ ->
+                            operation to ids
+                        }.collect { (operation, ids) ->
+                            presentationJobs.remove(namespace)?.cancel()
+                            val id = sessions[namespace]?.id
+                            if (!isVerified(sync, namespace, id)) return@collect
+                            notifyListeners("operationState", JSObject().put("namespace", namespace)
+                                .put("sessionId", id).put("operation", operationJson(sync))
+                                .put("restoreOperationIds", JSArray(ids)))
+                            val wait = operation?.takeIf { it.active && it.background && !it.minimized &&
+                                !OperationPresentation.hasMinimized(sync, it.id) }
+                                ?.let { sync.remainingForegroundWaitMillis(it.id) }
+                            if (operation != null && wait != null) {
+                                presentationJobs[namespace] = scope.launch {
+                                    delay(wait)
+                                    if (isVerified(sync, namespace, id) && sync.setOperationMinimized(operation.id, true)) {
+                                        OperationPresentation.rememberMinimized(sync, operation.id)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -471,6 +568,8 @@ class NgArDropboxSyncPlugin : Plugin() {
                 action(sync, namespace)
             } catch (error: CancellationException) {
                 throw error
+            } catch (_: NativeOperationCancelled) {
+                call.reject("Dropbox operation interrupted", "CANCELLED")
             } catch (error: SyncException) {
                 call.reject("Dropbox operation failed", error.error.name)
             } catch (_: Exception) {

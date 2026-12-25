@@ -2,7 +2,7 @@ name: Dropbox Sync Android fixture
 
 on:
   push:
-    branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression]
+    branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression, feature/dropbox-sync-background-transfers]
   pull_request:
     branches: [upgrade/angular-22]
     paths:

@@ -1,7 +1,7 @@
 import { PluginListenerHandle, registerPlugin } from '@capacitor/core';
-import { BackupEntry, DropboxAccount, DropboxSyncConfig, DropboxSyncError, SyncSchedule, SyncSnapshot } from './contracts';
+import { BackupEntry, DropboxAccount, DropboxOperationState, DropboxSyncConfig, DropboxSyncError, SyncSchedule, SyncSnapshot } from './contracts';
 import { dropboxContentHash } from './protocol';
-import { NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
+import { NativeBackupOutcome, NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
 
 export interface NativeState {
   readonly account: DropboxAccount | null;
@@ -17,6 +17,26 @@ export interface NativeState {
   readonly restoreEnabled?: boolean;
   readonly passwordResetEnabled?: boolean;
   readonly uploadStatus?: NativeUploadStatus | null;
+  readonly connectionStatus?: 'VERIFIED' | 'UNVERIFIED' | 'DISCONNECTED' | 'AUTHORIZING' | 'REAUTHORIZATION_REQUIRED';
+  readonly networkEligible?: boolean;
+  readonly operation?: DropboxOperationState | null;
+  readonly restoreOperationIds?: readonly string[];
+}
+
+export interface NativeNotificationStatus {
+  readonly managed: boolean;
+  readonly granted: boolean;
+  readonly available: boolean;
+  readonly canRequest: boolean;
+  readonly title?: string | null;
+  readonly description?: string | null;
+}
+
+interface NativeOperationEvent {
+  namespace: string;
+  sessionId: string;
+  operation: DropboxOperationState | null;
+  restoreOperationIds: readonly string[];
 }
 
 interface AndroidDropboxPlugin {
@@ -27,16 +47,21 @@ interface AndroidDropboxPlugin {
   addListener(event: 'transferProgress', listener: (event: {
     namespace: string; sessionId: string; progress: TransferProgress | null;
   }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'operationState', listener: (event: NativeOperationEvent) => void): Promise<PluginListenerHandle>;
   command<A extends keyof NativeRequests>(options: NativeRequests[A] & {
-    namespace: string; configuration: object; action: A; sessionId: string; reviewId?: string;
+    namespace: string; configuration: object; action: A; sessionId: string;
   }): Promise<NativeResults[A]>;
-  cancelReview(options: { namespace: string; sessionId: string; reviewId: string }): Promise<void>;
+  operationAction(options: { namespace: string; sessionId: string; operationId: string;
+    action: 'cancel' | 'minimize'; minimized?: boolean }): Promise<{ accepted: boolean }>;
+  operationAction(options: { namespace: string; sessionId: string; operationId: string;
+    action: 'consumeRestore' }): Promise<NativeResults['restore'] | undefined>;
+  notifications(options: { namespace: string; action: 'status' | 'request' | 'settings' }): Promise<NativeNotificationStatus>;
   bridgePrivacy(): Promise<{ private: boolean }>;
   connect(options: { namespace: string }): Promise<void>;
   state(options: { namespace: string }): Promise<NativeState>;
   cachedState(options: { namespace: string; sessionId: string }): Promise<NativeState>;
   disconnect(options: { namespace: string; sessionId?: string }): Promise<void>;
-  backup(options: { namespace: string; sessionId: string; force: boolean }): Promise<void>;
+  backup(options: { namespace: string; sessionId: string; force: boolean }): Promise<NativeBackupOutcome>;
   beginSnapshot(options: { namespace: string; revision: string; format: string; length: number;
     contentHash: string }): Promise<{ id: string }>;
   appendSnapshot(options: { namespace: string; id: string; offset: number; chunk: string }): Promise<void>;
@@ -57,7 +82,7 @@ export class NativeDropboxSession {
       appKey: config.appKey ?? '', enabled: config.enabled !== false, directory: config.directory,
       prefix: config.prefix, extension: config.extension ?? 'ards', maximumBytes: config.maximumBytes ?? null,
       passwordProtection: config.passwordProtection ?? false,
-      compressionEnabled: config.compressionEnabled ?? false,
+      compressionEnabled: config.compressionEnabled ?? true,
       maxDecodedBackupBytes: config.maxDecodedBackupBytes ?? null,
       retentionCount: config.retentionCount ?? null,
       retentionScope: config.retentionScope === 'managed-directory' ? 'MANAGED_DIRECTORY' : 'OWNED_ONLY',
@@ -82,6 +107,25 @@ export class NativeDropboxSession {
     });
   }
 
+  onOperation(listener: (event: NativeOperationEvent) => void): Promise<PluginListenerHandle> {
+    return plugin.addListener('operationState', event => {
+      if (event.namespace === this.options.namespace) listener(event);
+    });
+  }
+
+  async operationAction(action: 'cancel' | 'minimize', sessionId: string, operationId: string,
+    minimized?: boolean): Promise<boolean> {
+    return (await this.call(() => plugin.operationAction({ ...this.options, action, sessionId, operationId, minimized }))).accepted;
+  }
+
+  consumeRestore(sessionId: string, operationId: string): Promise<NativeResults['restore'] | undefined> {
+    return this.call(() => plugin.operationAction({ ...this.options, action: 'consumeRestore', sessionId, operationId }));
+  }
+
+  notifications(action: 'status' | 'request' | 'settings'): Promise<NativeNotificationStatus> {
+    return this.call(() => plugin.notifications({ ...this.options, action }));
+  }
+
   async command<A extends keyof NativeRequests>(action: A, request: NativeRequests[A], sessionId: string,
     signal?: AbortSignal, submitted?: () => void): Promise<NativeResults[A]> {
     signal?.throwIfAborted();
@@ -89,19 +133,8 @@ export class NativeDropboxSession {
       await this.requirePrivateBridge();
     }
     signal?.throwIfAborted();
-    const reviewId = signal && (action === 'preview' || action === 'unlockHead' || action === 'discoverOffer')
-      ? crypto.randomUUID() : undefined;
-    const cancel = () => {
-      if (reviewId) void this.call(() => plugin.cancelReview({ namespace: this.options.namespace, sessionId, reviewId }))
-        .catch(() => undefined);
-    };
-    if (reviewId) signal?.addEventListener('abort', cancel, { once: true });
-    try {
-      return await this.dispatch(signal, submitted,
-        () => plugin.command<A>({ ...request, ...this.options, action, sessionId, reviewId }));
-    } finally {
-      if (reviewId) signal?.removeEventListener('abort', cancel);
-    }
+    return this.dispatch(signal, submitted,
+      () => plugin.command<A>({ ...request, ...this.options, action, sessionId }));
   }
 
   connect(signal: AbortSignal): Promise<void> {
@@ -120,7 +153,7 @@ export class NativeDropboxSession {
     return this.dispatch(signal, submitted, () => plugin.disconnect({ ...this.options, sessionId }));
   }
 
-  backup(force: boolean, sessionId: string, signal: AbortSignal, submitted: () => void): Promise<void> {
+  backup(force: boolean, sessionId: string, signal: AbortSignal, submitted: () => void): Promise<NativeBackupOutcome> {
     return this.dispatch(signal, submitted, () => plugin.backup({ ...this.options, sessionId, force }));
   }
 
@@ -208,6 +241,7 @@ export class NativeDropboxSession {
         case 'CANCELLED': return new DropboxSyncError('cancelled');
         case 'LOCAL_CHANGED': return new DropboxSyncError('local-changed');
         case 'NETWORK': return new DropboxSyncError('network');
+        case 'RATE_LIMITED': return new DropboxSyncError('rate-limited');
         default: return new DropboxSyncError('provider');
       }
   }

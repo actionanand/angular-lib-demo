@@ -29,7 +29,7 @@ export interface SyncSchedule {
   readonly time: string;
   /** ISO day, Monday=1, Sunday=7. */
   readonly weekday: number;
-  readonly network: 'connected' | 'unmetered' | 'wifi';
+  readonly network: 'connected' | 'metered' | 'unmetered' | 'wifi';
 }
 
 export interface DropboxSyncConfig {
@@ -44,7 +44,7 @@ export interface DropboxSyncConfig {
   readonly passwordProtection?: boolean;
   readonly passwordPolicy?: BackupPasswordPolicy;
   readonly maximumBytes?: number;
-  /** Enables ARGZ or encrypted ARDS v3 for new backups. */
+  /** Enables ARGZ or encrypted ARDS v3 for new backups. Defaults to true. */
   readonly compressionEnabled?: boolean;
   /** Maximum application payload size after decompression. */
   readonly maxDecodedBackupBytes?: number;
@@ -56,6 +56,28 @@ export interface DropboxSyncConfig {
   readonly adapter: DropboxDataAdapter;
   readonly theme?: SyncTheme;
   readonly hostTheme?: () => Exclude<SyncTheme, 'host'>;
+}
+
+/** The Android application supplies the dataset, including its restore authorization. */
+export type NativeDropboxSyncConfig = Omit<DropboxSyncConfig, 'adapter'> & {
+  readonly nativeOnly: true;
+};
+
+export interface DropboxOperationState {
+  readonly platform: 'browser' | 'android';
+  readonly id: string;
+  readonly type: string;
+  readonly status: string;
+  readonly stage: string;
+  readonly bytes: number | null;
+  readonly total: number | null;
+  readonly active: boolean;
+  readonly background: boolean;
+  readonly minimized: boolean;
+  readonly canCancel: boolean;
+  readonly remainingForegroundWaitMillis?: number | null;
+  readonly retryAfterMillis?: number | null;
+  readonly error?: string | null;
 }
 
 export interface BackupPasswordPolicy {
@@ -99,7 +121,7 @@ export interface BackupEntry {
 }
 
 export type SyncErrorCode = 'configuration' | 'disconnected' | 'authorization' | 'authorization-cancelled'
-  | 'network' | 'permission' | 'provider' | 'too-large' | 'invalid-backup' | 'unsupported-encryption'
+  | 'network' | 'rate-limited' | 'permission' | 'provider' | 'too-large' | 'invalid-backup' | 'unsupported-encryption'
   | 'password-required' | 'password-policy' | 'wrong-password' | 'conflict' | 'local-changed' | 'cancelled' | 'busy'
   | 'unsupported-platform' | 'pending-upload';
 

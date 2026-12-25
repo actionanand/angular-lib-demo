@@ -17,6 +17,12 @@ export interface NativePreferences {
   readonly showRetention: boolean;
 }
 
+export interface NativeBackupOutcome {
+  readonly decision: NativeResults['check']['decision'];
+  readonly uploaded: BackupEntry | null;
+  readonly cleanupWarning: string | null;
+}
+
 interface Consent { readonly consent: true; }
 interface Ticket { readonly ticket: string; }
 

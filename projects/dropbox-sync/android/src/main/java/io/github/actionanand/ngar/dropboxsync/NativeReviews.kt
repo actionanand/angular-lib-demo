@@ -35,7 +35,7 @@ internal class NativeReviews {
             "keepLocal" -> {
                 val ticket = consume(call, namespace, conflicts) ?: return
                 if (call.getBoolean("consent") != true) return invalid(call)
-                result(call, sync.keepLocal(ticket), ::outcome)
+                result(call, sync.startKeepLocal(ticket).awaitOperation(), ::outcome)
             }
             "discoverOffer" -> {
                 if (!host.allowsDropboxRestore(namespace) || sync.passwordResetPending.value ||
@@ -43,7 +43,7 @@ internal class NativeReviews {
                     call.resolve()
                     return
                 }
-                when (val check = sync.checkForChanges()) {
+                when (val check = sync.startDiscovery().awaitOperation()) {
                     is SyncResult.Success -> {
                         val file = check.value.remote
                         if (file != null && check.value.decision in setOf(SyncDecision.RESTORE_AVAILABLE, SyncDecision.CONFLICT) &&
@@ -97,14 +97,14 @@ internal class NativeReviews {
                 try {
                     if (action == "unlockHead") {
                         if (password == null || hash == null) return invalid(call)
-                        result(call, sync.unlockBackupPassword(password, file)) { JSObject() }
+                        result(call, sync.startPasswordUnlock(password, file).awaitOperation()) { JSObject() }
                         return
                     }
                     restores.remove(namespace)?.let { sync.dismissRestore(it.value) }
-                    val preview = if (call.getBoolean("current") == true) {
-                        if (password == null) sync.previewCurrentRestore(file) else sync.previewCurrentRestore(file, password)
-                    } else sync.previewRestore(file, password)
-                    result(call, preview) { ticket ->
+                    val current = call.getBoolean("current") == true
+                    val preview = if (password == null) sync.startRestorePreview(file, current)
+                        else sync.startRestorePreview(file, password, current)
+                    result(call, preview.awaitOperation()) { ticket ->
                         val review = Review(UUID.randomUUID().toString(), ticket)
                         restores[namespace] = review
                         previewJson(ticket.preview).put("ticket", review.id).put("file", backupJson(ticket.file))
@@ -128,10 +128,14 @@ internal class NativeReviews {
                     sync.dismissRestore(ticket)
                     return invalid(call)
                 }
-                result(call, sync.restore(ticket, mode)) {
-                    JSObject().put("changed", it.changed).put("summary", it.summary)
-                        .put("localChangesPending", it.localChangesPending)
-                        .put("syncBaselineRecorded", it.syncBaselineRecorded ?: JSONObject.NULL)
+                if (sync.backgroundRestoreAllowed) {
+                    var operationId: String? = null
+                    result(call, sync.startRestore(ticket, mode).awaitOperation { operationId = it }) { report ->
+                        operationId?.let(sync::consumeOperationRestoreReport)
+                        restoreReportJson(report)
+                    }
+                } else {
+                    result(call, sync.restore(ticket, mode), ::restoreReportJson)
                 }
             }
             "reviewReset", "confirmReset", "resumeReset" -> {
@@ -154,7 +158,12 @@ internal class NativeReviews {
                         val password = call.getString("password")?.toCharArray()
                         val confirmation = call.getString("confirmation")?.toCharArray()
                         try {
-                            result(call, sync.confirmPasswordReset(reset, password, confirmation), ::resetOutcome)
+                            val submitted = if (password != null && confirmation != null) {
+                                sync.startPasswordReset(reset, password, confirmation)
+                            } else if (password == null && confirmation == null) {
+                                sync.startPasswordReset(reset)
+                            } else return invalid(call)
+                            result(call, submitted.awaitOperation(), ::resetOutcome)
                         } finally {
                             password?.fill('\u0000')
                             confirmation?.fill('\u0000')
@@ -162,7 +171,7 @@ internal class NativeReviews {
                     }
                     else -> {
                         if (call.getBoolean("consent") != true) return invalid(call)
-                        result(call, sync.resumePasswordReset(), ::resetOutcome)
+                        result(call, sync.startResumePasswordReset().awaitOperation(), ::resetOutcome)
                     }
                 }
             }

@@ -8,8 +8,9 @@ const npm = process.env.npm_execpath;
 if (!npm) throw new Error('Run with npm run fixture:dropbox-android');
 const args = process.argv.slice(2);
 const modern = args.includes('--modern');
+const prepareOnly = args.includes('--prepare-only');
 const version = JSON.parse(readFileSync(new URL('../projects/dropbox-sync/package.json', import.meta.url), 'utf8')).version;
-const archive = resolve(args.find(arg => arg !== '--modern') ?? `dist/ng-ar-dropbox-sync-${version}.tgz`);
+const archive = resolve(args.find(arg => !arg.startsWith('--')) ?? `dist/ng-ar-dropbox-sync-${version}.tgz`);
 const fixture = fileURLToPath(new URL('../projects/dropbox-sync/testing/android/', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'ng-ar-dropbox-android-'));
 console.log('Android test fixture', root);
@@ -81,6 +82,7 @@ for (const file of ['FixtureApplication.kt', 'PersistentFixture.kt']) {
 }
 unlinkSync(join(root, 'android/app/src/main/java/io/ngar/dropboxfixture/MainActivity.java'));
 run(process.execPath, [cli, 'sync', 'android']);
+if (prepareOnly) process.exit(0);
 const android = join(root, 'android');
 const tasks = ['--no-daemon', ':app:dependencies', '--configuration', 'debugRuntimeClasspath',
   ':app:assembleDebug', ':app:assembleRelease'];

@@ -5,7 +5,8 @@ import { DropboxSyncService, foregroundSlot, provideDropboxSync } from './dropbo
 import { MockDropboxTransport } from './mock-transport';
 import { dropboxContentHash } from './protocol';
 
-function setup(remote = new MockDropboxTransport(), protectedBackups = false, memoryJournal = false) {
+function setup(remote = new MockDropboxTransport(), protectedBackups = false, memoryJournal = false,
+  compression: () => boolean | undefined = () => undefined) {
   let revision = 1;
   let value = 'first';
   const change = (text: string) => { value = text; revision++; };
@@ -22,10 +23,26 @@ function setup(remote = new MockDropboxTransport(), protectedBackups = false, me
   };
   TestBed.configureTestingModule({ providers: provideDropboxSync({
     appName: 'Backup regression', namespace: 'test', directory: '/test', prefix: 'Test',
-    adapter, passwordProtection: protectedBackups,
+    adapter, passwordProtection: protectedBackups, get compressionEnabled() { return compression(); },
   }, remote, { memoryJournal }) });
   return { service: TestBed.inject(DropboxSyncService), remote, change, value: () => value };
 }
+
+it('writes compressed backups by default and preserves explicit opt-out without a duplicate sync', async () => {
+  let enabled: boolean | undefined;
+  const { service, remote, change } = setup(undefined, false, false, () => enabled);
+  await service.connect();
+  await service.createBackup();
+  const signal = new AbortController().signal;
+  const stored = await remote.download(service.history()[0], 8192, signal);
+  expect(await stored.slice(0, 4).text()).toBe('ARGZ');
+  enabled = false;
+  await service.syncNow();
+  expect(service.history()).toHaveLength(1);
+  change('uncompressed revision');
+  await service.createBackup();
+  expect(await (await remote.download(service.history()[0], 8192, signal)).text()).toBe('uncompressed revision');
+});
 
 it('verifies an encrypted backup, deduplicates sync and requires a fresh local restore revision', async () => {
   const { service, change, value } = setup(undefined, true);

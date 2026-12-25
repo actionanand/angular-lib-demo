@@ -35,6 +35,7 @@ class FixtureApplication : DropboxSyncApplication() {
         ), codec, demonstrationRemote = FixtureRemote(cacheDir))
         dropboxRegistry.register(sync, store, allowRestore = true)
         endToEnd = PersistentFixture(this)
+        endToEnd.sync.configureOperations(BackupOperationOptions(allowBackgroundRestore = true))
         dropboxRegistry.register(endToEnd.sync, allowRestore = true, allowPasswordReset = true)
     }
 

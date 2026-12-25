@@ -2,9 +2,10 @@
   <header>
     <div>
       <h2>{{ text('title') }}</h2>
-      <span class="status" [class.connected]="!!sync.account()">{{ text(sync.account() ? 'statusConnected' : 'statusDisconnected') }}</span>
+      <span class="status" [class.connected]="!!sync.account()">{{ text(sync.connectionStatus() === 'UNVERIFIED'
+        ? 'unverified' : sync.account() ? 'statusConnected' : 'statusDisconnected') }}</span>
     </div>
-    <button class="icon" type="button" [attr.aria-label]="text('settings')" [disabled]="!sync.hostAccess() || !!sync.operation()"
+    <button class="icon" type="button" [attr.aria-label]="text('settings')" [disabled]="!sync.hostAccess() || sync.busy()"
       (click)="openDialog('settings')"><svg lucideSettings aria-hidden="true"></svg></button>
   </header>
 
@@ -22,30 +23,54 @@
     </dl>
     <div class="actions">
       @if (!sync.androidControls().resetPending) {
-        <button type="button" class="primary" [disabled]="sync.operation()" (click)="perform(() => requestBackup(false))">
+        <button type="button" class="primary" [disabled]="cloudBusy()" (click)="perform(() => requestBackup(false))">
           <svg lucideRefreshCw aria-hidden="true"></svg>{{ text('sync') }}
         </button>
-        <button type="button" [disabled]="sync.operation()" (click)="perform(() => requestBackup(true))">
+        <button type="button" [disabled]="cloudBusy()" (click)="perform(() => requestBackup(true))">
           <svg lucideCloudBackup aria-hidden="true"></svg>{{ text('backup') }}
         </button>
       }
-      <button type="button" class="icon refresh" [disabled]="sync.operation()" [attr.aria-label]="text('refresh')" (click)="perform(() => refresh())">
+      <button type="button" class="icon refresh" [disabled]="cloudBusy()" [attr.aria-label]="text('refresh')" (click)="perform(() => refresh())">
         <svg lucideRefreshCw aria-hidden="true"></svg>
       </button>
     </div>
   } @else {
     <div class="connection">
       <svg lucideCloudBackup aria-hidden="true"></svg>
+      @if (sync.connectionStatus() !== 'UNVERIFIED') {
       <p>{{ text(sync.hostAccess() ? 'connectHelp' : 'hostLocked') }}</p>
-      <button type="button" class="primary" [disabled]="sync.operation() || !sync.hostAccess() || sync.config.enabled === false"
+      <button type="button" class="primary" [disabled]="cloudBusy() || !sync.hostAccess() || sync.config.enabled === false"
         (click)="perform(() => connect())"><svg lucideLink aria-hidden="true"></svg>{{ text('connect') }}</button>
+      }
     </div>
+  }
+
+  @if (sync.account() && !sync.networkEligible()) { <p class="muted">{{ text('waitingNetwork') }}</p> }
+  @if (sync.activeOperation(); as operation) {
+    @if (operation.active || operation.canCancel || operation.status === 'WAITING_FOR_NETWORK') {
+      <div class="progress">
+        <span aria-live="polite">{{ text(operationLabel(operation)) }}</span>
+        <button type="button" (click)="openProgress(operation, true)">{{ text('showProgress') }}</button>
+      </div>
+    }
+  }
+  @if (sync.unconsumedRestoreOperationIds()[0]; as id) {
+    <button type="button" (click)="readRestoreReport(id)">{{ text('restoreResult') }}</button>
+  }
+  @if (restoreReport(); as report) { <p role="status">{{ report.summary }}</p> }
+  @if (progressError()) { <p role="alert">{{ text('progressUnavailable') }}</p> }
+  @if (notificationStatus(); as notice) {
+    @if (offerNotificationPermission() && notice.managed && !notice.available && !dialogVisible()) {
+      <button type="button" (click)="notificationAction(notice.canRequest ? 'request' : 'settings')">
+        {{ text(notice.canRequest ? 'allowNotifications' : 'notificationSettings') }}
+      </button>
+    }
   }
 
   @if (sync.transferProgress() || sync.operation() || sync.pendingChanges()) {
     <div class="progress" aria-live="polite">
       @if (sync.transferProgress(); as progress) {
-        @if (progress.total > 0) {
+        @if (progress.total > 0 && progress.bytes >= 0 && progress.bytes <= progress.total && sync.platform !== 'android') {
           <span class="ring" [style.--ds-progress]="(progress.bytes * 100 / progress.total) + '%'" aria-hidden="true"></span>
           <span>{{ text(busyLabel()) }} {{ (progress.bytes * 100 / progress.total).toFixed(0) }}%</span>
         }
@@ -63,33 +88,33 @@
   @if (!dialogVisible() && errorText(); as error) {
     <p class="error" role="alert">{{ error }}</p>
     @if (sync.error() === 'network' || sync.error() === 'provider') {
-      <button type="button" [disabled]="sync.operation()" (click)="perform(() => refresh())">{{ text('refresh') }}</button>
+      <button type="button" [disabled]="cloudBusy()" (click)="perform(() => refresh())">{{ text('refresh') }}</button>
     }
   }
   @if (sync.androidControls().resetPending) {
     <div class="actions">
-      <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewPasswordReset())">{{ text('filesAgain') }}</button>
-      <button type="button" [disabled]="sync.operation()" (click)="openDialog('resume')">{{ text('resume') }}</button>
+      <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewPasswordReset())">{{ text('filesAgain') }}</button>
+      <button type="button" [disabled]="cloudBusy()" (click)="openDialog('resume')">{{ text('resume') }}</button>
     </div>
   }
   @if (sync.error() === 'conflict' && !sync.androidControls().resetPending) {
     @if (sync.capabilities.hostRestore) {
       @if (sync.history()[0]; as head) {
-        <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewLocal(head))">{{ text('keep') }}</button>
+        <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewLocal(head))">{{ text('keep') }}</button>
       }
     } @else if (sync.platform === 'android' && sync.account()) {
-      <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewAndroidConflict())">{{ text('keep') }}</button>
+      <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewAndroidConflict())">{{ text('keep') }}</button>
     }
   }
   @if (sync.error() === 'pending-upload' && sync.account() && !sync.androidControls().resetPending) {
-    <button type="button" [disabled]="sync.operation()" (click)="openDialog('abandon')">{{ text('abandon') }}</button>
+    <button type="button" [disabled]="cloudBusy()" (click)="openDialog('abandon')">{{ text('abandon') }}</button>
   }
 
   @if (sync.account()) {
     <section class="history" [attr.aria-label]="text('history')">
       <h3>{{ text('history') }}</h3>
       @if (sync.history().length && (sync.capabilities.hostRestore || sync.androidControls().restore)) {
-        <button type="button" [disabled]="sync.operation() || sync.androidControls().resetPending"
+        <button type="button" [disabled]="cloudBusy() || sync.androidControls().resetPending"
           (click)="perform(() => reviewLatest())">{{ text('reviewLatest') }}</button>
       }
       @if (sync.history().length) {
@@ -97,7 +122,7 @@
           @for (file of sync.history(); track file.id; let first = $first) {
             <li>
               @if (sync.capabilities.hostRestore || (sync.androidControls().restore && !sync.androidControls().resetPending)) {
-                <button class="history-row" type="button" [disabled]="sync.operation()" [title]="file.path" (click)="perform(() => review(file))">
+                <button class="history-row" type="button" [disabled]="cloudBusy()" [title]="file.path" (click)="perform(() => review(file))">
                   <span><strong>{{ formatDate(file.modifiedAt) }}</strong><small>{{ formatSize(file.size) }} · {{ file.path.split('.').at(-1) }} @if (first) { · {{ text('latest') }} }</small></span>
                   <svg lucideChevronRight aria-hidden="true"></svg>
                 </button>
@@ -126,19 +151,28 @@
             <label>{{ text('time') }}<input type="time" [value]="scheduleDraft().time" (input)="setDraftTime($event.target.value)" /></label>
           }
           @if (scheduleDraft().frequency === 'weekly') {
+            @if (sync.platform === 'android') {
+              <label>{{ text('weekday') }}
+                <select #selectedDay [value]="scheduleDraft().weekday" (change)="setDraftWeekday(+selectedDay.value)">
+                  @for (day of weekdays; track day) { <option [value]="day">{{ weekday(day, 'long') }}</option> }
+                </select>
+              </label>
+            } @else {
             <fieldset><legend>{{ text('weekday') }}</legend>
               <div class="weekdays">
                 @for (day of weekdays; track day) {
-                  <button type="button" [attr.aria-label]="weekday(day, 'long')" [attr.aria-pressed]="scheduleDraft().weekday === day"
-                    (click)="setDraftWeekday(day)">{{ weekday(day, 'short') }}</button>
+                  <button type="button" [attr.aria-pressed]="scheduleDraft().weekday === day"
+                    (click)="setDraftWeekday(day)">{{ weekday(day, 'long') }}</button>
                 }
               </div>
             </fieldset>
+            }
           }
           @if (sync.capabilities.backgroundScheduling) {
             <label>{{ text('network') }}
               <select #network [value]="scheduleDraft().network" (change)="setNetwork(network.value)">
                 <option value="connected">{{ text('connected') }}</option><option value="wifi">{{ text('wifi') }}</option>
+                <option value="metered">{{ text('metered') }}</option>
                 <option value="unmetered">{{ text('unmetered') }}</option>
               </select>
             </label>
@@ -146,30 +180,30 @@
           <div class="actions settings-actions">
             @if (!sync.history().length && ((androidPassword() && sync.passwordStatus() === 'NOT_CONFIGURED')
                   || (sync.capabilities.browserPassword && !sync.hasSessionPassword()))) {
-              <button type="button" [disabled]="sync.operation()" (click)="openDialog('setup')">{{ text('setup') }}</button>
+              <button type="button" [disabled]="cloudBusy()" (click)="openDialog('setup')">{{ text('setup') }}</button>
             }
             @if ((sync.capabilities.browserPassword && sync.history().length) || (androidPassword() && sync.passwordStatus() === 'READY')) {
-              <button type="button" [disabled]="sync.operation()" (click)="openDialog('rotation')">{{ text('rotate') }}</button>
+              <button type="button" [disabled]="cloudBusy()" (click)="openDialog('rotation')">{{ text('rotate') }}</button>
             }
             @if (sync.androidControls().reset) {
-              <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewPasswordReset())">{{ text('forgot') }}</button>
+              <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewPasswordReset())">{{ text('forgot') }}</button>
             }
-            <button type="button" [disabled]="sync.operation()" (click)="openDialog('disconnect')">
+            <button type="button" [disabled]="cloudBusy()" (click)="openDialog('disconnect')">
               <svg lucideUnplug aria-hidden="true"></svg>{{ text('disconnect') }}
             </button>
           </div>
           @if (sync.platform === 'android' && (sync.config.showAndroidSizeSettings || sync.config.showAndroidRetentionSettings)) {
-            <button type="button" [disabled]="sync.operation()" (click)="perform(() => loadPreferences())">{{ text('limits') }}</button>
+            <button type="button" [disabled]="cloudBusy()" (click)="perform(() => loadPreferences())">{{ text('limits') }}</button>
             @if (preferences(); as limits) {
               @if (limits.showSize && sync.config.showAndroidSizeSettings) {
                 <label>{{ text('size') }}<input type="number" min="1" [value]="sizeDraft()" (input)="sizeDraft.set($event.target.value)" /></label>
-                <button type="button" [disabled]="sync.operation()" (click)="perform(() => saveSize())">{{ text('save') }}</button>
+                <button type="button" [disabled]="cloudBusy()" (click)="perform(() => saveSize())">{{ text('save') }}</button>
               }
               @if (limits.showRetention && sync.config.showAndroidRetentionSettings) {
                 <label>{{ text('retention') }}<input type="number" min="1" [value]="retentionDraft()" (input)="setRetentionDraft($event.target.value)" /></label>
                 <label class="checkbox"><input type="checkbox" [checked]="retentionConsent()" (change)="setRetentionConsent($event.target.checked)" />
                   {{ text('retentionWarning') }}</label>
-                <button type="button" [disabled]="!retentionConsent() || sync.operation()" (click)="perform(() => saveRetention())">{{ text('save') }}</button>
+                <button type="button" [disabled]="!retentionConsent() || cloudBusy()" (click)="perform(() => saveRetention())">{{ text('save') }}</button>
               }
             }
           }
@@ -260,24 +294,41 @@
         <p class="muted" aria-live="polite">{{ text('checkingPassword') }}</p>
       }
     }
+    @if (screen() === 'settings' && notificationStatus(); as notice) {
+      @if (notice.managed) {
+        <h4>{{ notice.title || text('notifications') }}</h4>
+        <p>{{ notice.description || text('notificationsHelp') }}</p>
+        @if (notice.available) { <p>{{ text('notificationOn') }}</p> }
+        @else {
+          <button type="button" (click)="notificationAction(notice.canRequest ? 'request' : 'settings')">
+            {{ text(notice.canRequest ? 'allowNotifications' : 'notificationSettings') }}
+          </button>
+        }
+      }
+    }
     @if (errorText(); as error) {
       <p class="error" role="alert">{{ error }}</p>
     }
     @if (sync.nativeOperationSubmitted()) {
       <p role="status">{{ text('nativeSubmitted') }}</p>
     }
+    @if (sync.activeOperation(); as operation) {
+      @if (operation.platform === 'android' && operation.active) {
+        <button type="button" (click)="openProgress(operation, true)">{{ text('showProgress') }}</button>
+      }
+    }
     <div class="actions dialog-actions">
       <button type="button" autofocus [disabled]="sync.nativeOperationSubmitted()" (click)="requestDismiss()">{{ text('cancel') }}</button>
       @if (retryReview(); as retry) {
-        <button type="button" [disabled]="sync.operation()" (click)="perform(retry)">{{ text('freshReview') }}</button>
+        <button type="button" [disabled]="cloudBusy()" (click)="perform(retry)">{{ text('freshReview') }}</button>
       }
       @if (screen() === 'restore' && comparingHead() && sync.capabilities.hostRestore && !sync.androidControls().resetPending) {
         @if (sync.restoreFile()) {
-          <button type="button" [disabled]="sync.operation()" (click)="perform(() => reviewCurrentLocal())">{{ text('keep') }}</button>
+          <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewCurrentLocal())">{{ text('keep') }}</button>
         }
       }
       @if (screen() === 'restore' && sync.restoreReview()?.canMerge) {
-        <button type="button" [disabled]="sync.operation()" (click)="perform(() => merge())">{{ text('merge') }}</button>
+        <button type="button" [disabled]="cloudBusy()" (click)="perform(() => merge())">{{ text('merge') }}</button>
       }
       @if ((screen() === 'restore' && sync.restoreReview() && sync.restoreReview()?.canReplace !== false)
           || (screen() === 'settings' && sync.account() && !sync.androidControls().resetPending)
@@ -287,5 +338,32 @@
         </button>
       }
     </div>
+  </dialog>
+
+  <dialog #progressDialog [attr.aria-label]="text('progressTitle')"
+    (cancel)="$event.preventDefault(); hideProgress(sync.activeOperation() ?? undefined)">
+    <h3>{{ text('progressTitle') }}</h3>
+    @if (sync.activeOperation(); as operation) {
+      <p role="status">{{ text(operationLabel(operation)) }}</p>
+      @if (percentage(operation); as percent) {
+        <progress [attr.aria-label]="text('progressTitle')" max="100" [value]="percent"></progress>
+        <p>{{ formatSize(operation.bytes!) }} / {{ formatSize(operation.total!) }} · {{ percent }}%</p>
+      } @else if (percentage(operation) === 0) {
+        <progress [attr.aria-label]="text('progressTitle')" max="100" value="0"></progress>
+        <p>{{ formatSize(0) }} / {{ formatSize(operation.total!) }} · 0%</p>
+      } @else if (operation.active) {
+        <progress [attr.aria-label]="text('progressTitle')"></progress>
+      }
+      @if (operation.retryAfterMillis && operation.retryAfterMillis > 0) { <p>{{ text('waitingRetry') }}</p> }
+      @if (progressError()) { <p role="alert">{{ text('progressUnavailable') }}</p> }
+      <div class="actions dialog-actions">
+        @if (operation.canCancel) {
+          <button type="button" (click)="stopProgress(operation.id)">{{ text('stopOperation') }}</button>
+        }
+        <button type="button" autofocus (click)="hideProgress(operation, operation.background)">
+          {{ text(!operation.active ? 'closeProgress' : operation.background ? 'background' : 'hideProgress') }}
+        </button>
+      </div>
+    }
   </dialog>
 </section>

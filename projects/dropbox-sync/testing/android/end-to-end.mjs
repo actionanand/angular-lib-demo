@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { createEnvironmentInjector } from '@angular/core';
 import { createApplication } from '@angular/platform-browser';
 import { registerPlugin } from '@capacitor/core';
-import { DropboxSyncError, DropboxSyncService, provideDropboxSync } from '@ng-ar/dropbox-sync';
+import { DropboxSyncError, DropboxSyncService, provideDropboxSync, provideNativeDropboxSync } from '@ng-ar/dropbox-sync';
 
 const native = registerPlugin('NgArDropboxSync');
 const controls = registerPlugin('FixtureControls');
@@ -60,7 +60,7 @@ async function rejects(action, code) {
 async function negativeChecks() {
   const scope = { namespace: 'fixture', configuration: {
     appKey: '', enabled: true, directory: '/fixture', prefix: 'Fixture', extension: 'ards', maximumBytes: null,
-    passwordProtection: false, retentionCount: null, retentionScope: 'OWNED_ONLY',
+    passwordProtection: false, compressionEnabled: true, retentionCount: null, retentionScope: 'OWNED_ONLY',
   } };
   check((await native.bridgePrivacy()).private, 'Privacy configuration');
   await rejects(() => native.state({ ...scope, configuration: { ...scope.configuration, passwordProtection: true } }),
@@ -184,7 +184,20 @@ async function firstProcess(app, sync) {
     check(Date.now() < waitUntil, 'Review did not reach the native download');
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  owner.abort();
+  const operation = sync.activeOperation();
+  check(operation?.canCancel, 'Native preview did not advertise cancellation');
+  const reattachedInjector = createEnvironmentInjector(provideNativeDropboxSync({ ...config, nativeOnly: true }), app.injector);
+  try {
+    const reattached = reattachedInjector.get(DropboxSyncService);
+    await reattached.refresh();
+    check(reattached.activeOperation()?.id === operation.id, 'Recreated consumer did not attach to the exact operation');
+    await rejects(() => reattached.createBackup(), 'busy');
+    check(!(await reattached.cancelOperation('obsolete')), 'Stale operation ID cancelled a live preview');
+  } finally {
+    reattachedInjector.destroy();
+  }
+  check((await fixture('reviewDownload')).state === 'waiting', 'Destroying a detached waiter cancelled native work');
+  check(await sync.cancelOperation(operation.id), 'Exact native cancellation was rejected');
   await cancelled;
   check((await fixture('reviewDownload')).state === 'cancelled' && sync.restoreReview() === null,
     'Cancelling the review did not release the native download');

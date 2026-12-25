@@ -1,5 +1,11 @@
 # CardNest integration with Dropbox Sync 22.1
 
+For the 22.2 candidate, start with the [background transfer migration](DROPBOX-SYNC-BACKGROUND-TRANSFERS.md).
+The Android host must support API 26 or newer before including the plugin.
+Keep the app's existing manual backup flow and notification permission owner.
+Use native authorization checks for any detached database restore, and leave
+that capability off until the host's transaction and lock behavior are validated.
+
 Keep the browser pilot scoped to synthetic data and the existing read-only restore adapter. Adopt the
 library panel and its settings, password, history, and restore dialogs before enabling native background
 sync or transactional restore.

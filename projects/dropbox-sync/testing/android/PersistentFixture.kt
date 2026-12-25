@@ -19,13 +19,17 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.util.UUID
+import java.io.File
+import java.util.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -312,6 +316,19 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
         super.onCreate(savedInstanceState)
         val result = TextView(this).apply { text = "Running synthetic Worker" }
         setContentView(result)
+        if (intent.getBooleanExtra("large_file", false)) {
+            lifecycleScope.launch {
+                try {
+                    val stored = verifyLargeFile()
+                    Log.i("DropboxFixture", "large_file_pass stored_bytes=$stored")
+                    result.text = "DROPBOX_LARGE_FILE_PASS"
+                } catch (error: Exception) {
+                    result.text = "DROPBOX_FIXTURE_FAIL Large file"
+                    Log.i("DropboxFixture", "large_file_failed type=${error.javaClass.simpleName}")
+                }
+            }
+            return
+        }
         marker("worker_started")
         lifecycleScope.launch {
             try {
@@ -338,6 +355,76 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
                 result.text = "DROPBOX_FIXTURE_FAIL Worker"
                 marker("fixture_fail")
             }
+        }
+    }
+
+    /** Disk-backed synthetic provider. It validates the facade's file path, independent of the Dropbox SDK transport. */
+    private suspend fun verifyLargeFile(): Long {
+        val source = File.createTempFile("large-source", ".bin", cacheDir)
+        val uploaded = File.createTempFile("large-remote", ".bin", cacheDir)
+        try {
+            val fingerprint = withContext(Dispatchers.IO) {
+                val random = Random(150L)
+                val chunk = ByteArray(1024 * 1024)
+                source.outputStream().buffered().use { output ->
+                    repeat(129) { random.nextBytes(chunk); output.write(chunk) }
+                }
+                source.inputStream().use { DropboxContentHash.of(it) }
+            }
+            var local = fingerprint
+            var receipt: BackupFile? = null
+            val adapter = object : FileBackupDataAdapter<String> {
+                override suspend fun snapshot(): String = local
+                override suspend fun encodeTo(data: String, destination: File) {
+                    check(data == fingerprint)
+                    source.copyTo(destination, overwrite = true)
+                }
+                override suspend fun decodeFrom(source: File) = source.inputStream().use { DropboxContentHash.of(it) }
+                override fun validate(data: String) { check(data.isEmpty() || data == fingerprint) }
+                override fun fingerprint(data: String) = data
+                override fun isEmpty(data: String) = data.isEmpty()
+                override suspend fun previewRestore(current: String, incoming: String) = RestorePreview("Synthetic file")
+                override suspend fun applyRestore(incoming: String, mode: RestoreMode, guard: RestoreGuard): RestoreReport {
+                    guard.check(local)
+                    local = incoming
+                    return RestoreReport(changed = true, summary = "Verified synthetic file")
+                }
+            }
+            val remote = object : FileBackupRemote {
+                override fun temporaryBackup() = File.createTempFile("fixture-part", ".bin", cacheDir)
+                override suspend fun list() = listOfNotNull(receipt)
+                override suspend fun download(file: BackupFile, limit: Long): ByteArray = error("Expected file download")
+                override suspend fun uploadNew(path: String, bytes: ByteArray): BackupFile = error("Expected file upload")
+                override suspend fun downloadTo(file: BackupFile, limit: Long, destination: File) {
+                    check(file == receipt && uploaded.length() <= limit)
+                    uploaded.copyTo(destination, overwrite = true)
+                }
+                override suspend fun uploadNew(path: String, source: File): BackupFile {
+                    check(receipt == null)
+                    source.copyTo(uploaded, overwrite = true)
+                    return BackupFile("large-file", "v1", path, uploaded.length(),
+                        uploaded.inputStream().use { DropboxContentHash.of(it) }, System.currentTimeMillis()).also { receipt = it }
+                }
+                override suspend fun replaceIfCurrent(file: BackupFile, source: File): BackupFile = error("Unexpected replacement")
+                override suspend fun deleteIfCurrent(file: BackupFile) = error("Unexpected deletion")
+            }
+            val sync = DropboxSync.initialize(applicationContext, DropboxSyncConfig(
+                appName = "Large file fixture", storageNamespace = "large-file-fixture", managedDirectory = "/large-file",
+                backupFilePrefix = "Fixture", compressionEnabled = true
+            ), adapter, demonstrationRemote = remote)
+            check(sync.connect(this) is SyncResult.Success)
+            check(sync.manualBackup() is SyncResult.Success)
+            val file = requireNotNull(receipt)
+            check(file.size > 128L * 1024 * 1024)
+            check(sync.syncNow() is SyncResult.Success && receipt == file)
+            local = ""
+            val review = sync.previewCurrentRestore(file)
+            check(review is SyncResult.Success) { "Large-file preview returned ${(review as? SyncResult.Failure)?.error}" }
+            check(sync.restore(review.value, RestoreMode.REPLACE) is SyncResult.Success && local == fingerprint)
+            return file.size
+        } finally {
+            source.delete()
+            uploaded.delete()
         }
     }
 }
