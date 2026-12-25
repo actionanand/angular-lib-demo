@@ -163,19 +163,23 @@ async function firstProcess(app, sync) {
   output.textContent = 'Review-only and prepared snapshot checks';
   await negativeChecks();
   await trace('negative_done');
-  output.textContent = 'Backup, password and restore checks';
+  output.textContent = 'Connect persistent fixture';
   await sync.connect();
   const oldSession = sync.account().id;
   const manual = sync.schedule();
   // Exercise explicit encrypted backup without also generating the same backup during setup.
+  output.textContent = 'Configure and create backup password';
   await sync.setAndroidSchedule({ ...manual, frequency: 'off' });
   await sync.setAndroidBackupPassword('create', password, password);
   await sync.setAndroidSchedule(manual);
+  output.textContent = 'Create and authenticate encrypted backup';
   await sync.createBackup();
   await sync.setAndroidBackupPassword('unlock', password);
   check(sync.history().length >= 1 && sync.lastVerified(), 'Encrypted backup not verified');
+  output.textContent = 'Check native discovery eligibility';
   check(!(await sync.androidAction('discoverOffer', {})), 'Synchronized native dataset offered automatic restore');
   const [original] = sync.history();
+  output.textContent = 'Reattach and cancel an exact native preview';
   await fixture('holdReviewDownload');
   const owner = new AbortController();
   const cancelled = rejects(() => sync.previewRestore(original, undefined, true, owner.signal), 'cancelled');
@@ -201,6 +205,7 @@ async function firstProcess(app, sync) {
   await cancelled;
   check((await fixture('reviewDownload')).state === 'cancelled' && sync.restoreReview() === null,
     'Cancelling the review did not release the native download');
+  output.textContent = 'Confirm detached replacement';
   await fixture('write', { notes: ['Local change'] });
   await sync.previewRestore(original);
   check(sync.restoreReview().details.includes('1 incoming'), 'Missing preview details');
@@ -211,6 +216,7 @@ async function firstProcess(app, sync) {
   check(submittedRestore.signal.aborted, 'Native restore cancellation did not reach the submitted phase');
   check((await fixture('local')).notes[0].startsWith('Initial'), 'Replacement did not commit');
   await rejects(() => sync.restore('replace'), 'conflict');
+  output.textContent = 'Guard merge, stale revisions and rollback';
   await fixture('write', { notes: ['Merge me'] });
   await sync.previewRestore(original, password);
   await sync.restore('merge');
@@ -230,10 +236,17 @@ async function firstProcess(app, sync) {
   await sync.previewRestore(updated, password);
   sync.dismissRestore();
   await rejects(() => sync.restore('replace'), 'conflict');
+  output.textContent = 'Reconnect native account';
   await sync.connect();
+  await trace('reconnected');
   check(sync.account().id !== oldSession, 'Session survived reauthorization');
+  output.textContent = 'Preview after reconnecting';
   await sync.previewRestore(updated, password);
+  await trace('reconnected_preview_done');
+  output.textContent = 'Restore after reconnecting';
   await sync.restore('replace');
+  await trace('reconnected_restore_done');
+  output.textContent = 'Rotate native password';
   await sync.rotatePassword(password, rotated, rotated);
   check(sync.passwordStatus() === 'READY', 'Rotation state was not refreshed');
   await trace('restore_done');

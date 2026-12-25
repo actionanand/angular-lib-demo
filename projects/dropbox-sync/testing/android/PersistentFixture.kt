@@ -38,7 +38,8 @@ private fun marker(event: String) {
 }
 
 private val webMarkers = setOf(
-    "first_start", "negative_done", "restore_done", "interop_done", "reset_review_begin", "reset_review_end",
+    "first_start", "negative_done", "reconnected", "reconnected_preview_done", "reconnected_restore_done",
+    "restore_done", "interop_done", "reset_review_begin", "reset_review_end",
     "reset_confirm_begin", "reset_confirm_end", "cached_state_begin", "cached_state_end", "cached_state_rejected",
     "recovery_asserted", "remote_change_begin", "remote_change_end", "restart_persist_begin", "restart_persist_end",
     "restart_required", "cold_start",
@@ -381,11 +382,11 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
                 }
                 override suspend fun decodeFrom(source: File) = source.inputStream().use { DropboxContentHash.of(it) }
                 override fun validate(data: String) { check(data.isEmpty() || data == fingerprint) }
-                override fun fingerprint(data: String) = data
+                override fun fingerprint(data: String) = data.ifEmpty { "empty" }
                 override fun isEmpty(data: String) = data.isEmpty()
                 override suspend fun previewRestore(current: String, incoming: String) = RestorePreview("Synthetic file")
                 override suspend fun applyRestore(incoming: String, mode: RestoreMode, guard: RestoreGuard): RestoreReport {
-                    guard.check(local)
+                    guard.check(fingerprint(local))
                     local = incoming
                     return RestoreReport(changed = true, summary = "Verified synthetic file")
                 }
@@ -412,14 +413,19 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
                 appName = "Large file fixture", storageNamespace = "large-file-fixture", managedDirectory = "/large-file",
                 backupFilePrefix = "Fixture", compressionEnabled = true
             ), adapter, demonstrationRemote = remote)
+            marker("large_file_connect")
             check(sync.connect(this) is SyncResult.Success)
+            marker("large_file_backup")
             check(sync.manualBackup() is SyncResult.Success)
             val file = requireNotNull(receipt)
             check(file.size > 128L * 1024 * 1024)
+            marker("large_file_unchanged_sync")
             check(sync.syncNow() is SyncResult.Success && receipt == file)
             local = ""
+            marker("large_file_preview")
             val review = sync.previewCurrentRestore(file)
-            check(review is SyncResult.Success) { "Large-file preview returned ${(review as? SyncResult.Failure)?.error}" }
+            check(review is SyncResult.Success)
+            marker("large_file_restore")
             check(sync.restore(review.value, RestoreMode.REPLACE) is SyncResult.Success && local == fingerprint)
             return file.size
         } finally {

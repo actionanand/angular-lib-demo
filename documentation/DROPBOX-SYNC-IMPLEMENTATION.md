@@ -1,5 +1,74 @@
 # Dropbox Sync implementation and validation
 
+## Background transfers release candidate (22.2.0)
+
+The candidate uses source commit `efeb3edf2c2a059f8af02c02b5fd79fab328b0be`.
+Gradle resolved the published Maven Central `dropbox-sync`, `sync-core` and
+`sync-crypto` modules at 1.5.0. The bridge delegates detached work, operation IDs,
+progress, network eligibility, cancellation and verified result handling to the
+facade. The [integration guide](DROPBOX-SYNC-BACKGROUND-TRANSFERS.md) describes
+notification opt-in, host authorization, compression and the native file path.
+
+The 138,679-byte `dist/ng-ar-dropbox-sync-22.2.0.tgz` was built with Angular
+22.0.0 Partial-Ivy in an isolated Linux filesystem checkout using WSL2 and Node
+24.16.0. `sha256sum -c` verified the LF-terminated manifest. SHA-256 is
+`74dee72891f465cce9936ba088efcf1056771dea83927b77e4fcc36e12d2e2e2`.
+
+- `npm run validate` passed production builds and 125 tests, including 70 for
+  Dropbox Sync. The production npm audit reported zero vulnerabilities.
+- Four independent Chromium consumers passed against the exact tarball, using
+  Angular 22.0.0 and 22.3.4 with both zoneless change detection and Zone.js.
+- Responsive Chromium checks passed at eight widths with light and dark themes
+  and English, Tamil and Sanskrit. Axe reported zero violations across 18 scanned
+  states. Native progress and permission UI were also checked using a mocked
+  Android transport. Real Android keyboard and notification behavior remain open.
+- An independent Capacitor 8.7.1 consumer built debug and R8-minified release
+  APKs from the exact tarball. Both launched on API 35 with WebView
+  124.0.6367.219. Before the reconnect fix, both variants reported cancellation
+  while reconnecting the native account. A regression reproduced the same error
+  when an old session snapshot arrived before the authorization event. A first
+  correction allowed reconnect to return, but a redundant authorization refresh
+  could still reject the next action as busy. The final correction reads the
+  current native state within reconnect, including when the authorization
+  generation changes during the read. The corrected debug and R8-minified APKs
+  each passed the full API 35 fixture, including bidirectional encrypted restore, reset recovery
+  after process restart and a verified WorkManager backup without a WebView.
+  In a separate initial debug run Android logged a new
+  foreground service start while the previous service was being brought down,
+  then raised `ForegroundServiceDidNotStartInTimeException` in the Maven
+  `BackupTransferService`. That crash did not recur in the final two runs.
+  Its cause remains unconfirmed. Hosted CI now attempts both variants even when
+  the first one fails.
+- Separate headless API 26 and API 35 tests each stored 135,307,605 bytes, skipped a second
+  upload for an unchanged fingerprint, and transactionally restored the exact
+  synthetic content fingerprint. The adapter represents empty local state with
+  a nonblank fingerprint so it satisfies the same restore guard as a real host.
+  The tests use a disk-backed synthetic provider and run without a WebView. The
+  API 26 system image had no installed System WebView, so Angular execution on
+  API 26 remains unverified. API 33, 34 and 36 runtime tests were unavailable.
+- An earlier standalone API 35 WorkManager attempt ran without a WebView. The scheduler
+  reported worker success after about three seconds, but the fixture's combined
+  new-file and last-verified assertion did not pass within 60 seconds.
+- The compression check round-tripped 1,800 synthetic transactions. The stored
+  encrypted payload fell from 283,395 bytes to 16,384 bytes. JPEG receipts,
+  bounded peak memory and large provider-side transfer behavior remain unverified.
+
+| API 35 fixture operation | Debug | R8-minified |
+| --- | ---: | ---: |
+| Interrupted reset confirmation | 5,073 ms | 1,402 ms |
+| Recovery envelope preparation | 2,477 ms | 713 ms |
+| Synthetic recovery upload | 9 ms | 5 ms |
+| Recovery verification | 2,436 ms | 634 ms |
+| Cached state refresh after interruption | 28 ms | 2 ms |
+| Verified WorkManager backup after enqueue | 8,040 ms | 3,008 ms |
+
+The publication gate remains closed. It requires passing hosted Android tests
+and authorized live Dropbox testing with a dedicated test registration and an
+isolated backup directory. In particular, synthetic file storage cannot verify
+Dropbox upload sessions, confirmed offsets, lost final responses, provider
+retry-after, throttling or duplicate prevention after a real commit. Live
+credentials and production Dropbox data were outside this validation.
+
 ## Native operation dispatch hardening
 
 The focused regression reproduced three late dispatches at the reviewed baseline
