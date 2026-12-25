@@ -63,7 +63,8 @@ Use Capacitor 8, API 26 or later and a WebView supported by Angular 22. Configur
 names alongside the other native plugins in the host's `includePlugins` list
 and run `npx cap sync android`. Both libraries resolve the same Maven artifact,
 `io.github.actionanand.ar:dropbox-sync:1.5.0`. Manual-only apps need no Dropbox app
-key, notification permission or scheduler.
+key, notification permission or scheduler. For a manual-only host, include
+`@ng-ar/manual-backup` and omit the Dropbox bridge from the native allowlist.
 
 Implement `ManualBackupHost` on the Android `Application`, returning a stable
 authorization generation for the current unlocked dataset. Rotate it whenever
@@ -89,6 +90,12 @@ Hosts may configure lower values. Dropbox native file-backed transfers retain
 their own limits and streaming behavior. Browser save may use a file picker or
 a download. Browser share is available only when the platform reports file
 sharing support. Native iOS is unsupported.
+
+The manual operation ID controls cancellation of the JavaScript workflow.
+Android preparation and decoding can finish an in-flight Maven call before the
+bridge returns. The cancelled workflow discards the result and offers no
+restore ticket or destination. Transactional restore becomes noncancellable
+after it enters the host adapter.
 
 ## Legacy host formats
 
