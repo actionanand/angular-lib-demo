@@ -72,7 +72,7 @@ On Android, use API 26 or later with an Angular-supported WebView and Capacitor
 `includePlugins` allowlist alongside your other plugins if the packages only
 appear transitively. Keep `loggingBehavior: 'none'` and run `npx cap sync android`.
 Dropbox requires its native dataset adapter for operations that run without a
-WebView. The native engines use Maven 1.5.0. Native iOS is unsupported.
+WebView. The native engines use Maven 1.6.0. Native iOS is unsupported.
 [Capacitor configuration](https://capacitorjs.com/docs/v8/config)
 
 Manual browser and WebView staging is capped at 64 MiB for stored and decoded

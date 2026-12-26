@@ -112,10 +112,13 @@ if (manualSuite) {
 }
 unlinkSync(join(root, 'android/app/src/main/java/io/ngar/dropboxfixture/MainActivity.java'));
 run(process.execPath, [cli, 'sync', 'android']);
-if (prepareOnly) process.exit(0);
 const android = join(root, 'android');
+copyFileSync(join(fixture, 'verify-backup-maven.gradle'), join(android, 'app/verify-backup-maven.gradle'));
+edit('android/app/build.gradle', source => source + "\napply from: 'verify-backup-maven.gradle'\n");
+if (prepareOnly) process.exit(0);
 const tasks = ['--no-daemon', ':app:dependencies', '--configuration', 'debugRuntimeClasspath',
-  ':app:assembleDebug', ':app:assembleRelease'];
+  ':app:assembleDebug', ':app:assembleRelease', ':app:verifyBackupMaven',
+  `-PexpectManualBackup=${manualSuite}`];
 if (process.platform === 'win32') run('gradlew.bat', tasks, android, true);
 else run('bash', ['gradlew', ...tasks], android);
 console.log('Smoke test APK', modern

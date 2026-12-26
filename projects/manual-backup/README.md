@@ -41,7 +41,7 @@ used only for the selected file via `retryPreview(password)`. Password reset
 affects future writes. Browser passwords stay in the service session.
 
 Android requires API 26, a supported WebView, Capacitor 8 and the published
-`io.github.actionanand.ar:dropbox-sync:1.5.0`. Implement `ManualBackupHost` in
+`io.github.actionanand.ar:dropbox-sync:1.6.0`. Implement `ManualBackupHost` in
 your Android `Application` to return the current access generation for the
 dataset, or `null` on lock. Set Capacitor `loggingBehavior` to `none` and run
 `npx cap sync android`. The plugin uses the Maven Keystore-backed manual vault,

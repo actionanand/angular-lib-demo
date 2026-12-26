@@ -16,7 +16,7 @@ npm install @ng-ar/dropbox-sync@22.3.0 @lucide/angular@^1.91.0 @capacitor/core@^
 | `tslib` | `^2.3.0` | Installed transitively |
 | `@ng-ar/backup-core` | `^22.0.0` | Shared backup codec, installed transitively |
 | `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match your Capacitor version |
-| `io.github.actionanand.ar:dropbox-sync` | `1.5.0` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.5.0) |
+| `io.github.actionanand.ar:dropbox-sync` | `1.6.0` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.0) |
 
 Use `@ng-ar/dropbox-sync/headless` for providers, the cloud service and its
 contracts without importing panel code. Existing `DropboxSyncPanel` imports
@@ -61,7 +61,7 @@ Register these providers at bootstrap or on the route and import `DropboxSyncPan
 
 Initialize the Maven facade and native adapter in `Application.onCreate`. Register them through `DropboxSyncApplication` or a `DropboxSyncHost` that delegates to `DropboxSyncRegistry`. Match the App Key, namespace, directory, prefix, extension, protection, compression and configured limits on both sides. Set the Android callback placeholder to `db-<app-key>` and Capacitor `loggingBehavior` to `none`. Run `npx cap sync android`.
 
-Android requires API 26 or newer and an Angular-supported WebView. The reference build uses compile SDK 36, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20 and JVM bytecode 17. The plugin also supports the AGP 8 Kotlin-plugin setup when the host supplies a compatible `org.jetbrains.kotlin.android` plugin. Validate your R8 build with a toolchain that reads Kotlin 2.4 metadata. [Native installation](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/INSTALLATION.md)
+Android requires API 26 or newer and an Angular-supported WebView. The reference build uses compile SDK 36, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20 and JVM bytecode 17. The plugin also supports the AGP 8 Kotlin-plugin setup when the host supplies a compatible `org.jetbrains.kotlin.android` plugin. Validate your R8 build with a toolchain that reads Kotlin 2.4 metadata. [Native installation](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/INSTALLATION.md)
 
 ## Configuration
 
@@ -93,7 +93,7 @@ Android requires API 26 or newer and an Angular-supported WebView. The reference
 | `theme` | `SyncTheme` | No | `host` | `host`, `system`, `light`, `dark` |
 | `hostTheme` | `() => 'system' \| 'light' \| 'dark'` | No | System theme | Host theme resolver used in `host` mode |
 
-Compression reduces stored size. Password protection enables encryption. Stored bytes include the backup framing and optional encryption. Decoded bytes are the application payload after opening the backup. The browser caps each at 64 MiB and JavaScript-to-native snapshot staging has a separate 64 MiB ceiling. Larger Android datasets require a native `FileBackupDataAdapter` and suitable Maven limits. Maven's default for decoded compressed files is the smaller of 1 GiB and the effective stored cap. Native byte-array adapters also have a 64 MiB ceiling. [Storage and file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/FILE-BACKUPS.md)
+Compression reduces stored size. Password protection enables encryption. Stored bytes include the backup framing and optional encryption. Decoded bytes are the application payload after opening the backup. The browser caps each at 64 MiB and JavaScript-to-native snapshot staging has a separate 64 MiB ceiling. Larger Android datasets require a native `FileBackupDataAdapter` and suitable Maven limits. Maven's default for decoded compressed files is the smaller of 1 GiB and the effective stored cap. Native byte-array adapters also have a 64 MiB ceiling. [Storage and file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/FILE-BACKUPS.md)
 
 For unlimited retention, omit `retentionCount` in Angular and set `retentionCount = null` in Maven. When the host permits preference edits, an empty retention field requests unlimited retention within the host policy.
 
@@ -165,11 +165,11 @@ Native iOS is unsupported. A native-only provider rejects unsupported runtimes b
 
 ## Upgrade from 22.1.0
 
-Keep the existing adapter, namespace, backup naming and restore guards. Compression now defaults to `true`. Set it to `false` on both sides to keep the previous write format. Raw, ARGZ and ARDS v1–v3 remain readable. Run `npx cap sync android` and use a host toolchain that supports Maven 1.5.0. Hosts can adopt native file adapters and optional notification management independently.
+Keep the existing adapter, namespace, backup naming and restore guards. Compression now defaults to `true`. Set it to `false` on both sides to keep the previous write format. Raw, ARGZ and ARDS v1–v3 remain readable. Run `npx cap sync android` and use a host toolchain that supports Maven 1.6.0. Hosts can adopt native file adapters and optional notification management independently.
 
 ## Troubleshooting and technical documentation
 
 - If Android connection remains unverified, check the callback scheme, host registration and current network. The panel loads history after verification.
 - If the panel cannot restore, verify the adapter's preview permissions, transaction guard and native host policy.
 - For browser deployment, verify HTTPS, Web Locks, redirect configuration and the scopes on the Dropbox registration.
-- See the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/dc679841ddb7f1ea7ae8d7c495f2e7543c31073e/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md), [native operation lifecycle](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/BACKGROUND-OPERATIONS.md) and [manual-backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.5.0/documentation/MANUAL-BACKUPS.md).
+- See the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/dc679841ddb7f1ea7ae8d7c495f2e7543c31073e/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md), [native operation lifecycle](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/BACKGROUND-OPERATIONS.md) and [manual-backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/MANUAL-BACKUPS.md).

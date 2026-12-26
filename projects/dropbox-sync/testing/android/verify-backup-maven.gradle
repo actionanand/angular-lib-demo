@@ -1,0 +1,41 @@
+// Verify the original resolved Maven archives, not just a requested dependency
+// string. Run from the independent, packed Capacitor consumer.
+tasks.register('verifyBackupMaven') {
+    doLast {
+        def mavenGroup = 'io.github.actionanand.ar'
+        def version = '1.6.0'
+        def expected = [
+            'dropbox-sync': 'edb770bb83f07617e7502425f8af413305f4991a925af27ba3c1d0cebb17f2f7',
+            'sync-core': '88d2884670f718c32980ff3548ab1a590a9eeb073ab549aabbb649f93612b67d',
+            'sync-crypto': '3911dc784fb2b48b9fbc58464b11777eb2cb653b1d3cb7341afc357322065860'
+        ]
+        def targets = [
+            [project, 'debugRuntimeClasspath', expected.keySet()],
+            [project, 'releaseRuntimeClasspath', expected.keySet()],
+            [rootProject.project(':ng-ar-dropbox-sync'), 'debugCompileClasspath', ['dropbox-sync']]
+        ]
+        if (project.providers.gradleProperty('expectManualBackup').getOrElse('false') == 'true') {
+            targets.add([rootProject.project(':ng-ar-manual-backup'), 'debugCompileClasspath', ['dropbox-sync']])
+        }
+        targets.each { target ->
+            def (consumer, configuration, modules) = target
+            def artifacts = consumer.configurations.getByName(configuration).resolvedConfiguration.resolvedArtifacts
+            modules.each { module ->
+                def matches = artifacts.findAll {
+                    def id = it.moduleVersion.id
+                    id.name == module && (id.group == mavenGroup || id.group == 'com.github.actionanand.ar-dropbox-sync')
+                }
+                if (matches.size() != 1) {
+                    throw new GradleException("Expected one $module for ${consumer.path}:$configuration, found ${matches.size()}")
+                }
+                def artifact = matches.first()
+                def id = artifact.moduleVersion.id
+                def digest = java.security.MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex().toString()
+                if (id.group != mavenGroup || id.version != version || digest != expected[module]) {
+                    throw new GradleException("Unexpected backup artifact for ${consumer.path}:$configuration: $id ($digest)")
+                }
+                println("Verified backup Maven artifact ${consumer.path}:$configuration $id SHA-256 $digest")
+            }
+        }
+    }
+}

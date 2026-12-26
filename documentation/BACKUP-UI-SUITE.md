@@ -12,7 +12,7 @@ adapter. The public `DropboxSyncPanel` remains available from this package for
 
 `@ng-ar/manual-backup` owns offline credential state, exact preparation and
 restore tickets, and save and share services. It uses backup-core on web and
-the Maven 1.5.0 manual password manager on Android. Its Android document
+the Maven 1.6.0 manual password manager on Android. Its Android document
 bridge handles manual files and has no cloud scheduler or account handling.
 
 `@ng-ar/backup-ui` composes the public engines. The combined provider passes a
@@ -104,7 +104,7 @@ Use Capacitor 8, API 26 or later and a WebView supported by Angular 22. Configur
 `loggingBehavior: 'none'`. If the two bridges are transitive, include their npm
 names alongside the other native plugins in the host's `includePlugins` list
 and run `npx cap sync android`. Both libraries resolve the same Maven artifact,
-`io.github.actionanand.ar:dropbox-sync:1.5.0`. Manual-only apps need no Dropbox app
+`io.github.actionanand.ar:dropbox-sync:1.6.0`. Manual-only apps need no Dropbox app
 key, notification permission or scheduler. For a manual-only host, include
 `@ng-ar/manual-backup` and omit the Dropbox bridge from the native allowlist.
 
@@ -159,12 +159,14 @@ restore ticket or destination. Transactional restore becomes noncancellable
 after it enters the host adapter.
 
 The Android bridge checks the native generation after waiting for its own
-password-mutation mutex and before entering Maven 1.5.0. Maven has an internal
-credential mutex and exposes no host-generation callback at its write boundary.
+password-mutation mutex and before entering Maven 1.6.0. The bridge still
+invokes the compatibility overloads without the optional native authorization
+token provided by Maven 1.6.0.
 An accepted mutation may commit while the host locks. A completed mutation
-returns success and the retired view clears its credential state. Supporting
-strict pre-commit revocation inside that internal mutex requires a separately
-reviewed Maven API change.
+returns success and the retired view clears its credential state. Strict
+pre-commit revocation requires the Angular bridge to adopt the published
+native authorization API; the dependency upgrade alone does not close that
+release gate.
 
 See the [Maven credential commit and file API proposal](MANUAL-BACKUP-MAVEN-BOUNDARIES.md).
 Native save reports `waiting`, `selected`, `writing`, then `committed`, `failed`
