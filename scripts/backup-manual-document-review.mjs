@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -10,6 +10,8 @@ const name = 'ngar-maven160-fixture.ards';
 const xmlPath = '/sdcard/ngar-maven160-window.xml';
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 20_000 }).trim();
 const expected = 'synthetic Maven 1.6.0 file';
+const webviewBenchmark = process.argv[3];
+assert([undefined, '--receipt-smoke', '--large-receipts'].includes(webviewBenchmark));
 
 async function until(work, label, duration = 30_000) {
   const deadline = Date.now() + duration;
@@ -61,7 +63,9 @@ async function tap(label) {
 
 assert(apk, 'Provide the exact packed debug fixture APK');
 adb('install', '-r', apk);
-adb('shell', 'am', 'start', '-n', `${app}/.MainActivity`);
+if (webviewBenchmark) adb('shell', 'am', 'force-stop', app);
+adb('shell', 'am', 'start', '-n', `${app}/.MainActivity`,
+  ...(webviewBenchmark ? ['--ez', 'manual_webview_benchmark', 'true'] : []));
 const pid = await until(() => {
   try {
     const value = adb('shell', 'pidof', app);
@@ -98,6 +102,79 @@ try {
     } finally { clearTimeout(timer); socket.removeEventListener('message', receive); }
   }
   await until(() => evaluate('typeof window.Capacitor?.nativePromise === "function"'), 'the native bridge');
+  if (webviewBenchmark) {
+    const measurements = [];
+    const folder = process.env.DROPBOX_TRACE_DIR;
+    if (folder) mkdirSync(folder, { recursive: true });
+    await until(() => evaluate('typeof window.runManualWebViewBenchmark === "function"'), 'packed benchmark startup');
+    const sizes = webviewBenchmark === '--large-receipts' ? [64, 129, 192] : [1];
+    for (const size of sizes) {
+      for (const compress of [true, false]) {
+        const filename = `ngar-${size}-${compress ? 'compressed' : 'plain'}-receipts-fixture.ards`;
+        const parameters = [size, compress, filename].map(value => JSON.stringify(value)).join(',');
+        const findFile = () => adb('shell', `find /sdcard/Download /sdcard/Documents -name '${filename}' 2>/dev/null || true`);
+        assert(!findFile(), `Synthetic document ${filename} already exists`);
+        let peakJavaScriptBytes = 0;
+        const sample = (stage) => {
+          if (!folder) return;
+          const renderers = adb('shell', 'ps', '-A', '-o', 'PID,RSS,NAME').split('\n')
+            .filter(line => /(?:webview|chromium).*sandboxed_process/i.test(line));
+          appendFileSync(join(folder, 'api35-webview-receipt-memory.txt'),
+            `\n${filename} ${stage}\n${adb('shell', 'dumpsys', 'meminfo', '--local', app)}\n` +
+            `Renderer PID RSS_KiB NAME\n${renderers.join('\n')}\n`);
+        };
+        async function result() {
+          const state = await evaluate(`({ result: window.receiptBenchmarkResult, jsBytes: performance.memory?.usedJSHeapSize ?? 0 })`);
+          peakJavaScriptBytes = Math.max(peakJavaScriptBytes, state.jsBytes);
+          if (state.result?.error) throw Error(`Receipt benchmark failed with ${state.result.error}`);
+          return state.result;
+        }
+        const documentMode = async label => until(async () => {
+          await result();
+          return top(/documentsui/i);
+        }, label, 300_000);
+        await evaluate(`window.receiptBenchmarkResult = null; runManualWebViewBenchmark(${parameters})
+          .then(value => window.receiptBenchmarkResult = value,
+            error => window.receiptBenchmarkResult = { error: error.code || error.message }); true`);
+        sample('started');
+        await documentMode('receipt save picker');
+        try {
+          if (/\bmInputShown=true\b/u.test(adb('shell', 'dumpsys', 'input_method'))) {
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+            await until(() => top(/documentsui/i), 'receipt save filename confirmed');
+          }
+          sample('prepared');
+          await tap('Save');
+          await until(() => {
+            const path = findFile();
+            if (!path) return false;
+            assert.match(path, /^\/sdcard\/(?:Download|Documents)\/ngar-\d+-(?:compressed|plain)-receipts-fixture\.ards$/u);
+            deviceFile = path;
+            return true;
+          }, 'saved fixture file');
+          await documentMode('receipt restore picker');
+          sample('picking');
+          await tap(filename);
+          const metrics = await until(result, 'transactional receipt restore', 300_000);
+          sample('restored');
+          assert.equal(metrics.originalSha256, metrics.restoredSha256);
+          const cleaned = await until(async () => {
+            const state = await evaluate('manualBenchmarkMetrics()');
+            return state.privateBytes === 0 && state;
+          }, 'private staging cleanup');
+          assert.equal(Number(adb('shell', 'stat', '-c', '%s', deviceFile)), metrics.encryptedBytes);
+          const measurement = { ...metrics, peakSampledJavaScriptBytes: peakJavaScriptBytes, cleaned };
+          measurements.push(measurement);
+          console.log(JSON.stringify(measurement));
+          if (folder) writeFileSync(join(folder, 'api35-webview-receipt-benchmark.json'), JSON.stringify(measurements, null, 2));
+        } finally {
+          if (deviceFile) adb('shell', 'rm', '-f', deviceFile);
+          deviceFile = undefined;
+        }
+      }
+      assert(measurements.at(-2).encryptedBytes < measurements.at(-1).encryptedBytes, 'Mixed synthetic dataset did not compress');
+    }
+  } else {
   const prepared = await evaluate(`(async () => {
     const namespace = 'manual-fixture';
     const native = (method, options) => window.Capacitor.nativePromise('NgArManualBackup', method, options);
@@ -151,6 +228,7 @@ try {
   }
   await evaluate(`callManualTest('release', { id:${JSON.stringify(prepared)} })`);
   console.log('Android file-backed document save, exact cancellation and read-back passed');
+  }
 } finally {
   socket?.close();
   adb('forward', '--remove', `tcp:${port}`);

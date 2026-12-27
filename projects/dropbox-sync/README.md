@@ -14,7 +14,7 @@ npm install @ng-ar/dropbox-sync@22.3.0 @lucide/angular@^1.91.0 @capacitor/core@^
 | `@lucide/angular` | `^1.91.0` | Required peer for panel icons |
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `tslib` | `^2.3.0` | Installed transitively |
-| `@ng-ar/backup-core` | `^22.0.0` | Shared backup codec, installed transitively |
+| `@ng-ar/backup-core` | `22.3.0` | Shared backup codec, installed transitively |
 | `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match your Capacitor version |
 | `io.github.actionanand.ar:dropbox-sync` | `1.6.0` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.0) |
 

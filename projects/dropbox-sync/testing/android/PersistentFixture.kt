@@ -322,6 +322,7 @@ class FixtureControls : Plugin() {
                 "create" -> fileJson(fixture.create(requireNotNull(call.getString("path")),
                     Base64.decode(requireNotNull(call.getString("bytes")), Base64.NO_WRAP)))
                 "phase" -> JSObject().put("session", fixture.preferences.getString("session", null) ?: JSONObject.NULL)
+                    .put("manualBenchmark", activity?.intent?.getBooleanExtra("manual_webview_benchmark", false) == true)
                     .put("preview", fixture.recreatingPreview ?: JSONObject.NULL).also { fixture.recreatingPreview = null }
                 "record" -> JSObject().also {
                     check(fixture.preferences.edit().putString("session", call.getString("session")).commit())

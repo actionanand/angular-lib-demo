@@ -1,12 +1,15 @@
 # Changelog
 
-## Backup & Restore suite
+## Backup & Restore suite 22.3.0
 
-- Add `@ng-ar/backup-ui` and `@ng-ar/manual-backup` 22.0.0 for combined, manual-only and Dropbox-only backup screens. The manual workflow prepares a reusable file, supports available save and share destinations, and reviews each restore before applying it through the host adapter.
+- Align `@ng-ar/backup-ui`, `@ng-ar/backup-core`, `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` at 22.3.0. The combined install resolves all three engine packages transitively.
+- Recover abandoned private Android staging after process death and retain completed read-only share copies for Android-managed grants.
+- Report low legacy Android heap headroom as a size error when it can be detected before a known large bridge allocation. Keep the existing configurable size ceilings.
+- Run the API 26 probe and normal legacy compatibility coverage independently of the optional near-ceiling heap stress test.
 - Prepare `@ng-ar/dropbox-sync` 22.3.0 with a `/headless` entry point and Maven Central 1.6.0 for Android. Existing package-root imports and the Dropbox panel remain available.
 - Add opt-in Android file-backed manual transfers, coordinated credential commits for native hosts, and optional native biometric reset for the independent manual and Dropbox credentials.
 - Keep password visibility buttons in the input rectangle across both backup panels.
-- Share the browser wire codec, password policy and dataset operation gate through `@ng-ar/backup-core` 22.0.0.
+- Share the browser wire codec, password policy and dataset operation gate through `@ng-ar/backup-core`.
 
 ## 22.0.1
 

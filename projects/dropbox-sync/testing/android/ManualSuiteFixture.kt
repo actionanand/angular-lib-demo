@@ -15,6 +15,16 @@ import java.util.UUID
 @CapacitorPlugin(name = "ManualSuiteFixture")
 class ManualSuiteFixture : Plugin() {
     @PluginMethod
+    fun fileMetrics(call: PluginCall) {
+        val cache = context.cacheDir
+        val runtime = Runtime.getRuntime()
+        val bytes = cache.listFiles().orEmpty().filter { it.name == "ngar-manual-work" || it.name.startsWith("ar-manual-files-") }
+            .sumOf { root -> root.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+        call.resolve(JSObject().put("appPssKiB", Debug.getPss())
+            .put("javaHeapBytes", runtime.totalMemory() - runtime.freeMemory()).put("privateBytes", bytes))
+    }
+
+    @PluginMethod
     fun stagedFileCount(call: PluginCall) {
         val count = File(context.cacheDir, "ngar-manual-work").listFiles().orEmpty().sumOf { directory ->
             directory.listFiles().orEmpty().count { it.isFile && it.name.startsWith("stage-") }

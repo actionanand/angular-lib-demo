@@ -6,10 +6,10 @@ review ticket for explicit transactional restore. It works without a Dropbox
 account or App Key.
 
 ```sh
-npm install @ng-ar/manual-backup @capacitor/core@^8
+npm install @ng-ar/manual-backup@22.3.0 @capacitor/core@^8
 ```
 
-Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core` installs as a
+Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.0` installs as a
 dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 
 ```ts
@@ -72,6 +72,13 @@ Use `nativeFiles: {}` to opt into the new Android transport. It transfers
 Legacy ARDS v1 restores retain their separate 64 MiB stored limit. Leave room
 for the source, verified output and codec scratch files. The existing host
 adapter still receives a `Blob` for preview and apply and may materialize it.
+Android reclaims abandoned private staging when the bridge starts. An admitted
+document write can finish while its WebView shuts down. Android-managed cache
+retains copies already handed to the system share sheet for reading by recipients.
+
+The legacy Android byte transport can return a size error below the configured
+limit when available Java heap is too low for a measured large bridge allocation.
+The check cannot predict allocations inside Chromium or compressed legacy decoding.
 
 See the [backup suite guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE.md).
 

@@ -1,7 +1,7 @@
 # @ng-ar/backup-core
 
 Shared browser backup codecs and dataset contracts for `@ng-ar/manual-backup` and
-`@ng-ar/dropbox-sync`. Install `@ng-ar/backup-ui` for the complete Angular UI.
+`@ng-ar/dropbox-sync`. Install `@ng-ar/backup-ui@22.3.0` for the complete Angular UI.
 
 The package exports `BackupDataAdapter`, `BackupPasswordPolicy`, `passwordFailures`,
 `encodeBackup` and `openBackup`. It reads existing raw, ARGZ and ARDS backups.

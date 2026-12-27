@@ -5,11 +5,11 @@ suite combines offline file backup with the existing Dropbox panel. Each part
 can also be used independently.
 
 ```sh
-npm install @ng-ar/backup-ui @capacitor/core@^8 @lucide/angular@^1.91.0
+npm install @ng-ar/backup-ui@22.3.0 @capacitor/core@^8 @lucide/angular@^1.91.0
 ```
 
-Angular core and common `^22.0.0` are peers. Manual Backup, Dropbox Sync and
-Backup Core install transitively. Use the Angular app's normal zoneless or
+Angular core and common `^22.0.0` are peers. The Manual Backup, Dropbox Sync and
+Backup Core 22.3.0 packages install transitively. Use the Angular app's normal zoneless or
 Zone.js configuration.
 
 ```ts

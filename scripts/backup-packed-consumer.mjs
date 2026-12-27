@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { copyFileSync, createReadStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,7 +10,6 @@ import { promisify } from 'node:util';
 const npm = process.env.npm_execpath;
 if (!npm) throw Error('Run with npm exec -- node scripts/backup-packed-consumer.mjs [archive-directory]');
 
-const root = mkdtempSync(join(tmpdir(), 'ng-ar-backup-consumer-'));
 const directory = resolve(process.argv[2] ?? 'dist');
 const angular = process.env.BACKUP_ANGULAR_VERSION ?? '22.0.0';
 const axe = process.env.BACKUP_AXE_PATH;
@@ -52,6 +51,7 @@ const registry = createServer((request, response) => {
 });
 await new Promise(resolveListen => registry.listen(0, '127.0.0.1', resolveListen));
 const origin = `http://127.0.0.1:${registry.address().port}`;
+const root = mkdtempSync(join(tmpdir(), 'ng-ar-backup-consumer-'));
 const run = async (command, args) => {
   const { stdout, stderr } = await promisify(execFile)(command, args, { cwd: root });
   if (stdout) process.stdout.write(stdout);
@@ -67,9 +67,11 @@ try {
       '@angular/core': angular, '@angular/common': angular, '@angular/compiler': angular,
       '@capacitor/core': '8.7.1', '@capacitor/cli': '8.7.1', '@capacitor/android': '8.7.1',
       '@lucide/angular': '1.91.0', rxjs: '7.8.2', tslib: '2.9.1',
-      ...(axe ? { '@angular/platform-browser': angular, '@angular/router': angular, esbuild: '0.28.2' } : {}),
+      ...(axe ? { '@angular/platform-browser': angular, '@angular/router': angular } : {}),
       ...(axe && zoned ? { 'zone.js': '0.16.0' } : {}),
     },
+    ...(axe ? { devDependencies: { '@angular/cli': '22.3.1', '@angular/build': '22.3.1',
+      '@angular/compiler-cli': angular, typescript: '6.0.3' } } : {}),
   }));
   await run(process.execPath, [npm, 'install', '--no-audit', '--no-fund']);
   const installed = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages;
@@ -89,28 +91,36 @@ try {
   `;
   await run(process.execPath, ['--input-type=module', '-e', check]);
   if (axe && screenshots) {
-    mkdirSync(join(root, 'browser'));
     copyFileSync(new URL('../projects/ngx-testing-app/src/app/pages/library-demos/backup-suite-demo.ts', import.meta.url),
       join(root, 'backup-suite-demo.ts'));
-    writeFileSync(join(root, 'browser/index.html'), '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    writeFileSync(join(root, 'index.html'), '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Packed Backup Fixture</title>' +
-      '<base href="/angular-lib-demo/"></head><body><fixture-root></fixture-root><script type="module" src="main.js"></script></body></html>');
+      '<base href="/angular-lib-demo/"></head><body><fixture-root></fixture-root></body></html>');
     writeFileSync(join(root, 'main.ts'), `
       ${zoned ? "import 'zone.js';" : ''}
-      import '@angular/compiler';
       import { Component, ${zoned ? 'provideZoneChangeDetection' : 'provideZonelessChangeDetection'} } from '@angular/core';
       import { bootstrapApplication } from '@angular/platform-browser';
       import { provideRouter, RouterOutlet } from '@angular/router';
       import { backupSuiteRoutes } from './backup-suite-demo';
-      @Component({ selector: 'fixture-root', imports: [RouterOutlet], template: '<router-outlet />' })
+      @Component({ selector: 'fixture-root', standalone: true, imports: [RouterOutlet], template: '<router-outlet />' })
       class FixtureRoot {}
       await bootstrapApplication(FixtureRoot, { providers: [
         ${zoned ? 'provideZoneChangeDetection()' : 'provideZonelessChangeDetection()'},
         provideRouter([{ path: 'backup-restore', children: backupSuiteRoutes }]),
       ] });
     `);
-    await run(process.execPath, [npm, 'exec', '--', 'esbuild', 'main.ts', '--bundle', '--format=esm',
-      '--outfile=browser/main.js', '--tsconfig-raw={"compilerOptions":{"experimentalDecorators":true}}']);
+    writeFileSync(join(root, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: { target: 'ES2022', module: 'preserve', strict: true, experimentalDecorators: true },
+      angularCompilerOptions: { strictTemplates: true }, files: ['main.ts'],
+    }));
+    writeFileSync(join(root, 'angular.json'), JSON.stringify({ version: 1, projects: {
+      fixture: { root: '', projectType: 'application', architect: { build: {
+        builder: '@angular/build:application', options: {
+          browser: 'main.ts', tsConfig: 'tsconfig.json', index: 'index.html', outputPath: { base: 'browser', browser: '' },
+        }, configurations: { production: { aot: true, optimization: true } },
+      } } },
+    } }));
+    await run(process.execPath, [npm, 'exec', '--', 'ng', 'build', 'fixture', '--configuration', 'production']);
     await run(process.execPath, [fileURLToPath(new URL('./backup-ui-browser-review.mjs', import.meta.url)),
       join(root, 'browser'), resolve(axe), resolve(screenshots)]);
   }
@@ -129,7 +139,8 @@ try {
       assert.equal(plugins.filter(plugin => plugin.pkg === name).length, 1, `${name} discovered exactly once`);
     }
   }
-  console.log(`Packed Angular ${angular} consumer passed in ${root}`);
+  console.log(`Packed Angular ${angular} consumer passed`);
 } finally {
   registry.close();
+  rmSync(root, { recursive: true, force: true });
 }

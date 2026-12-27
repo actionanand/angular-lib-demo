@@ -34,10 +34,11 @@ run_probe() {
   return 1
 }
 
-status=0
-run_probe file false 6 8 || status=1
-run_probe legacy-compatibility true 1 8 || status=1
-if [[ ${BACKUP_LEGACY_STRESS:-0} == 1 ]]; then
-  run_probe legacy-stress true 1 64 || status=1
+if [[ ${2:-} == --legacy-stress ]]; then
+  run_probe legacy-stress true 1 64
+else
+  status=0
+  run_probe file false 6 8 || status=1
+  run_probe legacy-compatibility true 1 8 || status=1
+  exit "$status"
 fi
-exit "$status"
