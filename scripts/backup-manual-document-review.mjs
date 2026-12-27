@@ -139,9 +139,18 @@ try {
       const title = `text="Verify ${owner === 'Manual' ? 'manual' : 'Dropbox'} fixture"`;
       await until(async () => {
         const premature = await evaluate('window.biometricResult');
-        assert(!premature, `The ${owner} prompt resolved before Android displayed it`);
+        assert(!premature, `${owner} resolved before its Android prompt appeared (${premature?.error ?? 'unexpected success'})`);
         try { return uiNodes().some(node => node.includes(title)); } catch { return false; }
       }, `${owner} Android biometric prompt`);
+    }
+    async function awaitPromptDismissal() {
+      await until(() => {
+        const focused = adb('shell', 'dumpsys', 'window').split('\n')
+          .some(line => line.includes('mCurrentFocus') && line.includes(`${app}/`) && line.includes('MainActivity'));
+        if (!focused) return false;
+        try { return !uiNodes().some(node => /text="Verify (manual|Dropbox) fixture"/u.test(node)); }
+        catch { return false; }
+      }, 'the fixture window to regain Android input focus');
     }
     assert.equal(adb('shell', 'getprop', 'ro.kernel.qemu'), '1', 'Use a fresh synthetic emulator for enrollment');
     await until(() => evaluate('typeof window.fixtureBiometrics === "object"'), 'packed biometric fixture startup');
@@ -203,18 +212,23 @@ try {
     assert.equal(await evaluate('window.biometricResult'), null, 'Unenrolled finger completed the Manual prompt');
     await tap('Cancel');
     assert.equal((await outcome()).error, 'cancelled');
+    await awaitPromptDismissal();
     await prompt('Manual');
     assert.equal(await evaluate('fixtureBiometrics.cancelManual()'), true);
     assert.equal((await outcome()).error, 'cancelled');
+    await awaitPromptDismissal();
+    console.log('Manual native prompt rejected an unregistered finger and handled dismissal and cancellation');
     await prompt('Manual');
     await finger(1);
     assert(!(await outcome()).error, 'Manual prompt did not verify');
+    await awaitPromptDismissal();
     await expectSuccess('revokeManual');
     assert((await invoke('tryManualCommit')).error, 'Retired manual proof committed');
     await expectSuccess('availability', true);
     await prompt('Manual');
     await finger(1);
     assert(!(await outcome()).error, 'Manual prompt could not verify after new authorization');
+    await awaitPromptDismissal();
     await expectSuccess('commitManual');
     console.log('Manual native prompt verified success, dismissal, cancellation, revocation and duplicate submission');
     await expectSuccess('availability', true);
@@ -223,12 +237,16 @@ try {
     assert.equal(await evaluate('window.biometricResult'), null, 'Unenrolled finger completed the Dropbox prompt');
     await tap('Cancel');
     assert.equal((await outcome()).error, 'cancelled');
+    await awaitPromptDismissal();
     await prompt('Dropbox');
     await evaluate('fixtureBiometrics.cancelDropbox()');
     assert.equal((await outcome()).error, 'cancelled');
+    await awaitPromptDismissal();
+    console.log('Dropbox native prompt rejected an unregistered finger and handled dismissal and cancellation');
     await prompt('Dropbox');
     await finger(1);
     assert(!(await outcome()).error, 'Dropbox prompt did not verify');
+    await awaitPromptDismissal();
     assert((await invoke('commitDropbox', false)).error, 'Dropbox reset committed without explicit consent');
     await expectSuccess('commitDropbox', true);
     assert((await invoke('commitDropbox', true)).error, 'Dropbox biometric proof was replayed');
