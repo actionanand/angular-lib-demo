@@ -50,7 +50,8 @@ async function tap(label) {
         const nodes = uiNodes();
         ids = [...new Set(nodes.flatMap(tag => tag.match(/resource-id="([^"]+)"/u)?.[1] ?? []))];
         return nodes.find(tag => tag.includes('enabled="true"') &&
-          (tag.includes(`text="${label}"`) || tag.includes(`content-desc="${label}"`) ||
+          (tag.toLowerCase().includes(`text="${label.toLowerCase()}"`) ||
+            tag.toLowerCase().includes(`content-desc="${label.toLowerCase()}"`) ||
             (label === 'Save' && /resource-id="(?:android|[a-z.]*documentsui):id\/(?:button1|save_button)"/u.test(tag))));
       } catch { return undefined; }
     }, label);
@@ -130,7 +131,7 @@ try {
     }
     async function finger(id) {
       adb('emu', 'finger', 'touch', String(id));
-      await wait(220);
+      await wait(650);
       adb('emu', 'finger', 'remove');
     }
     async function prompt(owner) {
@@ -150,24 +151,50 @@ try {
     console.log('Both native scopes honor disabled policy and missing enrollment');
     assert.match(adb('shell', 'locksettings', 'set-pin', syntheticPin), /set to/i);
     freshEmulatorPin = true;
-    adb('shell', 'am', 'start', '-a', 'android.settings.FINGERPRINT_ENROLL');
+    adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
+    adb('shell', 'wm', 'dismiss-keyguard');
+    const launch = adb('shell', 'am', 'start', '-a', 'android.settings.FINGERPRINT_ENROLL');
+    assert(!/Error:|unable to resolve/i.test(launch), 'Android fingerprint settings could not be opened');
     let pinEntered = false;
-    await until(async () => {
-      if (!top(/com\.android\.settings/i)) return false;
-      const nodes = uiNodes();
-      const button = nodes.find(node => node.includes('enabled="true"') && /text="(Done|Continue|Next|Agree|I agree|Start)"/u.test(node));
-      if (button?.includes('text="Done"')) {
-        tapNode(button);
-        return true;
+    let screen = '';
+    let controls = [];
+    try {
+      await until(async () => {
+        const focus = adb('shell', 'dumpsys', 'window').split('\n').find(line => line.includes('mCurrentFocus')) ?? '';
+        const component = focus.match(/(?:com\.android\.settings|com\.android\.systemui)\/[\w.$]+/u)?.[0] ?? 'unknown';
+        if (component !== screen) console.log(`Fingerprint enrollment screen ${component}`);
+        screen = component;
+        let nodes;
+        try { nodes = uiNodes(); } catch { return false; }
+        controls = [...new Set(nodes.flatMap(node => node.match(/resource-id="([^" ]+)"/u)?.[1] ?? []))];
+        const enabledButton = label => nodes.find(node => node.includes('enabled="true"') &&
+          node.match(/text="([^"]*)"/u)?.[1].trim().toLowerCase() === label);
+        const done = enabledButton('done');
+        if (done && /FingerprintEnrollFinish/i.test(screen)) {
+          tapNode(done);
+          return true;
+        }
+        if (!pinEntered && (/(?:ConfirmLockPassword|NotificationShade)/i.test(screen) ||
+            nodes.some(node => /(?:confirm_lock_password|password_entry|pinEntry|passwordEntry)"/i.test(node)))) {
+          adb('shell', 'input', 'text', syntheticPin);
+          adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER');
+          // Keyguard and the Settings confirmation are distinct PIN challenges.
+          pinEntered = !/NotificationShade/i.test(screen);
+          return false;
+        }
+        const next = ['more', 'i agree', 'agree', 'continue', 'next', 'start', 'set up'].map(enabledButton).find(Boolean);
+        if (next) tapNode(next);
+        else if (/FingerprintEnroll(?:FindSensor|Enrolling)/i.test(screen)) await finger(1);
+        return false;
+      }, 'synthetic fingerprint enrollment', 120_000);
+    } catch (error) {
+      const folder = process.env.DROPBOX_TRACE_DIR;
+      if (folder) {
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, 'api35-fingerprint-enrollment.txt'), `${screen}\n${controls.join('\n')}\n`);
       }
-      if (!pinEntered && nodes.some(node => /(?:confirm_lock_password|password_entry|pinEntry|passwordEntry)"/i.test(node))) {
-        adb('shell', 'input', 'text', syntheticPin);
-        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER');
-        pinEntered = true;
-      } else if (button) tapNode(button);
-      for (let press = 0; press < 3; press++) await finger(1);
-      return false;
-    }, 'synthetic fingerprint enrollment', 120_000);
+      throw error;
+    }
     adb('shell', 'am', 'start', '-n', `${app}/.MainActivity`, '--ez', 'manual_webview_benchmark', 'true');
     await until(() => top(/io\.ngar\.dropboxfixture/), 'fixture foreground after enrollment');
     assert.deepEqual(await expectSuccess('availability', true), { manual: 'AVAILABLE', dropbox: 'AVAILABLE' });
