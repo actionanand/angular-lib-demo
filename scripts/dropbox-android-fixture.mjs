@@ -16,8 +16,8 @@ const retryMavenRateLimit = args.includes('--retry-maven-rate-limit');
 if (manualMemory && !manualSuite) throw Error('--manual-memory requires --manual-suite');
 const version = JSON.parse(readFileSync(new URL('../projects/dropbox-sync/package.json', import.meta.url), 'utf8')).version;
 const archive = resolve(args.find(arg => !arg.startsWith('--')) ?? `dist/ng-ar-dropbox-sync-${version}.tgz`);
-const coreArchive = join(dirname(archive), 'ng-ar-backup-core-22.0.0.tgz');
-const manualArchive = join(dirname(archive), 'ng-ar-manual-backup-22.0.0.tgz');
+const coreArchive = join(dirname(archive), `ng-ar-backup-core-${version}.tgz`);
+const manualArchive = join(dirname(archive), `ng-ar-manual-backup-${version}.tgz`);
 const fixture = fileURLToPath(new URL('../projects/dropbox-sync/testing/android/', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'ng-ar-dropbox-android-'));
 console.log('Android test fixture', root);
@@ -49,6 +49,9 @@ if (manualSuite) {
   copyFileSync(join(fixture, 'manual-suite.mjs'), join(root, 'manual-suite.mjs'));
   edit('end-to-end.mjs', source => source.replace("import '@angular/compiler';",
     "import '@angular/compiler';\nimport { exerciseManualSuite, exerciseManualMemory, verifyManualCredentialAfterRestart } from './manual-suite.mjs';")
+    .replace("  await trace('reset_review_end');", `  await trace('reset_review_end');
+  const availability = await sync.androidAction('biometricResetAvailability', { ticket: review.ticket });
+  check(availability.status === 'DISABLED', 'Disabled Dropbox biometric preference was not honored');`)
     .replace('if (session) await afterProcessRestart(sync, session);',
       "if (session) { await verifyManualCredentialAfterRestart(app); await trace('manual_cold_password_pass'); await afterProcessRestart(sync, session); }")
     .replace('else await firstProcess(app, sync);',
@@ -104,12 +107,19 @@ if (manualSuite) {
   const app = 'android/app/src/main/java/io/ngar/dropboxfixture';
   edit(`${app}/FixtureApplication.kt`, source => source.replace(
     'class FixtureApplication : DropboxSyncApplication() {',
-    `class FixtureApplication : DropboxSyncApplication(), io.github.actionanand.ngar.manualbackup.CoordinatedManualBackupHost {
+    `class FixtureApplication : DropboxSyncApplication(), io.github.actionanand.ngar.manualbackup.ManualBackupBiometricHost,
+    io.github.actionanand.ngar.dropboxsync.DropboxBiometricResetHost {
     internal val manualCoordinator = com.actionanand.ar.dropboxsync.BackupAuthorizationCoordinator()
+    private val dropboxCoordinator = com.actionanand.ar.dropboxsync.BackupAuthorizationCoordinator()
+    private val dropboxAuthorization = dropboxCoordinator.authorize()
+    internal val fixtureBiometrics = com.actionanand.ar.dropboxsync.BiometricResetPolicy(false)
     @Volatile internal var manualAuthorization: com.actionanand.ar.dropboxsync.BackupAuthorization? = manualCoordinator.authorize()
     @Volatile internal var manualGeneration: String? = "manual-fixture-initial"
     override fun manualBackupAccessGeneration(namespace: String) = manualGeneration.takeIf { namespace == "manual-fixture" }
     override fun manualBackupAuthorization(namespace: String) = manualAuthorization.takeIf { namespace == "manual-fixture" }
+    override fun manualBackupBiometricPolicy(namespace: String) = fixtureBiometrics.takeIf { namespace == "manual-fixture" }
+    override fun dropboxBackupAuthorization(namespace: String) = dropboxAuthorization.takeIf { namespace == "fixture" }
+    override fun dropboxBiometricResetPolicy(namespace: String) = fixtureBiometrics.takeIf { namespace == "fixture" }
 `));
   copyFileSync(join(fixture, 'ManualSuiteFixture.kt'), join(root, app, 'ManualSuiteFixture.kt'));
   copyFileSync(join(fixture, 'ManualFileBenchmark.kt'), join(root, app, 'ManualFileBenchmark.kt'));
@@ -120,7 +130,9 @@ if (manualSuite) {
             lifecycleScope.launch {
                 try {
                     val legacy = intent.getBooleanExtra("legacy_manual_benchmark", false)
-                    val samples = withContext(Dispatchers.IO) { manualFileBenchmark(applicationContext, legacy) }
+                    val mib = intent.getIntExtra("legacy_manual_mib", 8)
+                    check(mib == 8 || mib == 64)
+                    val samples = withContext(Dispatchers.IO) { manualFileBenchmark(applicationContext, legacy, mib) }
                     check(samples.length() == if (legacy) 1 else 6)
                     Log.i("BackupManualBenchmark", "pass")
                     result.text = "MANUAL_BENCHMARK_PASS"

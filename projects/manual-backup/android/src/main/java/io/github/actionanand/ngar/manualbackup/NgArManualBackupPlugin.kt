@@ -34,6 +34,8 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -72,8 +74,9 @@ class ManualBackupFileProvider : FileProvider()
 class NgArManualBackupPlugin : Plugin() {
     private data class Authorization(val namespace: String, val generation: String, val native: BackupAuthorization?)
     private data class Prepared(val namespace: String, val authorization: String, val filename: String,
-        val file: File? = null, val handle: PreparedManualBackup? = null, var shared: Boolean = false,
-        var shareCopy: File? = null) {
+        val file: File? = null, val handle: PreparedManualBackup? = null,
+        var shareCopy: File? = null, var sharing: Boolean = false) {
+        val size: Long get() = handle?.sizeBytes ?: requireNotNull(file).length()
         fun <T> withInput(read: (InputStream) -> T): T = if (handle == null) {
             requireNotNull(file).inputStream().use(read)
         } else handle.useFile { it.inputStream().use(read) }
@@ -100,6 +103,15 @@ class NgArManualBackupPlugin : Plugin() {
     private var policyObserver: Job? = null
     private var documentRequest: DocumentRequest? = null
     private val passwordMutations = Mutex()
+    private val workspace = lazy { ManualBackupWorkspace.open(context.cacheDir) }
+
+    override fun load() {
+        super.load()
+        scope.launch(Dispatchers.IO) {
+            try { workspace.value } catch (_: IOException) { /* Retry when file storage is requested. */ }
+            catch (_: SecurityException) { /* Storage operations report the typed failure. */ }
+        }
+    }
 
     @PluginMethod
     fun bindAuthorization(call: PluginCall) = guarded(call, bound = false) { namespace ->
@@ -277,7 +289,7 @@ class NgArManualBackupPlugin : Plugin() {
             authorizeRequest(call, namespace)
             val id = UUID.randomUUID().toString()
             val file = withContext(Dispatchers.IO) {
-                val directory = backupDirectory()
+                val directory = workspace.value.directory
                 val owner = File(directory, id)
                 if (!owner.mkdir()) fail("STORAGE")
                 staging = owner
@@ -327,9 +339,11 @@ class NgArManualBackupPlugin : Plugin() {
         val size = exactNumber(call, "size")
         val limit = limit(call, if (call.getBoolean("restore") == true) "maximumBytes" else "maxDecodedBackupBytes", true)
         if (size !in 0..limit) fail("TOO_LARGE")
-        if (sources.values.count { it.token == token } >= 2) fail("BUSY")
         val id = UUID.randomUUID().toString()
-        val file = File.createTempFile("stage-", ".data", backupDirectory())
+        val directory = withContext(Dispatchers.IO) { workspace.value.directory }
+        authorizeRequest(call, namespace)
+        if (sources.values.count { it.token == token } >= 2) fail("BUSY")
+        val file = File.createTempFile("stage-", ".data", directory)
         sources[id] = Source(owner, token, ManualFileStaging(file, size), call.getBoolean("restore") == true)
         call.resolve(JSObject().put("id", id))
     }
@@ -479,8 +493,11 @@ class NgArManualBackupPlugin : Plugin() {
         val call = request.call
         val owner = captureAuthorization(call, namespace)
         val token = authorizeRequest(call, namespace)
+        val directory = withContext(Dispatchers.IO) { workspace.value.directory }
+        if (!request.lifecycle.canDeliver) return
+        authorizeRequest(call, namespace)
         if (sources.values.count { it.token == token } >= 2) fail("BUSY")
-        val file = File.createTempFile("selection-", ".data", backupDirectory())
+        val file = File.createTempFile("selection-", ".data", directory)
         var retained = false
         try {
             val (size, name) = withContext(Dispatchers.IO) {
@@ -594,18 +611,27 @@ class NgArManualBackupPlugin : Plugin() {
     @PluginMethod
     fun share(call: PluginCall) = guarded(call) { namespace ->
         val entry = preparedFile(call, namespace)
-        val file = entry.file ?: entry.shareCopy ?: createShareCopy(entry, call, namespace)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.ngar.manualbackup.files", file)
-        val current = activity ?: fail("STORAGE")
-        authorizeRequest(call, namespace)
-        current.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "application/octet-stream"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newRawUri(file.name, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }, null))
-        entry.shared = true
-        call.resolve(JSObject().put("delivery", "share-opened"))
+        if (entry.sharing) fail("BUSY")
+        entry.sharing = true
+        var unpublished: File? = null
+        try {
+            val file = entry.shareCopy ?: createShareCopy(entry, call, namespace).also { unpublished = it }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.ngar.manualbackup.files", file)
+            val current = activity ?: fail("STORAGE")
+            authorizeRequest(call, namespace)
+            current.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(file.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, null))
+            entry.shareCopy = file
+            unpublished = null
+            call.resolve(JSObject().put("delivery", "share-opened"))
+        } finally {
+            entry.sharing = false
+            unpublished?.parentFile?.let { directory -> withContext(NonCancellable + Dispatchers.IO) { removeCache(directory) } }
+        }
     }
 
     @PluginMethod
@@ -623,14 +649,17 @@ class NgArManualBackupPlugin : Plugin() {
     }
 
     private suspend fun createShareCopy(entry: Prepared, call: PluginCall, namespace: String): File {
-        val target = File(backupDirectory(), UUID.randomUUID().toString())
+        val (target, share) = withContext(Dispatchers.IO) {
+            val name = UUID.randomUUID().toString()
+            File(workspace.value.directory, name) to File(shareDirectory(), name)
+        }
         try {
-            val file = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 if (!target.mkdir()) fail("STORAGE")
                 val coroutine = currentCoroutineContext()
                 File(target, entry.filename).also { copy ->
                     entry.withInput { input ->
-                        copyManualSelection(input, copy, requireNotNull(entry.handle).sizeBytes, {
+                        copyManualSelection(input, copy, entry.size, {
                             coroutine.ensureActive()
                             authorizeRequest(call, namespace)
                         }) { fail("STORAGE") }
@@ -639,8 +668,8 @@ class NgArManualBackupPlugin : Plugin() {
             }
             authorizeRequest(call, namespace)
             if (prepared[call.getString("id")] !== entry) fail("CANCELLED")
-            entry.shareCopy = file
-            return file
+            Files.move(target.toPath(), share.toPath(), ATOMIC_MOVE)
+            return File(share, entry.filename)
         } catch (error: Exception) {
             withContext(NonCancellable + Dispatchers.IO) { removeCache(target) }
             throw error
@@ -652,8 +681,9 @@ class NgArManualBackupPlugin : Plugin() {
         val download = downloads[id]?.takeIf { it.owner.namespace == namespace && it.token == token }
         if (source != null) sources.remove(id)
         if (download != null) downloads.remove(id)
+        val unusedFile = source?.takeUnless { it.busy }?.staged?.file
         withContext(NonCancellable + Dispatchers.IO) {
-            if (source != null && !source.busy) removeCache(source.staged.file)
+            if (unusedFile != null) removeCache(unusedFile)
             if (download != null) closeFile(download.handle)
         }
     }
@@ -678,7 +708,7 @@ class NgArManualBackupPlugin : Plugin() {
 
     private fun closePrepared(entry: Prepared) {
         entry.handle?.let(::closeFile)
-        if (!entry.shared) (entry.file ?: entry.shareCopy)?.parentFile?.let(::removeCache)
+        entry.file?.parentFile?.let(::removeCache)
     }
 
     @PluginMethod
@@ -746,7 +776,7 @@ class NgArManualBackupPlugin : Plugin() {
         return entry
     }
 
-    private fun backupDirectory() = File(context.cacheDir, "ngar-manual-backups").apply {
+    private fun shareDirectory() = File(context.cacheDir, "ngar-manual-shares").apply {
         if (!isDirectory && !mkdirs() && !isDirectory) fail("STORAGE")
     }
 
@@ -781,13 +811,23 @@ class NgArManualBackupPlugin : Plugin() {
         val encoded = call.getString("bytes") ?: fail("INVALID_BACKUP")
         val limit = limit(call, field)
         if (encoded.length > ((limit + 2) / 3) * 4) fail("TOO_LARGE")
+        checkLegacyHeap(encoded.length.toLong() / 4 * 3)
         val bytes = try { Base64.decode(encoded, Base64.NO_WRAP) } catch (_: IllegalArgumentException) { fail("INVALID_BACKUP") }
         if (bytes.size > limit) { bytes.fill(0); fail("TOO_LARGE") }
         bytes
     }
 
     private suspend fun encodeBridgeBytes(bytes: ByteArray) = withContext(Dispatchers.IO) {
+        checkLegacyHeap(bytes.size.toLong())
         Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    private fun checkLegacyHeap(bytes: Long) {
+        val runtime = Runtime.getRuntime()
+        val available = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+        // The old bridge retains the argument, codec buffers and the reply concurrently.
+        // Device headroom varies with the host. This only rejects clearly risky transfers.
+        if (bytes >= 8L * 1024 * 1024 && bytes * 4 > available) fail("TOO_LARGE")
     }
 
     private fun authorize(namespace: String, expectedGeneration: String? = null): String {
@@ -880,9 +920,11 @@ class NgArManualBackupPlugin : Plugin() {
         authorizations.clear()
         scope.cancel()
         CoroutineScope(Dispatchers.IO).launch {
+            scope.coroutineContext[Job]?.join()
             remainingPrepared.forEach(::closePrepared)
             unusedSources.forEach(::removeCache)
             remainingDownloads.forEach(::closeFile)
+            if (workspace.isInitialized()) workspace.value.close()
         }
         super.handleOnDestroy()
     }

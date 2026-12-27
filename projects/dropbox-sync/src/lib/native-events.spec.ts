@@ -1,7 +1,6 @@
 /// <reference types="node" />
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
 import { DropboxSyncService, provideDropboxSync } from '@ng-ar/dropbox-sync/headless';
 import { DropboxSyncPanel } from './settings-panel';
 
@@ -254,7 +253,6 @@ it('renders actual native progress and closes the popup when native minimizes it
   const fixture = TestBed.createComponent(DropboxSyncPanel);
   const host: HTMLElement = fixture.nativeElement;
   await vi.waitFor(() => expect(host.querySelector('dialog[open] progress')?.getAttribute('value')).toBe('25'));
-  await page.screenshot({ path: 'dist/native-background-progress.png' });
   const sessionId = account.id;
   bridge.events.get('operationState')?.({ namespace: 'fixture', sessionId,
     operation: { ...running, minimized: true, bytes: 3 }, restoreOperationIds: [] });
@@ -321,7 +319,6 @@ it('shows optional notification settings and only requests from a user action', 
   const host: HTMLElement = fixture.nativeElement;
   await vi.waitFor(() => expect(host.textContent).toContain('Allow notifications'));
   expect(bridge.notifications).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'status' }));
-  await page.screenshot({ path: 'dist/native-notification-settings.png' });
   const button = [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Allow notifications');
   expect(button).toBeDefined();
   button!.click();

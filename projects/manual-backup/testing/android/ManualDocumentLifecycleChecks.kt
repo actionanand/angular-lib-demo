@@ -15,7 +15,11 @@ private typealias Stage = ManualDocumentLifecycle.Stage
 
 private fun CountDownLatch.awaitStep() = check(await(5, TimeUnit.SECONDS)) { "Document barrier was not reached" }
 
-fun main() {
+fun main(args: Array<String>) {
+    if (args.isNotEmpty()) {
+        workspaceChild(args)
+        return
+    }
     cancellationDuringRead()
     providerReadFailures()
     authorizationLostDuringRead()
@@ -24,6 +28,7 @@ fun main() {
     providerWriteFailure()
     println("6 manual document lifecycle checks passed")
     checkManualFileStaging()
+    checkWorkspaceRecovery()
 }
 
 private fun cancellationDuringRead() {

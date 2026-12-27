@@ -13,7 +13,7 @@ const zoned = process.env.DROPBOX_USE_ZONE === '1';
 const version = JSON.parse(readFileSync(new URL('../projects/dropbox-sync/package.json', import.meta.url), 'utf8')).version;
 const root = mkdtempSync(join(tmpdir(), 'ng-ar-dropbox-angular-'));
 const archive = resolve(process.argv[2] ?? `dist/ng-ar-dropbox-sync-${version}.tgz`);
-const coreArchive = join(dirname(archive), 'ng-ar-backup-core-22.0.0.tgz');
+const coreArchive = join(dirname(archive), `ng-ar-backup-core-${version}.tgz`);
 copyFileSync(archive, join(root, 'candidate.tgz'));
 if (existsSync(coreArchive)) copyFileSync(coreArchive, join(root, 'backup-core.tgz'));
 writeFileSync(join(root, 'package.json'), JSON.stringify({

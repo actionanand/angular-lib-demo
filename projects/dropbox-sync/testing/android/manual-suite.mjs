@@ -53,6 +53,9 @@ export async function exerciseManualSuite(app) {
     const state = await service.refreshPasswordState();
     if (state === 'not-configured') await service.setPassword(secret, secret);
     else await service.resetPassword(secret, secret, true);
+    const biometric = await bridge.biometricAvailability({ namespace,
+      authorization: (await bridge.bindAuthorization({ namespace })).authorization });
+    if (biometric.status !== 'DISABLED') throw Error('Disabled manual biometric preference was not honored');
     const prepared = await service.prepare();
     const { bytes } = await fixture.preparedBytes({ id: prepared.id });
     const stored = new File([Uint8Array.from(atob(bytes), char => char.charCodeAt(0))], 'manual-fixture.ards');
@@ -80,6 +83,12 @@ export async function exerciseManualSuite(app) {
       await manual.restore(fileReview.id, 'replace', true);
       if (current !== imported) throw Error('Maven file-backed preview did not restore exact data');
     } finally { files.destroy(); }
+    // Keep an incomplete staging handle until the smoke script kills the actual Android process.
+    const stagedAccess = { namespace, authorization: (await bridge.bindAuthorization({ namespace })).authorization };
+    const stage = await bridge.beginFile({ ...stagedAccess, size: 32, restore: false });
+    await bridge.appendFile({ ...stagedAccess, id: stage.id, requestId: 'abrupt-restart-fixture', offset: 0, bytes: btoa('synthetic') });
+    if ((await fixture.stagedFileCount()).count < 1) throw Error('Missing process-death staging sentinel');
+    localStorage.setItem('manual-fixture-interrupted', JSON.stringify({ ...stagedAccess, id: stage.id }));
   } finally {
     injector.destroy();
   }
@@ -93,6 +102,15 @@ export async function verifyManualCredentialAfterRestart(app) {
     const service = injector.get(ManualBackupService);
     await service.whenAuthorizationReady();
     if (await service.refreshPasswordState() !== 'configured') throw Error('Manual credential did not persist');
+    const interrupted = JSON.parse(localStorage.getItem('manual-fixture-interrupted') ?? 'null');
+    if (!interrupted) throw Error('Missing interrupted process state');
+    if ((await registerPlugin('ManualSuiteFixture').stagedFileCount()).count !== 0) throw Error('Orphaned manual staging survived restart');
+    const bridge = registerPlugin('NgArManualBackup');
+    try {
+      await bridge.appendFile({ ...interrupted, requestId: 'expired-restart-fixture', offset: 9, bytes: btoa('stale') });
+      throw Error('Old process staging handle was accepted');
+    } catch (error) { if (error.code !== 'PERMISSION') throw error; }
+    localStorage.removeItem('manual-fixture-interrupted');
   } finally {
     injector.destroy();
   }

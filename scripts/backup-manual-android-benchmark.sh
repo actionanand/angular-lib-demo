@@ -6,10 +6,11 @@ root=${DROPBOX_TRACE_DIR:-$(mktemp -d)}
 mkdir -p "$root"
 timeout 45s adb install -r "$apk"
 run_probe() {
-  local mode=$1 legacy=$2 expected=$3 deadline pid previous='' trace
+  local mode=$1 legacy=$2 expected=$3 mib=$4 deadline pid previous='' trace
   trace="$root/api35-manual-benchmark-$mode.log"
   timeout 10s adb shell am force-stop io.ngar.dropboxfixture
-  timeout 10s adb shell am start -n io.ngar.dropboxfixture/.WorkerActivity --ez manual_benchmark true --ez legacy_manual_benchmark "$legacy"
+  timeout 10s adb shell am start -n io.ngar.dropboxfixture/.WorkerActivity --ez manual_benchmark true \
+    --ez legacy_manual_benchmark "$legacy" --ei legacy_manual_mib "$mib"
   deadline=$((SECONDS + 420))
   while (( SECONDS < deadline )); do
     pid=$(timeout 8s adb shell pidof io.ngar.dropboxfixture | tr -d '\r' || true)
@@ -34,6 +35,9 @@ run_probe() {
 }
 
 status=0
-run_probe file false 6 || status=1
-run_probe legacy true 1 || status=1
+run_probe file false 6 8 || status=1
+run_probe legacy-compatibility true 1 8 || status=1
+if [[ ${BACKUP_LEGACY_STRESS:-0} == 1 ]]; then
+  run_probe legacy-stress true 1 64 || status=1
+fi
 exit "$status"

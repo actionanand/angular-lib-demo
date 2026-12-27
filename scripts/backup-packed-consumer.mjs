@@ -17,13 +17,19 @@ const axe = process.env.BACKUP_AXE_PATH;
 const screenshots = process.env.BACKUP_SCREENSHOTS;
 const zoned = process.env.BACKUP_USE_ZONE === '1';
 if (!!axe !== !!screenshots) throw Error('Provide both BACKUP_AXE_PATH and BACKUP_SCREENSHOTS for browser review');
-const packages = new Map([
-  ['backup-ui', '22.0.0'], ['manual-backup', '22.0.0'], ['backup-core', '22.0.0'], ['dropbox-sync', '22.3.0'],
-].map(([name, version]) => {
+const suite = ['backup-ui', 'manual-backup', 'backup-core', 'dropbox-sync'];
+const version = JSON.parse(readFileSync(new URL('../projects/backup-ui/package.json', import.meta.url), 'utf8')).version;
+const packages = new Map(suite.map(name => {
   const archive = join(directory, `ng-ar-${name}-${version}.tgz`);
   const manifest = JSON.parse(execFileSync('tar', ['-xOzf', archive, 'package/package.json'], { encoding: 'utf8' }));
   assert.equal(manifest.name, `@ng-ar/${name}`);
   assert.equal(manifest.version, version);
+  for (const [dependency, required] of Object.entries(manifest.dependencies ?? {})) {
+    if (dependency.startsWith('@ng-ar/')) {
+      assert(suite.includes(dependency.slice('@ng-ar/'.length)));
+      assert.equal(required, version);
+    }
+  }
   return [manifest.name, { archive, manifest }];
 }));
 
@@ -57,7 +63,7 @@ try {
   writeFileSync(join(root, 'package.json'), JSON.stringify({
     name: 'packed-backup-consumer', private: true, type: 'module',
     dependencies: {
-      '@ng-ar/backup-ui': '22.0.0',
+      '@ng-ar/backup-ui': version,
       '@angular/core': angular, '@angular/common': angular, '@angular/compiler': angular,
       '@capacitor/core': '8.7.1', '@capacitor/cli': '8.7.1', '@capacitor/android': '8.7.1',
       '@lucide/angular': '1.91.0', rxjs: '7.8.2', tslib: '2.9.1',
@@ -66,6 +72,10 @@ try {
     },
   }));
   await run(process.execPath, [npm, 'install', '--no-audit', '--no-fund']);
+  const installed = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages;
+  assert.deepEqual(Object.keys(installed).filter(name => name.includes('node_modules/@ng-ar/')).sort(),
+    suite.map(name => `node_modules/@ng-ar/${name}`).sort());
+  for (const name of suite) assert.equal(installed[`node_modules/@ng-ar/${name}`].version, version);
   const check = `
     import '@angular/compiler';
     import assert from 'node:assert/strict';

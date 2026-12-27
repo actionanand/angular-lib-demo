@@ -15,6 +15,14 @@ import java.util.UUID
 @CapacitorPlugin(name = "ManualSuiteFixture")
 class ManualSuiteFixture : Plugin() {
     @PluginMethod
+    fun stagedFileCount(call: PluginCall) {
+        val count = File(context.cacheDir, "ngar-manual-work").listFiles().orEmpty().sumOf { directory ->
+            directory.listFiles().orEmpty().count { it.isFile && it.name.startsWith("stage-") }
+        }
+        call.resolve(JSObject().put("count", count))
+    }
+
+    @PluginMethod
     fun replaceAuthorization(call: PluginCall) {
         val host = context.applicationContext as FixtureApplication
         host.manualCoordinator.revoke()
@@ -30,7 +38,9 @@ class ManualSuiteFixture : Plugin() {
     fun preparedBytes(call: PluginCall) {
         val id = runCatching { UUID.fromString(call.getString("id")).toString() }.getOrNull()
             ?: return call.reject("Missing synthetic file")
-        val file = File(context.cacheDir, "ngar-manual-backups/$id/manual-fixture.ards")
+        val file = File(context.cacheDir, "ngar-manual-work").listFiles()
+            ?.map { File(it, "$id/manual-fixture.ards") }?.singleOrNull { it.isFile }
+            ?: return call.reject("Missing synthetic file")
         val maximum = if (call.getBoolean("memory") == true) 12 * 1024 * 1024 else 8192
         if (!file.isFile || file.length() > maximum) return call.reject("Invalid synthetic file")
         call.resolve(JSObject().put("bytes", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)))

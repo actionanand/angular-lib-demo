@@ -1,6 +1,12 @@
 name: Dropbox Sync Android fixture
 
 on:
+  workflow_dispatch:
+    inputs:
+      legacy_heap_stress:
+        description: Also run the near-64 MiB legacy byte-array stress test
+        type: boolean
+        default: false
   push:
     branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression, feature/dropbox-sync-background-transfers, feature/backup-ui-suite]
   pull_request:
@@ -31,7 +37,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Run six deterministic native document lifecycle checks
+      - name: Run native document lifecycle, staging and process recovery checks
         run: bash scripts/backup-manual-document-lifecycle.sh
 
   packed-backup-suite:
@@ -89,6 +95,7 @@ jobs:
       - run: npm ci
       - run: npm run pack:libs -- backup-core dropbox-sync manual-backup
       - name: Build independent Capacitor fixture
+        id: fixture-build
         shell: bash
         run: |
           npm run fixture:dropbox-android -- --modern --manual-suite --retry-maven-rate-limit 2>&1 | tee "$RUNNER_TEMP/dropbox-fixture.log"
@@ -108,13 +115,14 @@ jobs:
         env:
           DROPBOX_TRACE_DIR: ${{ runner.temp }}/dropbox-fixture-traces
           BACKUP_BENCHMARK_TRIAL: ${{ matrix.trial }}
+          BACKUP_LEGACY_STRESS: ${{ inputs.legacy_heap_stress && '1' || '0' }}
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           script: bash scripts/backup-android-ci.sh "$DROPBOX_DEBUG_APK" "$DROPBOX_FIXTURE_APK"
       - name: Run headless large-file probe on API 26
-        if: matrix.trial == 1
+        if: ${{ !cancelled() && matrix.trial == 1 && steps.fixture-build.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           DROPBOX_TRACE_DIR: ${{ runner.temp }}/dropbox-fixture-traces

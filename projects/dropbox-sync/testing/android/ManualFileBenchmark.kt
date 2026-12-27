@@ -21,7 +21,7 @@ import java.security.MessageDigest
 import java.util.UUID
 
 /** Test-only synthetic archive with financial metadata and generated JPEGs. */
-internal suspend fun manualFileBenchmark(context: Context, legacy: Boolean): JSArray {
+internal suspend fun manualFileBenchmark(context: Context, legacy: Boolean, legacyMiB: Int): JSArray {
     val mib = 1024L * 1024
     val root = File(context.cacheDir, "manual-benchmark-${UUID.randomUUID()}")
     check(StatFs(context.cacheDir.path).availableBytes > 1024L * mib && root.mkdir())
@@ -32,7 +32,7 @@ internal suspend fun manualFileBenchmark(context: Context, legacy: Boolean): JSA
         val passwordManager = ManualBackupPasswordManager(context, ManualBackupPasswordConfig(namespace, 256L * mib, 256L * mib))
         val passwordResult = passwordManager.resetPassword(password, password, confirmed = true)
         check(passwordResult is ManualBackupResult.Success)
-        for (size in if (legacy) listOf(64L) else listOf(64L, 129L, 192L)) {
+        for (size in if (legacy) listOf(legacyMiB.toLong()) else listOf(64L, 129L, 192L)) {
             Log.i("BackupManualBenchmark", "dataset target_mib=$size legacy=$legacy")
             val input = File(root, "snapshot")
             try {
