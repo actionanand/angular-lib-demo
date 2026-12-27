@@ -1,0 +1,77 @@
+import { createEnvironmentInjector } from '@angular/core';
+import { registerPlugin } from '@capacitor/core';
+import { ManualBackupService, provideManualBackup } from '@ng-ar/manual-backup';
+
+export function installBiometricFixture(app, sync) {
+  const controls = registerPlugin('ManualSuiteFixture');
+  const remote = registerPlugin('FixtureControls');
+  const initial = 'Fixture violet brook stones';
+  const manualNext = 'Fixture willow manual creek';
+  const dropboxNext = 'Fixture apricot cloud meadow';
+  const unavailable = async () => { throw Error('No payload needed for biometric fixture'); };
+  const adapter = { snapshot: unavailable, preview: unavailable, applyRestore: unavailable };
+  const injector = createEnvironmentInjector(provideManualBackup({ appName: 'Synthetic biometrics',
+    namespace: 'manual-fixture', adapter }), app.injector);
+  const manual = injector.get(ManualBackupService);
+  let review;
+  let proof;
+  let dropboxRequest;
+  const remoteFiles = async () => (await remote.action({ action: 'list' })).files.length;
+
+  window.fixtureBiometrics = {
+    async setup() {
+      await manual.whenAuthorizationReady();
+      if (await manual.refreshPasswordState() === 'not-configured') await manual.setPassword(initial, initial);
+      await sync.connect();
+      const schedule = sync.schedule();
+      await sync.setAndroidSchedule({ ...schedule, frequency: 'off' });
+      if (sync.passwordStatus() === 'NOT_CONFIGURED') await sync.setAndroidBackupPassword('create', initial, initial);
+      await sync.createBackup();
+      if (await remoteFiles() === 0) throw Error('Missing verified cloud fixture backup');
+      return true;
+    },
+    async availability(enabled) {
+      await controls.setBiometricPreference({ enabled });
+      await manual.observeBiometricAvailability();
+      review = await sync.androidAction('reviewReset', {});
+      return { manual: manual.biometricAvailability(), dropbox: review.biometric };
+    },
+    authenticateManual: () => manual.authenticateBiometricReset('Verify manual fixture', 'Cancel'),
+    dismissManual: () => (manual.dismissBiometricReset(), true),
+    cancelManual: () => manual.cancelOperation(manual.operation()?.id),
+    async commitManual() {
+      const oldCount = await remoteFiles();
+      const results = await Promise.allSettled([manual.resetPasswordWithBiometrics(manualNext, manualNext, true),
+        manual.resetPasswordWithBiometrics(manualNext, manualNext, true)]);
+      if (results.filter(result => result.status === 'fulfilled').length !== 1 || await remoteFiles() !== oldCount) {
+        throw Error('Manual biometric reset replay or cloud isolation failed');
+      }
+      await sync.setAndroidBackupPassword('unlock', initial);
+      return true;
+    },
+    async authenticateDropbox() {
+      const count = await remoteFiles();
+      dropboxRequest = new AbortController();
+      proof = await sync.authenticateAndroidBiometricReset(review.ticket, crypto.randomUUID(),
+        'Verify Dropbox fixture', 'Cancel', dropboxRequest.signal);
+      if (await remoteFiles() !== count || sync.androidControls().resetPending) throw Error('Authentication initiated a cloud reset');
+    },
+    cancelDropbox() { dropboxRequest?.abort(); return true; },
+    async commitDropbox(consent) {
+      const result = await sync.androidAction('confirmReset', { ticket: review.ticket, biometricProof: proof,
+        password: dropboxNext, confirmation: dropboxNext, consent });
+      if (!result.recovery || sync.androidControls().resetPending) throw Error('Missing verified cloud reset result');
+      await manual.changePassword(manualNext, initial, initial);
+      return true;
+    },
+    async revokeManual() {
+      await controls.replaceAuthorization({ allow: false });
+      manual.setHostAccess(false);
+      await controls.replaceAuthorization({ allow: true });
+      manual.setHostAccess(true);
+      await manual.whenAuthorizationReady();
+      return true;
+    },
+    tryManualCommit: () => manual.resetPasswordWithBiometrics(manualNext, manualNext, true),
+  };
+}

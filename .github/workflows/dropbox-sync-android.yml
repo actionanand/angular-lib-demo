@@ -11,6 +11,10 @@ on:
         description: Run the 64, 129 and 192 MiB packed WebView receipt benchmark
         type: boolean
         default: false
+      enrolled_biometrics:
+        description: Enroll an emulator fingerprint and exercise both native reset scopes
+        type: boolean
+        default: false
   push:
     branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression, feature/dropbox-sync-background-transfers, feature/backup-ui-suite]
   pull_request:
@@ -110,7 +114,7 @@ jobs:
           echo "DROPBOX_FIXTURE_APK=$apk" >> "$GITHUB_ENV"
           echo "DROPBOX_DEBUG_APK=$debug" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7.0.2
-        if: ${{ matrix.trial == 1 && (inputs.receipt_benchmark || inputs.legacy_heap_stress) }}
+        if: ${{ matrix.trial == 1 && (inputs.receipt_benchmark || inputs.legacy_heap_stress || inputs.enrolled_biometrics) }}
         with:
           name: optional-backup-benchmark-apk
           path: ${{ env.DROPBOX_DEBUG_APK }}
@@ -150,7 +154,7 @@ jobs:
           if-no-files-found: ignore
 
   optional-android-benchmarks:
-    if: ${{ !cancelled() && (inputs.receipt_benchmark || inputs.legacy_heap_stress) }}
+    if: ${{ !cancelled() && (inputs.receipt_benchmark || inputs.legacy_heap_stress || inputs.enrolled_biometrics) }}
     needs: android-fixture
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -173,6 +177,7 @@ jobs:
           DROPBOX_TRACE_DIR: ${{ runner.temp }}/backup-benchmark-traces
           RUN_RECEIPT_BENCHMARK: ${{ inputs.receipt_benchmark && '1' || '0' }}
           RUN_LEGACY_HEAP_STRESS: ${{ inputs.legacy_heap_stress && '1' || '0' }}
+          RUN_ENROLLED_BIOMETRICS: ${{ inputs.enrolled_biometrics && '1' || '0' }}
         with:
           api-level: 35
           target: google_apis

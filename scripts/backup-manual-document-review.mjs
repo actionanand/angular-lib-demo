@@ -11,7 +11,7 @@ const xmlPath = '/sdcard/ngar-maven160-window.xml';
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 20_000 }).trim();
 const expected = 'synthetic Maven 1.6.0 file';
 const webviewBenchmark = process.argv[3];
-assert([undefined, '--receipt-smoke', '--large-receipts'].includes(webviewBenchmark));
+assert([undefined, '--receipt-smoke', '--large-receipts', '--biometrics'].includes(webviewBenchmark));
 
 async function until(work, label, duration = 30_000) {
   const deadline = Date.now() + duration;
@@ -28,15 +28,26 @@ function top(pattern) {
     .some(line => /topResumedActivity|mResumedActivity/.test(line) && pattern.test(line));
 }
 
+function uiNodes() {
+  adb('shell', 'rm', '-f', xmlPath);
+  adb('shell', 'uiautomator', 'dump', '--compressed', xmlPath);
+  return adb('shell', 'cat', xmlPath).match(/<node\b[^>]*>/g) ?? [];
+}
+
+function tapNode(node) {
+  const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  assert(bounds, 'Android control has no bounds');
+  const [, x1, y1, x2, y2] = bounds.map(Number);
+  adb('shell', 'input', 'tap', String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)));
+}
+
 async function tap(label) {
   let ids = [];
   let node;
   try {
     node = await until(() => {
-      adb('shell', 'rm', '-f', xmlPath);
       try {
-        adb('shell', 'uiautomator', 'dump', '--compressed', xmlPath);
-        const nodes = adb('shell', 'cat', xmlPath).match(/<node\b[^>]*>/g) ?? [];
+        const nodes = uiNodes();
         ids = [...new Set(nodes.flatMap(tag => tag.match(/resource-id="([^"]+)"/u)?.[1] ?? []))];
         return nodes.find(tag => tag.includes('enabled="true"') &&
           (tag.includes(`text="${label}"`) || tag.includes(`content-desc="${label}"`) ||
@@ -55,10 +66,7 @@ async function tap(label) {
     }
     throw error;
   }
-  const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-  assert(bounds, 'Document control has no bounds');
-  const [, x1, y1, x2, y2] = bounds.map(Number);
-  adb('shell', 'input', 'tap', String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)));
+  tapNode(node);
 }
 
 assert(apk, 'Provide the exact packed debug fixture APK');
@@ -75,6 +83,7 @@ const pid = await until(() => {
 const port = adb('forward', 'tcp:0', `localabstract:webview_devtools_remote_${pid}`);
 let socket;
 let deviceFile;
+let freshEmulatorPin = false;
 try {
   const page = await until(async () => {
     try {
@@ -102,7 +111,102 @@ try {
     } finally { clearTimeout(timer); socket.removeEventListener('message', receive); }
   }
   await until(() => evaluate('typeof window.Capacitor?.nativePromise === "function"'), 'the native bridge');
-  if (webviewBenchmark) {
+  if (webviewBenchmark === '--biometrics') {
+    const syntheticPin = '246813';
+    async function begin(method, argument) {
+      const args = argument === undefined ? '' : JSON.stringify(argument);
+      await evaluate(`window.biometricResult = null; Promise.resolve().then(() => fixtureBiometrics.${method}(${args}))
+        .then(value => window.biometricResult = {value}, error => window.biometricResult = {error: error.code || error.message}); true`);
+    }
+    const outcome = () => until(() => evaluate('window.biometricResult'), 'biometric fixture result', 90_000);
+    async function invoke(method, argument) {
+      await begin(method, argument);
+      return outcome();
+    }
+    async function expectSuccess(method, argument) {
+      const response = await invoke(method, argument);
+      assert(!response.error, `${method} failed with ${response.error}`);
+      return response.value;
+    }
+    async function finger(id) {
+      adb('emu', 'finger', 'touch', String(id));
+      await wait(220);
+      adb('emu', 'finger', 'remove');
+    }
+    async function prompt(owner) {
+      await begin(`authenticate${owner}`);
+      const title = `text="Verify ${owner === 'Manual' ? 'manual' : 'Dropbox'} fixture"`;
+      await until(async () => {
+        const premature = await evaluate('window.biometricResult');
+        assert(!premature, `The ${owner} prompt resolved before Android displayed it`);
+        try { return uiNodes().some(node => node.includes(title)); } catch { return false; }
+      }, `${owner} Android biometric prompt`);
+    }
+    assert.equal(adb('shell', 'getprop', 'ro.kernel.qemu'), '1', 'Use a fresh synthetic emulator for enrollment');
+    await until(() => evaluate('typeof window.fixtureBiometrics === "object"'), 'packed biometric fixture startup');
+    await expectSuccess('setup');
+    assert.deepEqual(await expectSuccess('availability', false), { manual: 'DISABLED', dropbox: 'DISABLED' });
+    assert.deepEqual(await expectSuccess('availability', true), { manual: 'UNAVAILABLE', dropbox: 'UNAVAILABLE' });
+    console.log('Both native scopes honor disabled policy and missing enrollment');
+    assert.match(adb('shell', 'locksettings', 'set-pin', syntheticPin), /set to/i);
+    freshEmulatorPin = true;
+    adb('shell', 'am', 'start', '-a', 'android.settings.FINGERPRINT_ENROLL');
+    let pinEntered = false;
+    await until(async () => {
+      if (!top(/com\.android\.settings/i)) return false;
+      const nodes = uiNodes();
+      const button = nodes.find(node => node.includes('enabled="true"') && /text="(Done|Continue|Next|Agree|I agree|Start)"/u.test(node));
+      if (button?.includes('text="Done"')) {
+        tapNode(button);
+        return true;
+      }
+      if (!pinEntered && nodes.some(node => /(?:confirm_lock_password|password_entry|pinEntry|passwordEntry)"/i.test(node))) {
+        adb('shell', 'input', 'text', syntheticPin);
+        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER');
+        pinEntered = true;
+      } else if (button) tapNode(button);
+      for (let press = 0; press < 3; press++) await finger(1);
+      return false;
+    }, 'synthetic fingerprint enrollment', 120_000);
+    adb('shell', 'am', 'start', '-n', `${app}/.MainActivity`, '--ez', 'manual_webview_benchmark', 'true');
+    await until(() => top(/io\.ngar\.dropboxfixture/), 'fixture foreground after enrollment');
+    assert.deepEqual(await expectSuccess('availability', true), { manual: 'AVAILABLE', dropbox: 'AVAILABLE' });
+    await prompt('Manual');
+    await finger(2);
+    assert.equal(await evaluate('window.biometricResult'), null, 'Unenrolled finger completed the Manual prompt');
+    await tap('Cancel');
+    assert.equal((await outcome()).error, 'cancelled');
+    await prompt('Manual');
+    assert.equal(await evaluate('fixtureBiometrics.cancelManual()'), true);
+    assert.equal((await outcome()).error, 'cancelled');
+    await prompt('Manual');
+    await finger(1);
+    assert(!(await outcome()).error, 'Manual prompt did not verify');
+    await expectSuccess('revokeManual');
+    assert((await invoke('tryManualCommit')).error, 'Retired manual proof committed');
+    await expectSuccess('availability', true);
+    await prompt('Manual');
+    await finger(1);
+    assert(!(await outcome()).error, 'Manual prompt could not verify after new authorization');
+    await expectSuccess('commitManual');
+    console.log('Manual native prompt verified success, dismissal, cancellation, revocation and duplicate submission');
+    await expectSuccess('availability', true);
+    await prompt('Dropbox');
+    await finger(2);
+    assert.equal(await evaluate('window.biometricResult'), null, 'Unenrolled finger completed the Dropbox prompt');
+    await tap('Cancel');
+    assert.equal((await outcome()).error, 'cancelled');
+    await prompt('Dropbox');
+    await evaluate('fixtureBiometrics.cancelDropbox()');
+    assert.equal((await outcome()).error, 'cancelled');
+    await prompt('Dropbox');
+    await finger(1);
+    assert(!(await outcome()).error, 'Dropbox prompt did not verify');
+    assert((await invoke('commitDropbox', false)).error, 'Dropbox reset committed without explicit consent');
+    await expectSuccess('commitDropbox', true);
+    assert((await invoke('commitDropbox', true)).error, 'Dropbox biometric proof was replayed');
+    console.log('Dropbox native prompt verified success, cancellation, explicit destructive consent and replay rejection');
+  } else if (webviewBenchmark) {
     const measurements = [];
     const folder = process.env.DROPBOX_TRACE_DIR;
     if (folder) mkdirSync(folder, { recursive: true });
@@ -233,6 +337,7 @@ try {
   socket?.close();
   adb('forward', '--remove', `tcp:${port}`);
   adb('shell', 'rm', '-f', xmlPath);
+  if (freshEmulatorPin) adb('shell', 'locksettings', 'clear', '--old', '246813');
   if (deviceFile && /^\/sdcard\/(?:Download|Documents)\/ngar-maven160-fixture\.ards$/u.test(deviceFile)) {
     adb('shell', 'rm', '-f', deviceFile);
   }

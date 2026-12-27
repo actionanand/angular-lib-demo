@@ -10,6 +10,9 @@ if [[ ${3:-} == --headless ]]; then
   exit "$status"
 fi
 if [[ "$release" == --optional ]]; then
+  if [[ ${RUN_ENROLLED_BIOMETRICS:-0} == 1 ]]; then
+    node scripts/backup-manual-document-review.mjs "$debug" --biometrics || status=1
+  fi
   if [[ ${RUN_RECEIPT_BENCHMARK:-0} == 1 ]]; then
     node scripts/backup-manual-document-review.mjs "$debug" --large-receipts || status=1
   fi

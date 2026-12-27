@@ -15,6 +15,13 @@ import java.util.UUID
 @CapacitorPlugin(name = "ManualSuiteFixture")
 class ManualSuiteFixture : Plugin() {
     @PluginMethod
+    fun setBiometricPreference(call: PluginCall) {
+        val host = context.applicationContext as FixtureApplication
+        host.fixtureBiometrics.updateEnabled(call.getBoolean("enabled") == true)
+        call.resolve()
+    }
+
+    @PluginMethod
     fun fileMetrics(call: PluginCall) {
         val cache = context.cacheDir
         val runtime = Runtime.getRuntime()

@@ -48,14 +48,14 @@ copyFileSync(join(fixture, 'end-to-end.mjs'), join(root, 'end-to-end.mjs'));
 if (manualSuite) {
   copyFileSync(join(fixture, 'manual-suite.mjs'), join(root, 'manual-suite.mjs'));
   copyFileSync(join(fixture, 'manual-webview-benchmark.mjs'), join(root, 'manual-webview-benchmark.mjs'));
+  copyFileSync(join(fixture, 'biometric-fixture.mjs'), join(root, 'biometric-fixture.mjs'));
   edit('end-to-end.mjs', source => source.replace("import '@angular/compiler';",
-    "import '@angular/compiler';\nimport { exerciseManualSuite, exerciseManualMemory, verifyManualCredentialAfterRestart } from './manual-suite.mjs';\nimport { installManualWebViewBenchmark } from './manual-webview-benchmark.mjs';")
+    "import '@angular/compiler';\nimport { exerciseManualSuite, exerciseManualMemory, verifyManualCredentialAfterRestart } from './manual-suite.mjs';\nimport { installManualWebViewBenchmark } from './manual-webview-benchmark.mjs';\nimport { installBiometricFixture } from './biometric-fixture.mjs';")
     .replace("  await trace('reset_review_end');", `  await trace('reset_review_end');
-  const availability = await sync.androidAction('biometricResetAvailability', { ticket: review.ticket });
-  check(availability.status === 'DISABLED', 'Disabled Dropbox biometric preference was not honored');`)
+  check(review.biometric === 'DISABLED', 'Disabled Dropbox biometric preference was not honored');`)
     .replace('const { session, preview }', 'const { session, preview, manualBenchmark }')
     .replace('if (session) await afterProcessRestart(sync, session);',
-      "if (manualBenchmark) { installManualWebViewBenchmark(app); output.textContent = 'MANUAL_WEBVIEW_READY'; }\n  else if (session) { await verifyManualCredentialAfterRestart(app); await trace('manual_cold_password_pass'); await afterProcessRestart(sync, session); }")
+      "if (manualBenchmark) { installManualWebViewBenchmark(app); installBiometricFixture(app, sync); output.textContent = 'MANUAL_WEBVIEW_READY'; }\n  else if (session) { await verifyManualCredentialAfterRestart(app); await trace('manual_cold_password_pass'); await afterProcessRestart(sync, session); }")
     .replace('else await firstProcess(app, sync);',
       `else { await trace('manual_suite_begin'); await exerciseManualSuite(app); ${manualMemory ? 'await exerciseManualMemory(app);' : ''} await trace('manual_suite_pass'); await firstProcess(app, sync); }`));
 }
@@ -120,8 +120,8 @@ if (manualSuite) {
     override fun manualBackupAccessGeneration(namespace: String) = manualGeneration.takeIf { namespace == "manual-fixture" || namespace == "manual-benchmark" }
     override fun manualBackupAuthorization(namespace: String) = manualAuthorization.takeIf { namespace == "manual-fixture" || namespace == "manual-benchmark" }
     override fun manualBackupBiometricPolicy(namespace: String) = fixtureBiometrics.takeIf { namespace == "manual-fixture" }
-    override fun dropboxBackupAuthorization(namespace: String) = dropboxAuthorization.takeIf { namespace == "fixture" }
-    override fun dropboxBiometricResetPolicy(namespace: String) = fixtureBiometrics.takeIf { namespace == "fixture" }
+    override fun dropboxBackupAuthorization(namespace: String) = dropboxAuthorization.takeIf { namespace == "persistent" }
+    override fun dropboxBiometricResetPolicy(namespace: String) = fixtureBiometrics.takeIf { namespace == "persistent" }
 `));
   copyFileSync(join(fixture, 'ManualSuiteFixture.kt'), join(root, app, 'ManualSuiteFixture.kt'));
   copyFileSync(join(fixture, 'ManualFileBenchmark.kt'), join(root, app, 'ManualFileBenchmark.kt'));
