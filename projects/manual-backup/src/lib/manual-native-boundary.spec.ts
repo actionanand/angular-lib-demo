@@ -9,6 +9,7 @@ const { bridge } = vi.hoisted(() => ({ bridge: {
   beginFile: vi.fn(), appendFile: vi.fn(async (_request: { offset: number; bytes: string }) => undefined),
   prepareFile: vi.fn(), pick: vi.fn(), decodeFile: vi.fn(),
   readFileChunk: vi.fn(), verifyAuthorization: vi.fn(), cancelFileOperation: vi.fn(),
+  biometricAvailability: vi.fn(), authenticateBiometricReset: vi.fn(), releaseBiometricProof: vi.fn(), password: vi.fn(),
 } }));
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true }, registerPlugin: () => bridge,
@@ -31,6 +32,32 @@ function setup(nativeFiles?: ManualBackupConfig['nativeFiles']) {
   } }) });
   return { manual: TestBed.inject(ManualBackupService), snapshot, preview };
 }
+
+it('keeps the submitting biometric proof alive when a duplicate reset is rejected', async () => {
+  const { manual } = setup();
+  const commit = deferred<void>();
+  bridge.addListener.mockResolvedValue({ remove: async () => undefined });
+  bridge.biometricAvailability.mockResolvedValue({ status: 'AVAILABLE' });
+  bridge.authenticateBiometricReset.mockResolvedValue({ id: 'one-use-proof' });
+  bridge.releaseBiometricProof.mockResolvedValue(undefined);
+  bridge.password.mockReturnValue(commit.promise);
+
+  await manual.whenAuthorizationReady();
+  await manual.observeBiometricAvailability();
+  await manual.authenticateBiometricReset('Verify', 'Cancel');
+  const password = 'Synthetic willow apricot grove';
+  const submission = manual.resetPasswordWithBiometrics(password, password, true);
+  await expect(manual.resetPasswordWithBiometrics(password, password, true)).rejects.toMatchObject({ code: 'busy' });
+  expect(bridge.password).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ biometricProof: 'one-use-proof' }));
+  expect(bridge.releaseBiometricProof).not.toHaveBeenCalled();
+
+  commit.resolve(undefined);
+  await expect(submission).resolves.toBeUndefined();
+  expect(manual.credentialState()).toBe('configured');
+  expect(bridge.releaseBiometricProof).toHaveBeenCalledExactlyOnceWith({
+    namespace: 'notes', authorization: 'native-a', id: 'one-use-proof',
+  });
+});
 
 it('uses consecutive bounded chunks for preparation and releases the staged source', async () => {
   const { manual, snapshot } = setup({});

@@ -352,7 +352,10 @@ export class ManualBackupService {
     if (consent !== true || !proof || this.nativeAccess()?.authorization !== proof.authorization) {
       return Promise.reject(new DropboxSyncError('permission'));
     }
-    return this.updatePassword('reset', password, confirmation, undefined, proof.id).finally(() => this.dismissBiometricReset());
+    if (this.controller) return Promise.reject(new DropboxSyncError('busy'));
+    return this.updatePassword('reset', password, confirmation, undefined, proof.id).finally(() => {
+      if (this.pendingBiometric === proof) this.dismissBiometricReset();
+    });
   }
 
   prepare(): Promise<PreparedManualBackup> {
