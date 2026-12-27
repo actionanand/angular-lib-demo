@@ -18,6 +18,8 @@ npm install @ng-ar/dropbox-sync@22.3.0 @lucide/angular@^1.91.0 @capacitor/core@^
 | `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match your Capacitor version |
 | `io.github.actionanand.ar:dropbox-sync` | `1.6.0` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.0) |
 
+Zone.js is not required. Both zoneless and Zone.js hosts are compatible. The native Android bridge uses Maven Central; no separate manual installation of the AAR is required. The host must supply its own compatible Capacitor and Android configuration.
+
 Use `@ng-ar/dropbox-sync/headless` for providers, the cloud service and its
 contracts without importing panel code. Existing `DropboxSyncPanel` imports
 remain available. Use `@ng-ar/backup-ui` for the combined manual and cloud panel.
@@ -83,8 +85,8 @@ Android requires API 26 or newer and an Angular-supported WebView. The reference
 | `passwordProtection` | boolean | No | `false` | Require the backup password workflow. Use `true` for sensitive data |
 | `passwordPolicy` | `BackupPasswordPolicy` | No | Below | Browser creation policy. Native uses the host policy |
 | `compressionEnabled` | boolean | No | `true` | Compress new backups before optional encryption. Explicit `false` preserves uncompressed writes |
-| `maximumBytes` | positive integer | No | Browser 64 MiB, native no configured cap | Stored backup limit in bytes |
-| `maxDecodedBackupBytes` | positive integer | No | Browser 64 MiB, native adapter and format defaults | Decoded application payload limit in bytes |
+| `maximumBytes` | positive safe integer | No | Browser 64 MiB, native no configured cap | Browser 1–67,108,864 bytes; native host limits |
+| `maxDecodedBackupBytes` | positive safe integer | No | Browser 64 MiB, native adapter and format defaults | Browser 1–67,108,864 bytes; native adapter/format limits |
 | `retentionCount` | positive integer | No | Omitted (unlimited) | Android maximum retained backups when host policy permits. Keep it in sync with Maven `retentionCount` |
 | `retentionScope` | string | No | `owned-only` | Android `owned-only` or `managed-directory` |
 | `showAndroidSizeSettings` | boolean | No | `false` | Show preferences when native policy permits editing size |
@@ -99,8 +101,8 @@ To offer Android biometric reset, implement `DropboxBiometricResetHost` on the
 existing application and supply the dataset's current `BackupAuthorization`
 and an optional `BiometricResetPolicy`. Forward the app's existing preference
 through `updateEnabled()`. The native prompt binds its grant to the verified
-account and review. The existing password, file review and destructive
-confirmation remain required. [Native biometric reset](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/BIOMETRIC-RESET.md)
+account and review. The existing new-password/confirmation dialog, file review and explicit destructive
+confirmation remain required; the forgotten old password itself is not required for an authorized recovery reset. A valid native grant is single-use and expires; an unverified JavaScript flag cannot authorize a reset. [Native biometric reset](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/BIOMETRIC-RESET.md)
 
 For unlimited retention, omit `retentionCount` in Angular and set `retentionCount = null` in Maven. When the host permits preference edits, an empty retention field requests unlimited retention within the host policy.
 
@@ -157,6 +159,82 @@ For custom UI, `DropboxSyncService.activeOperation()` exposes the current state.
 | `translations` | `Partial<Record<SyncMessage, string>>` | No | Empty | Override individual strings |
 | `themeMode` | `SyncTheme` | No | Provider theme | `host`, `system`, `light`, `dark` |
 
+
+### Custom colors, spacing and typography
+
+Use the host's global stylesheet (or a scoped wrapper class) to set the inherited CSS custom properties. This works with Angular's default component style encapsulation; there is no need for `::ng-deep` or to edit the library's styles. Pass `[themeMode]="'light'"` or `[themeMode]="'dark'"` to choose the built-in fallback palette, then override tokens. With `system` the palette follows `prefers-color-scheme`. On the Dropbox panel, `host` uses `hostTheme()` if supplied, otherwise system mode; the manual panel's `host` mode follows the system fallback and inherited custom properties. A combined panel allows one explicit `themeMode` to override both.
+
+```html
+<div class="my-backup-theme" [class.dark]="darkMode()">
+  <ng-ar-dropbox-sync [themeMode]="darkMode() ? 'dark' : 'light'" />
+</div>
+```
+
+```css
+/* styles.scss: example brand palette shared by both panels */
+.my-backup-theme {
+  --ng-ar-ds-primary: #2458a6;
+  --ng-ar-ds-primary-hover: #19417c;
+  --ng-ar-ds-primary-contrast: #fff;
+  --ng-ar-ds-surface: #fff;
+  --ng-ar-ds-text: #172033;
+  --ng-ar-ds-muted: #4b586c;
+  --ng-ar-ds-border: #d7deea;
+  --ng-ar-ds-danger: #a32f38;
+  --ng-ar-ds-background: #f1f5fb;
+  --ng-ar-ds-secondary-surface: #e4edf9;
+  --ng-ar-ds-primary-soft: #d9e7fa;
+  --ng-ar-ds-radius: .9rem;
+  --ng-ar-ds-control-radius: .55rem;
+  --ng-ar-ds-space: 1rem;
+  --ng-ar-ds-shadow: 0 8px 24px #15274518;
+  --ng-ar-ds-font: system-ui, sans-serif;
+  --ng-ar-ds-dialog-width: 36rem;
+}
+.my-backup-theme.dark {
+  --ng-ar-ds-primary: #8bb9ff;
+  --ng-ar-ds-primary-hover: #b4d2ff;
+  --ng-ar-ds-primary-contrast: #101a2d;
+  --ng-ar-ds-surface: #182233;
+  --ng-ar-ds-text: #eef3ff;
+  --ng-ar-ds-muted: #b4c0d5;
+  --ng-ar-ds-border: #40516e;
+  --ng-ar-ds-danger: #ffb4b4;
+  --ng-ar-ds-background: #101928;
+  --ng-ar-ds-secondary-surface: #253349;
+  --ng-ar-ds-primary-soft: #314c74;
+  --ng-ar-ds-shadow: 0 8px 24px #0005;
+}
+```
+
+Toggle the wrapper's `dark` class together with the panel's dark mode (for example `[class.dark]="darkMode()"`). Here `darkMode` is the host's own boolean signal. For standalone Dropbox or Manual Backup panels substitute their selector. Use accessible foreground/background contrast and test light and dark modes.
+
+| Custom property (prefix `--ng-ar-ds-`) | Used by | Default/fallback |
+| --- | --- | --- |
+| `primary` | Both | Light #28684e; dark manual #79cba3, Dropbox #65b890 |
+| `primary-hover` | Both | Light #17523b; dark manual #a1ddb8, Dropbox #8fd0ae |
+| `primary-contrast` | Both | Light #fff; dark manual #15231b, Dropbox #10291e |
+| `surface` | Both | Light #fff; dark #17211c |
+| `text` | Both | Light #17251e; dark #edf4ef |
+| `muted` | Both | Light manual #56645d, Dropbox #5f6c65; dark manual #aebcb3, Dropbox #a3b1a9 |
+| `border` | Both | Light manual #dce4dc, Dropbox #dde3dd; dark manual #39483f, Dropbox #2e3d35 |
+| `danger` | Both | Light manual #9e3434, Dropbox #a94440; dark manual #ffa8a3, Dropbox #efaaa5 |
+| `radius` | Both | 1rem |
+| `control-radius` | Both | Manual .65rem; Dropbox .6rem (some surfaces .75rem) |
+| `space` | Both | Responsive .75–1.25rem |
+| `shadow` | Both | Theme-dependent built-in elevation |
+| `font` | Both | inherit |
+| `dialog-width` | Both | 33rem, bounded by viewport |
+| `background` | Dropbox | Light #f5f6f1; dark #101713 |
+| `secondary-surface` | Dropbox | Light #eef1eb; dark #1f2c25 |
+| `primary-soft` | Dropbox | Light #e2efe8; dark #203b2f |
+| `focus` | Dropbox | Primary color |
+| `control-border` | Dropbox | Muted color |
+| `control-height` | Dropbox | 2.75rem, minimum 44px |
+| `icon-size` | Dropbox | 1.125rem, maximum 24px |
+
+The manual panel also accepts `--ng-ar-ds-hover` and `--ng-ar-ds-contrast` as fallback aliases; prefer the shared primary tokens above. Native Android system dialogs and biometric prompts are controlled by Android, not these CSS values.
+
 ## Platform features
 
 | Feature | Browser | Capacitor Android |
@@ -180,3 +258,69 @@ Keep the existing adapter, namespace, backup naming and restore guards. Compress
 - If the panel cannot restore, verify the adapter's preview permissions, transaction guard and native host policy.
 - For browser deployment, verify HTTPS, Web Locks, redirect configuration and the scopes on the Dropbox registration.
 - See the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/dc679841ddb7f1ea7ae8d7c495f2e7543c31073e/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md), [native operation lifecycle](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/BACKGROUND-OPERATIONS.md) and [manual-backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/MANUAL-BACKUPS.md).
+
+## Complete adapter and headless usage
+
+See the [complete notes adapter](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-core/README.md#example-data-adapter); import `DropboxDataAdapter` from this package instead of installing Backup Core separately. Replace the sample's in-memory update with your own database transaction and host authorization.
+
+```ts
+import { inject } from '@angular/core';
+import { DropboxSyncService, type BackupEntry } from '@ng-ar/dropbox-sync/headless';
+
+export class CloudBackupActions {
+  readonly sync = inject(DropboxSyncService);
+
+  connect() { return this.sync.connect(); }
+  backupNow() { return this.sync.syncNow(); }
+  createSeparateBackup() { return this.sync.createBackup(); }
+  review(file: BackupEntry, historicalPassword?: string) {
+    return this.sync.previewRestore(file, historicalPassword);
+  }
+  // Invoke only after displaying the review and obtaining explicit user approval.
+  confirmReplace() { return this.sync.restore('replace'); }
+}
+```
+
+Register `provideDropboxSync` in the same provider scope. On a browser encrypted configuration, use `setBrowserSessionPassword(password, confirmation)` for a new empty directory, or supply the needed historical password to review an encrypted backup. Android uses native create/unlock and the Maven credential vault. Keep history-password retries scoped to the selected restore. Do not force a replacement or silently bypass reviews.
+
+| API | Usage |
+| --- | --- |
+| `connect()`, `refresh()`, `disconnect()` | Connect, refresh verified history, disconnect |
+| `account()`, `session()`, `history()`, `historyStale()` | Verified current connection and history |
+| `syncNow(password?, confirmation?, owner?)`, `createBackup(...)` | Sync or create separate backup |
+| `runAndroidBackup(force = false, owner?)` | Typed native backup outcome |
+| `previewRestore(file, password?, current = false, owner?)` | Preview historical/current backup |
+| `restoreReview()`, `restoreFile()`, `dismissRestore(owner?)` | Inspect or dismiss review |
+| `restore(mode, owner?)` | Apply replace/merge only following user review and consent |
+| `reviewKeepLocal(file, owner?)`, `keepLocal(file, password?, confirmation?, owner?)` | Review and create a separate backup when keeping local data |
+| `rotatePassword(old, next, confirmation, owner?)` | Verify existing head; rotate via supported platform |
+| `setBrowserSessionPassword(password, confirmation, owner?)` | Browser session credential |
+| `setAndroidBackupPassword(action, password, confirmation?, owner?)` | Native action create/unlock |
+| `validateAndroidBackupPassword(password, owner?)` | Native policy verification |
+| `setAndroidSchedule(schedule, owner?)` | Native schedule |
+| `activeOperation()`, `transferProgress()`, `operation()` | Operation/progress signals |
+| `cancel()`, `cancelOperation(id)`, `minimizeOperation(id, minimized)` | Local waiter or exact native operation control |
+| `unconsumedRestoreOperationIds()`, `consumeNativeRestoreReport(id)` | Detached restore report ownership |
+| `androidNotifications(action = 'status')` | Status, request or settings (Android only) |
+| `setHostAccess(allowed)` | Retire application access; native revocation remains the host's responsibility |
+| `observeAndroidBiometricReset(ticket, update, owner)`, `authenticateAndroidBiometricReset(ticket, requestId, title, cancel, owner)` | Observe and obtain native reset authorization for a verified reset review |
+
+Methods that accept an optional owner AbortSignal should be bound to the originating UI lifetime. Native irreversible actions still require native policy and fresh user consent. Use the ready-made panel for the complete destructive reset and credential UI.
+
+### Advanced provider options
+
+`provideDropboxSync(config, transport?, options?)` accepts a configuration object or a factory, an optional custom transport object or factory (default: native or browser transport based on runtime), and `{ memoryJournal?: boolean }` (default false; effective only with a custom transport). The mock transport is intended for isolated tests and demos. Do not use an in-memory test journal for a live account. `provideNativeDropboxSync(config)` accepts a native-only object or factory with `nativeOnly: true`, and does not require the web adapter.
+
+For protected hosts start closed by providing the shared `INITIAL_BACKUP_HOST_ACCESS` before service construction, or use combined Backup UI with `initialHostAccess: false`. Angular access changes are not a substitute for native authorization or atomic store checks.
+
+### Optional reusable password components
+
+`BackupPasswordField` (`ng-ar-backup-password-field`) exposes required `label`, `value` and `visibilityLabel` inputs, optional `visible` (false) and `autocomplete` (current-password or new-password, default current-password), and `changed` (string) / `visibility` (void) outputs.
+
+`BackupPasswordRules` (`ng-ar-backup-password-rules`) accepts required `metLabel` and `rules` (readonly array of { label: string, passed: boolean }). It renders dynamic indicators only, not authentication or native authorization.
+
+### Migration and operational troubleshooting
+
+For apps upgrading from 22.0.x or later, keep namespace, remote folder, prefix, extension, data adapter/revision guard and app registration. Upgrade the native host to Maven 1.6.0 and sync Capacitor. Review the compression default (true) and preserve existing credential/protection and retention choices. For large receipt data, use the native file adapter for Dropbox; manual file transfer is separately opt-in in Manual Backup. The 64 MiB browser/legacy limit is a ceiling, not a guaranteed allocation on low-memory devices.
+
+When a peer dependency warning appears, match the versions in the installation table; do not install Zone.js to resolve a missing peer. A protected app must restore authorization only after its native host approves access. For expired/revoked biometric proof start a new prompt and review; never retry a destructive action using stale consent. See the [combined Backup UI guide](https://www.npmjs.com/package/@ng-ar/backup-ui) and [Maven 1.6.0 host integration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-MAVEN-160-INTEGRATION.md).

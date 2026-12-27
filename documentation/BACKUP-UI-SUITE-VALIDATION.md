@@ -1,5 +1,7 @@
 # Backup UI suite 22.3.0 validation
 
+> **npm README refresh:** The four package READMEs have been expanded without changing package versions or runtime code. The checksums and candidate binaries in the validation records below describe the previously verified archives from `b52c2def7bd182777e931b242c53df02b8a2ceec`, not archives containing these new README bytes. Before publication, repack all four libraries, verify each embedded `package/README.md` against its current source, replace the release-candidate archives and regenerate and verify the SHA-256 manifest. Physical-device and live-service gates remain open.
+
 ## Release-boundary follow-up
 
 Starting commit `0de97bb8cdbe6b1777937081ca69c6516739c699`. The targeted

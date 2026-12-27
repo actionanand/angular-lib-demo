@@ -5,6 +5,8 @@ The library prepares one file for repeated save or share attempts and uses a
 review ticket for explicit transactional restore. It works without a Dropbox
 account or App Key.
 
+## Installation
+
 ```sh
 npm install @ng-ar/manual-backup@22.3.0 @capacitor/core@^8
 ```
@@ -12,28 +14,66 @@ npm install @ng-ar/manual-backup@22.3.0 @capacitor/core@^8
 Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.0` installs as a
 dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 
+| Dependency | Supported version | How installed |
+| --- | --- | --- |
+| `@angular/core`, `@angular/common` | `^22.0.0` | Peer dependencies supplied by the Angular app |
+| `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
+| `@capacitor/android`, `@capacitor/cli` | Matching Capacitor 8.x | Install for native Android only |
+| `tslib` | `^2.3.0` | Automatic dependency |
+| `@ng-ar/backup-core` | `22.3.0` | Automatic dependency |
+| AR Dropbox Sync Maven | `1.6.0` | Automatically resolved by the Android plugin from Maven Central |
+| Zone.js | — | Not required; zoneless and Zone.js host apps supported |
+
+No Dropbox App Key or Lucide dependency is required by the headless Manual Backup package. For the optional ready-made UI, install Backup UI with its documented peers.
+
+## Provider and host adapter
+
 ```ts
 import { provideManualBackup } from '@ng-ar/manual-backup';
-import { adapter } from './backup-adapter';
+import { notesAdapter } from './notes-adapter';
 
 export const backupProviders = provideManualBackup({
-  appName: 'Notes', namespace: 'notes', adapter,
+  appName: 'Notes', namespace: 'notes', adapter: notesAdapter,
 });
 ```
 
+Use `notesAdapter` from the [host adapter example](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-core/README.md#example-data-adapter); import its type from this package instead of adding a direct Backup Core dependency. Spread `backupProviders` into the Angular application or owning route providers. Inject `ManualBackupService` from the same provider scope for a custom UI.
+
+## Configuration
+
 | Property | Type | Required | Default | Supported values | Purpose |
 | --- | --- | --- | --- | --- | --- |
-| `appName`, `namespace` | string | Yes | — | Display name and stable namespace | Name the application and dataset |
+| `appName` | string | Yes | — | Display name | Name the application |
+| `namespace` | string | Yes | — | 1–64 letters, digits, underscores or hyphens | Stable dataset and credential scope |
 | `adapter` | `BackupDataAdapter` | Yes | — | Host adapter | Snapshot, validation and revision-guarded restore |
-| `prefix`, `extension` | string | No | `Backup`, `ards` | Safe filename parts | Set output naming |
-| `filename` | `(date: Date) => string` | No | Timestamped filename | Safe filename | Override output naming |
+| `prefix` | string | No | `Backup` | Letters, digits, underscores, hyphens | Filename prefix |
+| `extension` | string | No | `ards` | 1–16 letters/digits; optional leading dot is removed | Filename extension |
+| `filename` | `(date: Date) => string` | No | Prefix + ISO UTC timestamp (colons/dots replaced by hyphens) + extension | Nonempty, at most 180 characters; no slashes, control characters or dot-only filename | Override output naming |
 | `passwordProtection`, `compressionEnabled` | boolean | No | `true`, `true` | `true`, `false` | Control future writes |
 | `passwordPolicy` | `BackupPasswordPolicy` | No | 12–1024 characters and weak-term checking | Length and optional character rules | Set password requirements |
 | `maximumBytes`, `maxDecodedBackupBytes` | positive integer | No | 64 MiB each | 1 byte through 64 MiB | Bound stored and decoded bytes in the browser and legacy Android transport |
 | `nativeFiles` | `{ maximumBytes?: number; maxDecodedBackupBytes?: number }` | No | Omitted | 256 MiB each when enabled, configurable through 1 GiB | Enable the Android file API with separate stored and decoded limits |
-| `legacyExtensions`, `legacyDecode` | string array, decoder callback | No | Omitted | Host-supported formats | Recognize and validate legacy files |
+| `legacyExtensions` | readonly string[] | No | Omitted | Case-insensitive extension names, optional leading dot | Recognize host legacy files |
+| `legacyDecode` | `(file: File, password: string \| undefined, signal: AbortSignal) => Promise<Blob \| undefined>` | No | Omitted | Return decoded payload or undefined to fall back to built-in decoder | Validate host legacy formats |
 | `saveEnabled`, `shareEnabled` | boolean | No | `true`, `true` | `true`, `false` | Enable supported save and share actions |
 | `datasetBusy` | `() => boolean` | No | Omitted | Host callback | Coordinate ownership with another backup engine |
+
+## Password policy
+
+| Property | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `minimumLength` | integer | 12 | Minimum Unicode code points |
+| `maximumLength` | integer | 1024 | Maximum Unicode code points |
+| `requireUppercase` | boolean | false | Require an uppercase letter |
+| `requireLowercase` | boolean | false | Require a lowercase letter |
+| `requireNumber` | boolean | false | Require a number |
+| `requireSpecialCharacter` | boolean | false | Require a Unicode punctuation or symbol |
+| `rejectWeakPasswords` | boolean | true | Reject common weak substrings and configured terms |
+| `weakTerms` | readonly string[] | Empty | Extra case-insensitive substrings to reject |
+
+Use sensible positive lengths with minimum no greater than maximum. The browser policy counts Unicode code points and rejects unpaired surrogates. Its default weak terms include `password`, `123456789` and `qwerty`. The native Maven policy can enforce additional requirements; validate native passwords using the native API rather than treating browser validation as authorization.
+
+## Operations and custom UI
 
 `prepare()` returns an operation-owned file ID. Reuse it for `save(id)` and
 `share(id)`. `preview(file)` validates the decoded data and returns a review ID.
@@ -48,7 +88,7 @@ Revoke it at the native host lock or dataset replacement boundary. Applications
 using `ManualBackupHost` alone retain generation checks and legacy credential
 commit behavior. Set Capacitor `loggingBehavior` to `none` and run
 `npx cap sync android`. The plugin uses the Maven Keystore-backed manual vault,
-Android document intents and a private file provider. Native iOS is unsupported.
+Android document intents and a private file provider. Native iOS is unsupported. Use a compatible Kotlin toolchain (the reference build uses Kotlin 2.4.20, AGP 9.3.1, Gradle 9.5.0 and compile SDK 36; the native library requires Kotlin 2.4 metadata support). Check a minified R8 build with the actual host toolchain.
 
 ```kt
 class NotesApplication : Application(), CoordinatedManualBackupHost {
@@ -91,3 +131,89 @@ acceptance. A cancelled provider read cannot yield a restore ticket, though a
 provider may keep its read blocked until it returns. An admitted write can
 finish after the WebView is destroyed. Successful save means the output stream
 closed successfully. Share means the system share sheet opened.
+
+### Headless save, share and restore
+
+```ts
+import { inject } from '@angular/core';
+import { ManualBackupService } from '@ng-ar/manual-backup';
+
+// In an Angular component or service with the provider in scope:
+export class NotesBackupActions {
+  readonly backup = inject(ManualBackupService);
+
+  async createPassword(password: string, confirmation: string) {
+    await this.backup.whenAuthorizationReady();
+    await this.backup.setPassword(password, confirmation);
+  }
+
+  async prepareAndSave() {
+    await this.backup.whenAuthorizationReady();
+    const prepared = await this.backup.prepare();
+    try {
+      return await this.backup.save(prepared.id);
+    } finally {
+      this.backup.discardPrepared(prepared.id);
+    }
+  }
+
+  async reviewFile(file: File, password?: string) {
+    return this.backup.preview(file, password);
+  }
+
+  // Invoke only after displaying the review and obtaining explicit consent.
+  async confirmReplacement(reviewId: string) {
+    await this.backup.restore(reviewId, 'replace', true);
+  }
+}
+```
+
+For Android pickers use `await backup.pickNativeBackup()`. The selection may be a browser-compatible File or an opaque native selection, or undefined on cancellation. Pass it directly to `preview()`. Do not convert native handles to full Base64, or call the byte-only `pickNativeFile()` for large payloads. Release an unused native selection with `releaseNativeSelection(selection)` and dismiss a retired review. For web, read the selected File from an ordinary file input. Show the review summary/details and only enable allowed modes. If the saved password is wrong, prompt for the historical password and use `retryPreview(password)`; it does not replace the saved credential.
+
+| API | Result / purpose |
+| --- | --- |
+| `refreshPasswordState()`, `credentialState()` | `not-configured`, `configured` or `unavailable` |
+| `validatePassword(value)` | Browser policy failures; native validation is authoritative |
+| `setPassword(password, confirmation)` | Create credential |
+| `changePassword(current, password, confirmation)` | Change using current password |
+| `resetPassword(password, confirmation, true)` | Explicit reset; affects future backups |
+| `prepare()`, `prepared()` | Prepared metadata: id, filename, size, encrypted, compressed |
+| `save(id)`, `share(id)`, `canShare()` | Reuse prepared file, check availability before share |
+| `discardPrepared(id?)` | Release an unused preparation; omitted ID releases current one |
+| `pickNativeBackup()`, `pickNativeFile()` | Native selection; the latter is the legacy byte path |
+| `releaseNativeSelection(selection)` | Release an unused opaque file selection |
+| `preview(file, password?)`, `retryPreview(password)` | Review metadata and id, no data replacement |
+| `review()`, `dismissRestore(id?)` | Current review / retire review and associated selection |
+| `restore(id, mode, true)` | Guarded `replace` or `merge` after consent |
+| `restoreResult()`, `acknowledgeRestore(id)` | Observe and clear the operation's result |
+| `operation()`, `cancelOperation(id)` | Current operation; request cancellation by exact ID |
+| `transferProgress()`, `saveProgress()` | Bytes/total and document write stage |
+| `setHostAccess(allowed)`, `hostAccess()` | Retire or grant service access in coordination with the native host |
+| `authorizationStatus()`, `authorizationReady()`, `whenAuthorizationReady()`, `retryNativeAuthorization()` | Query, await and retry the current binding |
+| `biometricAvailability()`, `observeBiometricAvailability()`, `stopBiometricAvailability()` | Native policy state (HIDDEN, DISABLED, UNAVAILABLE, BUSY, AVAILABLE) and lifecycle |
+| `authenticateBiometricReset(title, cancel)`, `dismissBiometricReset()` | Obtain/release opaque native proof for the current request |
+| `resetPasswordWithBiometrics(password, confirmation, true)` | Single-use native authorization; a rejected proof cannot change credentials |
+
+Save/share returns `saved`, `download-started`, `share-opened` or `cancelled`. A download or share handoff is not proof the recipient saved a file. On cancellation or route close, retire unused IDs. After the restore enters the host adapter, the transaction is noncancellable by the UI.
+
+For standalone protected hosts, arrange access before service construction (use the shared `INITIAL_BACKUP_HOST_ACCESS` token from Backup Core if required as a direct dependency), or use `provideBackup({ initialHostAccess: false, ... })`. On native lock, revoke the host's real authorization first and then notify the Angular service. Never treat JS access state as proof of authentication.
+
+## Optional panel, localization and custom theme
+
+This package is headless, so there are no component inputs or CSS tokens here. For a ready-made manual-only panel, use `@ng-ar/backup-ui` and omit Dropbox configuration; see its [configuration and custom-theme reference](https://github.com/actionanand/angular-lib-demo/tree/main/projects/backup-ui). Alternatively mount `ManualBackupPanel` from Backup UI with the standalone provider. The panel supports English, Tamil and Sanskrit; `themeMode` accepts host/system/light/dark and custom CSS variables. A manual-only Android host does not need cloud setup, notification permissions or the Dropbox bridge allowlist entry.
+
+## Troubleshooting
+
+- `password-required` or `wrong-password`: configure a password for future backups or retry the selected historical file; never overwrite the original credential for a one-off retry.
+- `too-large`: check stored and decoded caps independently, enable `nativeFiles` for large Android receipts and leave adequate cache space.
+- `local-changed` or `conflict`: discard the outdated review and request a fresh preview.
+- `permission` or unavailable authorization: check native host registration and current generation; retry the binding only after the host authorizes it.
+- `ManualBackupStorageError` codes: `document-permission`, `file-missing`, `storage`. Check the provider and allow the user to reselect or choose another destination. Do not automatically replace user files.
+- If native plugin discovery fails, add `@ng-ar/manual-backup` to the existing Capacitor `includePlugins` array when using an allowlist and run `npx cap sync android`. Do not remove other plugins.
+
+## Further reading
+
+- [Backup Suite guide and adapter example](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE.md)
+- [Maven 1.6.0 host integration, biometric policy and CardNest migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-MAVEN-160-INTEGRATION.md)
+- [Native library](https://github.com/actionanand/ar-dropbox-sync/tree/1.6.0)
+- [Live Angular demo](https://actionanand.github.io/angular-lib-demo/)
