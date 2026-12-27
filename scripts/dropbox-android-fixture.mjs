@@ -112,7 +112,24 @@ if (manualSuite) {
   copyFileSync(join(fixture, 'ManualSuiteFixture.kt'), join(root, app, 'ManualSuiteFixture.kt'));
   copyFileSync(join(fixture, 'ManualFileBenchmark.kt'), join(root, app, 'ManualFileBenchmark.kt'));
   edit(`${app}/PersistentFixture.kt`, source => source.replace('registerPlugin(FixtureControls::class.java)',
-    'registerPlugin(FixtureControls::class.java)\n        registerPlugin(ManualSuiteFixture::class.java)'));
+    'registerPlugin(FixtureControls::class.java)\n        registerPlugin(ManualSuiteFixture::class.java)')
+    .replace('if (intent.getBooleanExtra("large_file", false)) {', `if (intent.getBooleanExtra("manual_benchmark", false)) {
+            Log.i("BackupManualBenchmark", "start")
+            lifecycleScope.launch {
+                try {
+                    val samples = withContext(Dispatchers.IO) { manualFileBenchmark(applicationContext) }
+                    for (index in 0 until samples.length()) Log.i("BackupManualBenchmark", samples.getJSONObject(index).toString())
+                    Log.i("BackupManualBenchmark", "pass")
+                    result.text = "MANUAL_BENCHMARK_PASS"
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (error: Exception) {
+                    Log.i("BackupManualBenchmark", "failed type=\${error.javaClass.simpleName}")
+                    result.text = "MANUAL_BENCHMARK_FAIL"
+                }
+            }
+            return
+        }
+        if (intent.getBooleanExtra("large_file", false)) {`));
 }
 unlinkSync(join(root, 'android/app/src/main/java/io/ngar/dropboxfixture/MainActivity.java'));
 run(process.execPath, [cli, 'sync', 'android']);
