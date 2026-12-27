@@ -28,7 +28,7 @@ backup-ui ──► dropbox-sync ──► backup-core
 
 ## Install and migrate
 
-1. Install `@ng-ar/backup-ui`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively.
+1. Install `@ng-ar/backup-ui@22.3.0`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively at 22.3.0.
 2. Register `provideBackup({ appName, adapter, namespace })`. Add `dropbox` to enable cloud sync, or set `manual: false` to run cloud-only.
 3. Import `BackupRestorePanel` in a standalone component and render `<ng-ar-backup-restore />`. Pass `language`, `fallbackLanguage`, `themeMode` or translation overrides when the host provides these preferences.
 

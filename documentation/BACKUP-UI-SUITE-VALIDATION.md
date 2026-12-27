@@ -1,189 +1,264 @@
-# Backup UI suite validation for Maven 1.6.0
+# Backup UI suite 22.3.0 validation
 
-Reviewed baseline `36f622e124d42be65f49979dcacc10bf558550d6` on
-`feature/backup-ui-suite`. Package source commit
-`af8a5cad6d8ebec105fd9dd03e7afae09098ebd7` and checksum/benchmark fixture
-commit `6df54c5d30383507dcf4677ea7e4840034242a17`. The final hosted fixture source is `caabbe61b592665722eb655735233e4200bf5bf5`.
+The reviewed starting commit was `9a830dada320c87433716a54856061c992ce6b2a`
+on `feature/backup-ui-suite`. The release source and hosted fixture commit is
+`4070a3d34312a9e728cdc8e4ed0921149d1f166e`. The enrolled fixture setup was
+subsequently corrected in `8b27cf82f4ac2834d4cee384c8e54b35c2be3526`, which
+changes only a fixture excluded from the npm packages. The cumulative diff starts at
+`36f622e124d42be65f49979dcacc10bf558550d6`.
 
-## Candidate archives
+## Changes
 
-The candidate versions are Backup Core 22.0.0, Manual Backup 22.0.0, Dropbox
-Sync 22.3.0 and Backup UI 22.0.0. The official npm registry returned 404 for
-each exact version before the work. The archives are in
-`dist/backup-maven160/release/packages`. The LF-terminated
-[SHA-256 manifest](BACKUP-UI-SUITE-SHA256SUMS) identifies all four archives.
+- All four suite packages use 22.3.0. Backup UI installs the three engines
+  transitively at exact 22.3.0 versions. The test consumer verifies one copy
+  of each in the lockfile. Angular 22.0.0 remains the minimum compilation and
+  consumer version. Node, Angular and Capacitor workspace dependency pins
+  and the root lockfile are unchanged.
+- Two Vitest screenshots used relative `dist/` paths from a library spec.
+  Removed those writes. The browser review keeps its screenshots in the
+  directory supplied by the caller. The full regression suite left no
+  `projects/dropbox-sync/src/lib/dist/` directory.
+- The Manual Backup bridge leases its private workspace while its process can
+  access it. Cold startup reclaims abandoned staging, while live instances,
+  selected originals and completed export grants are preserved. The native
+  test kills a distinct process holding a lease, checks it is preserved while
+  active, and checks reclamation after termination. The APK fixture also seeds
+  an interrupted stage and tries its previous handle after cold restart.
+- The legacy Android byte bridge checks known large Base64 allocations against
+  available Java heap before allocating. Its configured 64 MiB ceiling is
+  unchanged. This check cannot predict the device's peak WebView use or all the
+  allocations inside legacy decompression. Normal compatibility uses an 8 MiB
+  native dataset and the packed app also exercises an ordinary legacy backup and
+  restores a browser-produced encrypted backup.
+- The near-64 MiB legacy stress case is opt-in and has its own exit status.
+  The API 26 headless step runs independently of the API 35 result. Debug and
+  minified APKs run through both headless variants. API 35 still covers the
+  WebView, WorkManager, process recreation and Android DocumentsUI.
+- A duplicate Manual Backup biometric submission previously retired the proof
+  used by the in-flight submission. A busy request now exits without touching
+  that proof. The active submission releases only its own proof. The handset's
+  native authorization and revocation checks still apply.
 
-The Angular minimum compiler was 22.0.0 with Partial-Ivy. The inventory check
-compared each packaged README and checked the two Android manifests, consumer
-rules and Maven 1.6.0 dependencies. Fixtures and tests are excluded. npm
-resolved the three engine packages transitively with Backup UI as the consuming
-application's only direct suite dependency. Capacitor discovered both plugins
-once in the packed consumer.
+## Candidate archives and local validation
 
-## Executed checks
+All four exact version endpoints returned HTTP 404 on the official npm
+registry. The candidates are in `dist/backup-maven160/release/packages`. The
+[SHA-256 manifest](BACKUP-UI-SUITE-SHA256SUMS) identifies the exact tarballs.
+All four checks passed. The previous candidates were retained separately
+under `dist/backup-maven160/release/previous-candidates`.
 
 | Check | Result |
 | --- | --- |
-| Production libraries and demo | All production library builds and the demo production build passed in WSL2 |
-| Angular unit and browser suite | 172 tests passed across 28 files |
-| npm production audit | Zero production vulnerabilities |
-| Packed Angular 22.0.0 zoneless | Real browser workflow and nine axe scans passed with zero violations |
-| Packed Angular 22.3.3 with Zone.js | Real browser workflow and nine axe scans passed with zero violations |
-| Native JVM lifecycle and staging | The six existing document checks and the new bounded file staging checks passed |
-| Maven binary identity | Decompiled the published AAR with javap and checked the tagged source. Verified the published AAR and both original JARs on the packed consumer debug/release classpaths, plus the original AAR on both bridge compile classpaths |
-| Local exact Gradle fixtures | Both final packed APKs built successfully. R8 ran on the release fixture. The APK manifests declare API 26 minimum and SDK 36 target. Both APKs and their checksum manifest are stored alongside the validation logs |
-| Hosted API 35 | Both final matrix jobs completed the debug and minified synthetic paths, including file-backed manual restore, process restart and WorkManager. The extended job remained red because its separate legacy memory probe ran out of memory |
-| Hosted API 26 | Headless backup, unchanged sync, preview and restore passed with 135,307,605 stored bytes in the package source workflow. The final extended job did not enter its API 26 step after the legacy probe failure. The packaged production sources were the same |
-| System document save and picker on 1.6.0 | Hosted API 35 debug saved exact bytes through Android DocumentsUI, rejected cancellation after provider close, retired a cancelled chooser, and reopened, decoded and read back the exact file |
-| Enrolled-emulator biometric reset | Unverified. The synthetic APK coverage is independent of enrolled Android biometric authentication |
+| WSL2 production build | All 13 libraries and the production demo built with Node 24.16.0 and npm 11.13.0 |
+| Angular browser regression | All 173 passed across 28 files in both WSL2 and hosted CI on the final source. All 18 Manual Backup tests passed, including the new duplicate-submission regression |
+| npm audit | Zero vulnerabilities in both full and production-only audits |
+| Packed Angular 22.0.0 zoneless | Independent AOT production build, real browser round trip and nine axe scans passed with zero violations |
+| Packed Angular 22.3.3 with Zone.js | Independent AOT production build, real browser round trip and nine axe scans passed with zero violations |
+| Packed Capacitor discovery | Both plugins discovered once after syncing a consumer with only Backup UI as its suite dependency |
+| Node 22 compatibility smoke | Final exact archive installation and Capacitor discovery passed with Node 22.23.1 and npm 10.9.8 |
+| Native JVM lifecycle | All six document lifecycle checks, staged-file checks and the separate-process lease tests passed |
+| Pack and source review | Partial-Ivy at Angular 22.0.0. Packed README matches sources, both bridges declare Maven 1.6.0, and public exports resolve in the independent app. Fixtures are excluded |
+| Device testing | See hosted jobs and open gates below |
 
-Check the [base integration workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/51999266462)
-and [package source workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/52073904442).
-The baseline's debug and release builds reached `:app:verifyBackupMaven`.
-The failure was ambiguous AGP secondary artifacts for the local Capacitor
-library. Artifact views now filter to external modules and request the
-original archive type. The older packed browser run failed the eye-toggle geometry assertion. The grid overlay positions the control, and the hosted browser passed after the assertion measured both rectangles in a single layout frame with the original bounds.
+Both shipped bridges use Maven Central exclusively. The Central AAR and
+companion JARs were downloaded independently and hashed. The packed consumer
+Gradle check validates the original archives on debug, release and bridge
+compile classpaths.
 
-The initial local Gradle cache had missing immutable files after prior disk
-cleanup. A fresh cache reused the installed Gradle distribution, JDK and SDK.
-One retry corrected PowerShell argument quoting. An intermediate Angular
-validation used an earlier test mock signature and failed test compilation.
-The final candidate uses typed bridge mock options. The local API 35 boot
-attempt stopped before Android started because the retained image is missing
-`kernel-ranchu`. No replacement local image or AVD was created.
-A later hosted attempt reached Maven Central's HTTP 429 response before the
-independent build. Subsequent jobs run serially and can retry the same fixture
-once for that response. The first benchmark attempt also exposed the emulator
-action's line-by-line execution of a folded YAML command. The final workflow
-launches a checked-in shell script as a single command. The next trial completed both API 35 smoke runs. It reached Android DocumentsUI but timed out finding its Save control. The original benchmark emitted its start marker and exceeded 420 seconds without returning samples. The retry uses the platform Save resource ID, preserves chooser diagnostics, separates the file and byte-array probes into distinct processes, and emits completed measurements immediately.
+| Artifact | Maven Central SHA-256 | JitPack SHA-256 |
+| --- | --- | --- |
+| `dropbox-sync-1.6.0.aar` | `edb770bb83f07617e7502425f8af413305f4991a925af27ba3c1d0cebb17f2f7` | Same |
+| `sync-core-1.6.0.jar` | `88d2884670f718c32980ff3548ab1a590a9eeb073ab549aabbb649f93612b67d` | `93f273a12d8c351c6e60c7ecd85cf30d474916ea16e6afe12b7775ee057d36c5` |
+| `sync-crypto-1.6.0.jar` | `3911dc784fb2b48b9fbc58464b11777eb2cb653b1d3cb7341afc357322065860` | `f9d1215dcb6f8a14082eabe0f0187c8803eddee95e90cf73b6a00224608777c0` |
 
-The final workflow passed the packed Angular and JVM jobs. The API 35 repeat also passed. The extended API 35 job passed backup, restore, WorkManager and DocumentsUI before its legacy memory probe failed. This report records the already-tested source and does not trigger another fixture run. [Final GitHub Actions run](https://github.com/actionanand/angular-lib-demo/actions/runs/52077272062)
+All three JitPack URLs responded successfully. The JitPack build reports the
+1.6.0 tag at `de86a32ec81f2a5dfe7041e123c495f96a5cf98d`. Its POM declares JitPack
+companion coordinates. The JARs contain the same class names, and inspection
+found different module-mangled Kotlin internal method names. The candidate
+uses the verified Central dependency graph. No reference to those mangled
+Core or Crypto symbols was present in the shared AAR's class files. A JitPack
+standalone JVM smoke test compressed and encrypted synthetic data with Central
+and restored it with JitPack, then repeated in the opposite direction. Both
+restores returned content hash
+`16bf157c52ceaac47323cb2831a3a0b973ae699a75d9a476ae815936b10c0e26`.
+The Android fixture uses Central. JitPack Android app runtime validation remains pending.
+[Maven Central AAR](https://repo.maven.apache.org/maven2/io/github/actionanand/ar/dropbox-sync/1.6.0/dropbox-sync-1.6.0.aar) ·
+[JitPack build](https://jitpack.io/api/builds/com.github.actionanand/ar-dropbox-sync/1.6.0) ·
+[JitPack POM](https://jitpack.io/com/github/actionanand/ar-dropbox-sync/dropbox-sync/1.6.0/dropbox-sync-1.6.0.pom)
 
-## Synthetic manual size probe
+## Hosted Android and larger backups
 
-The fixture generates 10,000 transaction records spanning synthetic accounts,
-wallets and categories, with generated JPEG receipt attachments. It targets
-approximately 64, 129 and 192 MiB. It records encrypted stored sizes with
-compression on and off, SHA-256 equality, encode/decode duration, sampled Java
-heap and process PSS, and sizes of the visible staging/output files. The
-legacy comparison uses the compressed byte-array path near its 64 MiB cap.
-File-backed native measurement cannot establish a WebView or system-wide
-peak. Temporary sizes are measured at defined checkpoints.
+The [push workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/52085740676)
+and [manual workflow with enrolled biometrics and large WebView datasets](https://github.com/actionanand/angular-lib-demo/actions/runs/52085767415)
+target the same source commit. Three earlier runs were cancelled when review
+found that the fixture registered the Dropbox biometric policy under the
+review-only namespace. The real reset runs in the persistent fixture namespace.
+The [preceding workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/52084939931)
+uses the corrected namespace and predates the Manual Backup biometric race fix.
+Its API 35 debug/minified fixture and API 26 debug/minified headless checks passed.
+Both API 26 runs stored 135,307,605 verified bytes. That emulator image reported
+no WebView provider installed. API 26 is qualified here for the native headless
+path. A supported WebView on an API 26 device is a separate validation gate.
 
-The headless API 35 benchmark returned six matching file round trips. The legacy byte-array probe ran in a fresh process and reported `OutOfMemoryError` on the approximately 64 MiB dataset. It did not return a size or heap sample. [Hosted benchmark results](https://github.com/actionanand/angular-lib-demo/actions/runs/52077272062/job/161025459330)
+All mandatory jobs in the [final push workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/52085740676)
+passed. Both API 35 trials ran debug and R8 smoke tests, process-death staging
+recovery and WorkManager. The [first trial](https://github.com/actionanand/angular-lib-demo/actions/runs/52085740676/job/161052652727)
+also verified provider save/read and exact cancellation. The API 26 debug and
+minified headless probes each passed with 135,307,605 stored bytes and confirmed
+the absence of a WebView provider on that image. The file benchmark returned
+six matching hashes. The ordinary legacy smoke backed up 8,332,193 bytes into
+5,446,065 bytes and restored the same hash. Preparation and restore took
+1,928 ms and 1,804 ms respectively. It sampled 46,607,664 bytes of Java heap and
+99,312 KiB app PSS. The optional near-ceiling legacy test did not run.
 
-| Dataset | Compression | Stored bytes | Stored / original | Encode / decode (ms) | Java heap (MiB) | Process PSS (KiB) | Retained files at sample (bytes) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64 MiB | On | 49,101,587 | 73.17% | 5,917 / 2,334 | 6.44 | 60,304 | 232,417,500 |
-| 64 MiB | Off | 67,108,248 | 100.00% | 4,522 / 2,118 | 21.32 | 73,460 | 268,430,822 |
-| 129 MiB | On | 99,703,854 | 73.73% | 7,519 / 2,606 | 6.44 | 60,536 | 469,861,550 |
-| 129 MiB | Off | 135,229,046 | 100.00% | 5,103 / 2,284 | 8.18 | 61,388 | 540,911,934 |
-| 192 MiB | On | 148,770,564 | 73.91% | 9,468 / 2,894 | 6.44 | 60,445 | 700,115,182 |
-| 192 MiB | Off | 201,290,160 | 100.00% | 5,527 / 2,406 | 16.20 | 68,457 | 805,154,374 |
+The manual benchmark runs the packed Angular service and Capacitor plugin in
+the Android WebView. It prepares an encrypted backup, saves and selects it
+through DocumentsUI, previews it and commits a revision-checked replacement.
+Each dataset includes synthetic records, wallets, categories, settings and JPEG
+receipts. It runs each size with compression on and off. The fixture compares
+streamed original and restored SHA-256 hashes, checks the published byte length
+and reports cleanup. Time excludes user interface wait from prepare and
+restore metrics. App PSS, Java heap, private files and renderer RSS are
+checkpoint samples. JavaScript heap is sampled during polling where Chromium
+exposes it. Whole-operation memory and temporary disk peaks remain unmeasured.
 
-The retained-file sample includes the synthetic input, copied encrypted file and both verified Maven outputs. It excludes transient codec scratch space. The heap and PSS numbers are samples from the headless process. The test did not measure whole-operation peaks or WebView memory for these datasets. The separate DocumentsUI test verified the packed WebView bridge using a small real file.
+The final push's packed 1 MiB WebView fixture passed in both modes. Both
+restores matched the original hash
+`aafa9b6a4986d7b61d73125f1a677b1a38bb318bc561181928be39548e7d3ff4`.
+All sampled private staging files were reclaimed after each restore.
 
-| Original bytes | SHA-256 of original and restored bytes, in both compression modes |
+| Compression | Encrypted bytes | Prepare / restore ms | Maximum sampled app PSS KiB | Maximum sampled Java heap bytes | Sampled WebView renderer RSS KiB | Tracked private bytes at prepare |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| On | 774,969 | 3,727 / 2,072 | 126,435 | 12,670,704 | 178,852 | 1,823,545 |
+| Off | 1,048,653 | 3,581 / 2,069 | 127,936 | 10,389,504 | 184,116 | 1,048,653 |
+
+The JavaScript heap sample was 14,300,000 bytes in both 1 MiB runs. The
+renderer column shows the larger WebView child RSS seen at the checkpoints.
+
+The [final-source extended job](https://github.com/actionanand/angular-lib-demo/actions/runs/52085767415/job/161060388847)
+and the [preceding extended job](https://github.com/actionanand/angular-lib-demo/actions/runs/52084939931/job/161057874617)
+each completed all six large packed WebView round trips. Compression reduced
+stored sizes by about 42%. All restored hashes matched and all tracked private
+files were gone at the cleanup checkpoint. The timings and memory below are
+from the final-source job. Both extended jobs failed the separate biometric
+setup before enrollment. They requested a backup while the synthetic cloud
+schedule was still off, which Maven rejects as disabled. The fixture now
+enables manual backups after setting the synthetic password, as in the
+passing core Android smoke test. The
+[enrolled-emulator retry](https://github.com/actionanand/angular-lib-demo/actions/runs/52088996643)
+uses that corrected setup.
+
+| Original MiB | Compression | Encrypted bytes | Prepare / restore ms | App PSS KiB | Java heap bytes | Renderer RSS KiB | Tracked private bytes |
+| ---: | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| 64 | On | 38,710,744 | 24,378 / 30,995 | 103,694 | 12,117,904 | 203,196 | 38,710,744 |
+| 64 | Off | 67,109,949 | 11,004 / 19,769 | 97,962 | 10,365,056 | 207,160 | 134,218,813 |
+| 129 | On | 78,106,951 | 17,688 / 38,003 | 125,897 | 45,004,816 | 195,084 | 78,106,951 |
+| 129 | Off | 135,268,429 | 15,734 / 37,673 | 109,303 | 27,469,840 | 204,656 | 135,268,429 |
+| 192 | On | 116,081,468 | 23,524 / 55,656 | 108,471 | 18,311,184 | 204,644 | 116,081,468 |
+| 192 | Off | 201,329,725 | 20,832 / 54,437 | 106,708 | 12,507,152 | 189,176 | 201,329,725 |
+
+Each final-source run reported 21,700,000 bytes at its largest JavaScript heap sample.
+The app PSS, Java heap, renderer RSS and private-byte columns are maxima of
+the available samples. The original and restored SHA-256 values were equal
+in both compression modes.
+
+| Original bytes | SHA-256 |
+| ---: | --- |
+| 67,108,864 | `a323bf3521a650da908afcc38f2485537d2979b3137373c73ea591093012c3a4` |
+| 135,266,304 | `6b9b41757d893d6fcc00f3af26f7851b6e916949634bb4936ca85acabe2a6808` |
+| 201,326,592 | `7523936b2c5ddcddf11ed658e892f0707a11e89033a2385f8f94eb04f79621d3` |
+
+### Native Kotlin measurements
+
+The API 35 direct Kotlin probe in the first final push job verified six matching
+Maven file round trips and reproduced the historical stored sizes. The older
+near-limit legacy byte-array process reported `OutOfMemoryError`.
+[Historical stress job](https://github.com/actionanand/angular-lib-demo/actions/runs/52077272062/job/161025459330)
+
+| Original bytes | Compression | Encrypted bytes | Encode / decode ms | Java heap MiB | App PSS KiB | Retained file bytes |
+| ---: | --- | ---: | --- | ---: | ---: | ---: |
+| 67,107,163 | On | 49,101,587 | 5,234 / 2,029 | 15.98 | 68,388 | 232,417,500 |
+| 67,107,163 | Off | 67,108,248 | 3,991 / 1,878 | 19.31 | 71,602 | 268,430,822 |
+| 135,226,921 | On | 99,703,854 | 6,887 / 2,351 | 11.75 | 64,888 | 469,861,550 |
+| 135,226,921 | Off | 135,229,046 | 4,578 / 2,059 | 6.25 | 60,485 | 540,911,934 |
+| 201,287,027 | On | 148,770,564 | 8,464 / 2,685 | 6.20 | 59,491 | 700,115,182 |
+| 201,287,027 | Off | 201,290,160 | 5,029 / 2,180 | 13.16 | 65,534 | 805,154,374 |
+
+| Original bytes | SHA-256 of original and restored bytes in both modes |
 | ---: | --- |
 | 67,107,163 | `3fe7959eb665c52c989b386c135ae09ee214c999e4bd3f22b2f4ef148e29ce0e` |
 | 135,226,921 | `da1cc5141851030c78e3a4b6b85ce3c3301664b475362fec1ab4444f77009f67` |
 | 201,287,027 | `e2818c1f88f71269c66bf24542ca20f05e6f7c0f0e9d8f34708c91bd5ad025ee` |
 
-Full observations are retained in `dist/backup-maven160/release/api35-manual-benchmark.json`.
+## Warnings and disk usage
 
-## Changed areas
+The deprecated `ng-packagr` builder still generated the verified Partial-Ivy
+packages. Legacy Sass imports in existing libraries remain a Dart Sass 3
+migration item. Vite warns that the demo's ESM test configuration may need an
+ESM extension or scope under a future native loader. The Dropbox demo
+stylesheet is 3.46 kB against a 2 kB warning threshold. All builds and tests
+completed despite those warnings. No build-system or visual migration was
+made for these warnings in the Backup UI release.
 
-- `projects/manual-backup` owns bounded native staging, Maven file handles,
-  optional coordinated authorization and native manual biometric reset.
-- `projects/dropbox-sync` binds native biometric authorization to the verified
-  account and exact reset review and preserves durable reset recovery.
-- `projects/backup-ui` exposes native progress and opt-in recovery, and keeps
-  the existing dialogs, appearance, themes and EN/TA/SA translations.
-- `scripts`, `.github/workflows/dropbox-sync-android.yml` and the synthetic
-  fixtures add identity verification, native staging checks and Android probes.
-  The full diff follows.
-
-<details><summary>Changed files</summary>
-
-~~~text
-.github/workflows/dropbox-sync-android.yml
-CHANGELOG.md
-documentation/BACKUP-UI-MAVEN-160-INTEGRATION.md
-documentation/BACKUP-UI-SUITE-SHA256SUMS
-documentation/BACKUP-UI-SUITE.md
-documentation/MANUAL-BACKUP-MAVEN-BOUNDARIES.md
-projects/backup-ui/README.md
-projects/backup-ui/src/lib/manual-backup-panel.html
-projects/backup-ui/src/lib/manual-backup-panel.ts
-projects/backup-ui/src/lib/manual-messages.ts
-projects/dropbox-sync/README.md
-projects/dropbox-sync/android/src/main/java/io/github/actionanand/ngar/dropboxsync/NativeReviews.kt
-projects/dropbox-sync/android/src/main/java/io/github/actionanand/ngar/dropboxsync/NgArDropboxSyncPlugin.kt
-projects/dropbox-sync/headless/src/lib/dropbox-sync.service.ts
-projects/dropbox-sync/headless/src/lib/native-contracts.ts
-projects/dropbox-sync/headless/src/lib/native-transport.ts
-projects/dropbox-sync/src/lib/backup-password-components.ts
-projects/dropbox-sync/src/lib/messages.ts
-projects/dropbox-sync/src/lib/settings-panel.html
-projects/dropbox-sync/src/lib/settings-panel.ts
-projects/dropbox-sync/testing/android/ManualFileBenchmark.kt
-projects/dropbox-sync/testing/android/ManualSuiteFixture.kt
-projects/dropbox-sync/testing/android/manual-suite.mjs
-projects/dropbox-sync/testing/android/verify-backup-maven.gradle
-projects/manual-backup/README.md
-projects/manual-backup/android/src/main/java/io/github/actionanand/ngar/manualbackup/ManualFileStaging.kt
-projects/manual-backup/android/src/main/java/io/github/actionanand/ngar/manualbackup/NgArManualBackupPlugin.kt
-projects/manual-backup/src/lib/manual-backup.service.ts
-projects/manual-backup/src/lib/manual-native-boundary.spec.ts
-projects/manual-backup/testing/android/ManualDocumentLifecycleChecks.kt
-projects/manual-backup/testing/android/ManualFileStagingChecks.kt
-scripts/backup-android-ci.sh
-scripts/backup-manual-android-benchmark.sh
-scripts/backup-manual-document-lifecycle.sh
-scripts/backup-manual-document-review.mjs
-scripts/backup-ui-browser-review.mjs
-scripts/dropbox-android-fixture.mjs
-scripts/dropbox-android-headless.sh
-documentation/BACKUP-UI-SUITE-VALIDATION.md
-~~~
-
-</details>
+The Windows workspace volume started with 211,150,643,200 bytes free. After
+reproducing the four exact tarball hashes and retaining archives and logs, it
+had 211,102,543,872 bytes free, a difference of about 45.9 MiB at the measurement
+point. Removing the final
+disposable Capacitor fixture reclaimed 119,767,040 allocated bytes in WSL2.
+WSL2 still had approximately 936 GiB available. Local validation reused the
+installed Node, browser and JDK, and created no local AVD, SDK or Gradle cache.
+Hosted Android validation uses one emulator at a time within the fixture
+matrix. The optional job reuses the debug APK generated by the matrix.
 
 ## Release gates
 
-**NOT READY FOR RELEASE.** Enrolled-emulator biometric success, cancellation,
-expiry and revocation at credential commit still need independent end-to-end
-validation. Physical Android biometrics, a genuine lower-memory WebView device,
-authorized live Dropbox, production-signed upgrades and the CardNest host
-integration remain separate unexecuted gates. The red legacy stress case is
-recorded separately from the passing Kotlin file runs. Publication and deployment
-remain closed.
+**NOT READY FOR RELEASE.** The enrolled-emulator retry is pending.
+Production-signed CardNest upgrades, physical-device biometrics and authorized
+live Dropbox validation remain unexecuted. The isolated consumers use
+synthetic data. The ordinary CardNest
+and LocalTell checkouts were used only for read-only review. Follow the
+[CardNest trial migration](BACKUP-UI-MAVEN-160-INTEGRATION.md#cardnest-trial-migration).
 
-Disk free at start was 211,563,806,720 bytes on the Windows workspace volume
-and approximately 936 GiB on WSL2's ext4 volume. After deleting the temporary Gradle cache, staging inputs, tagged-source copy and WSL validation directories, the Windows free-space reading was 211,327,868,928 bytes. WSL2 again reported about 936 GiB free. The final APKs, four tarballs, their checksums and essential logs were kept.
+For live Dropbox testing, register a dedicated App Folder application, allow
+only the account and file scopes used by the suite, register the isolated
+browser redirect and Android callback, then use a separate test account and
+managed directory. Keep production registrations, accounts and backups out of
+the fixture. Test backup, a second-device listing and restore, password
+rotation, interrupted recovery and explicit renewed reset review with synthetic
+data only. Confirm the recovery copy and scope of deletion before consenting
+on Android. Retest revoked credentials and reinstall/cold-start behavior.
+Browser fixed-name replacement, retention deletion and forgotten-password
+reset remain disabled.
 
 ## Independent review from WSL2
 
 From the repository root with Linux Node and npm active:
 
 ```sh
+git branch --show-current
 git pull --ff-only https://github.com/actionanand/angular-lib-demo.git feature/backup-ui-suite
-git status --short --branch
 git diff --check 36f622e..HEAD
-git log -5 --oneline
+git status --short --branch
+node --version
+npm --version
 npm ci
+npx playwright install chromium
 npm run validate
 npm audit --omit=dev
 npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
 (cd dist && sha256sum -c ../documentation/BACKUP-UI-SUITE-SHA256SUMS)
+(cd dist/backup-maven160/release/packages && sha256sum -c SHA256SUMS)
+bash scripts/backup-manual-document-lifecycle.sh
+
 axe_root=$(mktemp -d)
 axe_archive=$(npm pack axe-core@4.12.0 --pack-destination "$axe_root" --silent)
 tar -xzf "$axe_root/$axe_archive" -C "$axe_root" package/axe.min.js
 export BACKUP_AXE_PATH="$axe_root/package/axe.min.js"
 BACKUP_SCREENSHOTS="$axe_root/zoneless" BACKUP_CAPACITOR_SYNC=1 npm exec -- node scripts/backup-packed-consumer.mjs dist
-BACKUP_SCREENSHOTS="$axe_root/zone" BACKUP_USE_ZONE=1 BACKUP_ANGULAR_VERSION=22.3.3 \
+BACKUP_SCREENSHOTS="$axe_root/zoned" BACKUP_USE_ZONE=1 BACKUP_ANGULAR_VERSION=22.3.3 \
   npm exec -- node scripts/backup-packed-consumer.mjs dist
 ```
 
-See the [migration guide](BACKUP-UI-MAVEN-160-INTEGRATION.md) for the host
-configuration and the Android file transport limits.
+Dispatch the Android workflow on `feature/backup-ui-suite` and enable
+`receipt_benchmark` and `enrolled_biometrics` to repeat those cases. Keep
+`legacy_heap_stress` separate when determining the mandatory pass status.

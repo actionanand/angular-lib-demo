@@ -1,8 +1,8 @@
 # Backup UI suite with Maven 1.6.0
 
 Both Capacitor bridges resolve `io.github.actionanand.ar:dropbox-sync:1.6.0`
-from Maven Central. The four npm packages and the combined provider structure
-are unchanged. Android uses the released Kotlin implementation for file
+from Maven Central. All four npm packages use 22.3.0, and the combined provider
+still installs the three engines transitively. Android uses the released Kotlin implementation for file
 encoding, decoding, the credential commit and biometric authentication.
 
 ## Migrating an Android host
@@ -81,12 +81,27 @@ or revocation. A provider read can remain blocked until Android returns.
 An admitted provider write can finish after the original WebView disappears.
 A replacement WebView receives no replay.
 
+The manual bridge keeps private staging in a per-instance workspace with a
+process-held file lock. Startup removes abandoned leases and old unambiguous
+stage and selection files from pre-lease installs. It leaves other application
+files, selected documents, active workspaces and prior share grants untouched.
+WebView destruction drains admitted operations before releasing the lease. A
+completed share copy stays in the existing private cache/FileProvider flow until
+Android evicts it. Maven continues to own its temporary file handles.
+
 Decoded data reaches the existing adapter through bounded transfers into a
 `Blob`. Existing adapters that materialize the Blob still need enough WebView
 memory for their payload. Use the app's own schema migration and guarded
 transaction. Budget cache space for simultaneous source, verified output
 and Maven scratch data. A selected provider snapshot stays private for a
 historical-password retry. The password itself stays scoped to the attempt.
+
+The legacy Android bridge can reject a known large Base64 allocation with a
+typed size error when there is clearly insufficient Java heap. The configured
+byte limits are still 64 MiB at most. The check cannot predict Chromium memory
+use or the peak from expanding a compressed legacy envelope. CI exercises an
+ordinary legacy backup and restore. The near-ceiling legacy stress probe is
+separate and reports an actual out-of-memory failure when one occurs.
 
 Biometric recovery is hidden on web and without native policy registration.
 A disabled preference or unavailable strong authentication disables the
@@ -97,6 +112,32 @@ be invalidated by backgrounding, dismissal, revocation or preference changes.
 Dropbox still requires explicit confirmation of the destructive file review.
 A reset already accepted at the durable journal boundary uses the existing
 recovery flow.
+
+## CardNest trial migration
+
+1. Create an isolated checkout with a test application ID and dedicated Dropbox
+   App Folder registration. Install `@ng-ar/backup-ui@22.3.0` as the suite's only
+   direct dependency. For unpublished candidates, configure the four archives
+   in an isolated registry. The [packed consumer check](BACKUP-UI-SUITE-VALIDATION.md)
+   exercises this dependency graph.
+2. Wrap a consistent snapshot of the existing SQLite export in a `Blob`. Keep
+   CardNest's schema validation and revision checking in the host adapter. Apply
+   replacement inside the database transaction and verify receipts before commit.
+   Keep the established CardNest encrypted import available through the legacy
+   decoder or existing import route. Those backups use a different wire format.
+3. Supply the existing Dropbox app registration, namespace, remote directory,
+   schedule and compression preference. Keep native Dropbox registry ownership
+   and the existing approved reset policy. Enable `manual: { nativeFiles: {} }`
+   for Android document transfers.
+4. Adapt the existing secure preference to `BiometricResetPolicy.updateEnabled`.
+   Use coordinated native authorization for both engines. Keep their credentials
+   scoped separately, and forward host locking to the native coordinators and
+   Angular suite. Verify that a password change in one panel leaves the other's
+   previous password usable.
+5. Synchronize Capacitor and validate web and Android with synthetic transactions
+   and JPEG receipts. Check legacy imports, schema and attachment integrity,
+   preferences, cancellation, reload and cold restart. Separately repeat the
+   scenarios on an authorized production-signed install before rollout.
 
 ## Published artifact identity
 
