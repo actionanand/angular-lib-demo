@@ -1,5 +1,9 @@
 # @ng-ar/backup-ui
 
+[Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-ui/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
+
+**22.3.1:** Documentation and publication correction; the runtime APIs, backup formats and Android Maven 1.6.0 integration are unchanged from 22.3.0.
+
 Standalone Backup & Restore panels for Angular 22 and Capacitor Android. The
 suite combines offline file backup with the existing Dropbox panel. Each part
 can also be used independently.
@@ -7,11 +11,11 @@ can also be used independently.
 ## Installation
 
 ```sh
-npm install @ng-ar/backup-ui@22.3.0 @capacitor/core@^8 @lucide/angular@^1.91.0
+npm install @ng-ar/backup-ui@22.3.1 @capacitor/core@^8 @lucide/angular@^1.91.0
 ```
 
 Angular core and common `^22.0.0` are peers. The Manual Backup, Dropbox Sync and
-Backup Core 22.3.0 packages install transitively. Use the Angular app's normal zoneless or
+Backup Core 22.3.1 packages install transitively. Use the Angular app's normal zoneless or
 Zone.js configuration. Zone.js is not a package dependency and the production demo is zoneless.
 
 | Dependency | Supported version | How installed |
@@ -21,10 +25,10 @@ Zone.js configuration. Zone.js is not a package dependency and the production de
 | `@capacitor/android`, `@capacitor/cli` | Matching Capacitor 8.x | Install for native Android only |
 | `tslib` | `^2.3.0` | Automatic dependency |
 | `@lucide/angular` | `^1.91.0` | Required peer for icons |
-| `@ng-ar/backup-core`, `@ng-ar/dropbox-sync`, `@ng-ar/manual-backup` | `22.3.0` | Automatically installed, exact matching versions |
+| `@ng-ar/backup-core`, `@ng-ar/dropbox-sync`, `@ng-ar/manual-backup` | `22.3.1` | Automatically installed, exact matching versions |
 | AR Dropbox Sync Maven | `1.6.0` | Automatically resolved by both Android plugins from Maven Central |
 
-If the Angular app already provides its peers, `npm install @ng-ar/backup-ui@22.3.0` is enough. For normal combined use, do not declare the three engine packages separately. Add a direct engine dependency only when your app directly uses its standalone APIs.
+If the Angular app already provides its peers, `npm install @ng-ar/backup-ui@22.3.1` is enough. For normal combined use, do not declare the three engine packages separately. Add a direct engine dependency only when your app directly uses its standalone APIs.
 
 ## Quick start
 
@@ -347,7 +351,7 @@ For the shared dataset transaction, the application owns consistent snapshots, s
 ## Migration and troubleshooting
 
 - Existing Dropbox-only applications may keep their current engine, provider, namespace and backup naming, or migrate to the combined provider without duplicating the service.
-- Install all exact 22.3.0 suite dependencies through Backup UI. Run `npm ls @ng-ar/backup-core @ng-ar/backup-ui @ng-ar/manual-backup @ng-ar/dropbox-sync` to check one matching version of each.
+- Install all exact 22.3.1 suite dependencies through Backup UI. Run `npm ls @ng-ar/backup-core @ng-ar/backup-ui @ng-ar/manual-backup @ng-ar/dropbox-sync` to check one matching version of each.
 - Keep the prior manual legacy decoder if your host format differs from raw/ARGZ/ARDS. Verify a real old backup before removing the old import path.
 - If a panel is absent, verify the engine was enabled in `provideBackup`. If it is locked, verify the native authorization boundary and `initialHostAccess`.
 - If native operations fail, check plugin sync, supported WebView, host registration and the Maven/Kotlin toolchain. Android-only capabilities are unavailable on web/native iOS. Browser background tasks require a live page.

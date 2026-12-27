@@ -1,11 +1,15 @@
 # @ng-ar/dropbox-sync
 
+[Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/dropbox-sync/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/dropbox-sync)
+
+**22.3.1:** Documentation and publication correction; the runtime APIs, backup formats and Android Maven 1.6.0 integration are unchanged from 22.3.0.
+
 Dropbox backup and transactional restore for standalone Angular 22 apps. The reusable panel works in supported browsers and Capacitor Android.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/dropbox-sync@22.3.0 @lucide/angular@^1.91.0 @capacitor/core@^8
+npm install @ng-ar/dropbox-sync@22.3.1 @lucide/angular@^1.91.0 @capacitor/core@^8
 ```
 
 | Dependency | Version | Installation |
@@ -14,7 +18,7 @@ npm install @ng-ar/dropbox-sync@22.3.0 @lucide/angular@^1.91.0 @capacitor/core@^
 | `@lucide/angular` | `^1.91.0` | Required peer for panel icons |
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `tslib` | `^2.3.0` | Installed transitively |
-| `@ng-ar/backup-core` | `22.3.0` | Shared backup codec, installed transitively |
+| `@ng-ar/backup-core` | `22.3.1` | Shared backup codec, installed transitively |
 | `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match your Capacitor version |
 | `io.github.actionanand.ar:dropbox-sync` | `1.6.0` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.0) |
 

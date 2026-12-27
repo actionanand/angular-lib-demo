@@ -1,5 +1,9 @@
 # @ng-ar/manual-backup
 
+[Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/manual-backup/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
+
+**22.3.1:** Documentation and publication correction; the runtime APIs, backup formats and Android Maven 1.6.0 integration are unchanged from 22.3.0.
+
 Headless offline backup and restore for Angular 22 browsers and Capacitor Android.
 The library prepares one file for repeated save or share attempts and uses a
 review ticket for explicit transactional restore. It works without a Dropbox
@@ -8,10 +12,10 @@ account or App Key.
 ## Installation
 
 ```sh
-npm install @ng-ar/manual-backup@22.3.0 @capacitor/core@^8
+npm install @ng-ar/manual-backup@22.3.1 @capacitor/core@^8
 ```
 
-Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.0` installs as a
+Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.1` installs as a
 dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 
 | Dependency | Supported version | How installed |
@@ -20,7 +24,7 @@ dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `@capacitor/android`, `@capacitor/cli` | Matching Capacitor 8.x | Install for native Android only |
 | `tslib` | `^2.3.0` | Automatic dependency |
-| `@ng-ar/backup-core` | `22.3.0` | Automatic dependency |
+| `@ng-ar/backup-core` | `22.3.1` | Automatic dependency |
 | AR Dropbox Sync Maven | `1.6.0` | Automatically resolved by the Android plugin from Maven Central |
 | Zone.js | — | Not required; zoneless and Zone.js host apps supported |
 
@@ -201,6 +205,61 @@ For standalone protected hosts, arrange access before service construction (use 
 ## Optional panel, localization and custom theme
 
 This package is headless, so there are no component inputs or CSS tokens here. For a ready-made manual-only panel, use `@ng-ar/backup-ui` and omit Dropbox configuration; see its [configuration and custom-theme reference](https://github.com/actionanand/angular-lib-demo/tree/main/projects/backup-ui). Alternatively mount `ManualBackupPanel` from Backup UI with the standalone provider. The panel supports English, Tamil and Sanskrit; `themeMode` accepts host/system/light/dark and custom CSS variables. A manual-only Android host does not need cloud setup, notification permissions or the Dropbox bridge allowlist entry.
+
+For a manual-only ready-made panel, install the combined UI (no direct engine
+dependencies are needed unless you use their standalone APIs):
+
+```sh
+npm install @ng-ar/backup-ui@22.3.1 @capacitor/core@^8 @lucide/angular@^1.91.0
+```
+
+```ts
+import { BackupRestorePanel, provideBackup } from '@ng-ar/backup-ui';
+import { notesAdapter } from './notes-adapter';
+
+// Add these providers to your app or route. Omit Dropbox configuration.
+export const providers = provideBackup({
+  appName: 'Notes', namespace: 'notes', adapter: notesAdapter,
+  manual: { nativeFiles: {} }, theme: 'system',
+});
+// Import BackupRestorePanel into the standalone component that renders it.
+```
+
+```html
+<div class="notes-backup">
+  <ng-ar-backup-restore language="en" themeMode="light" />
+</div>
+```
+
+```css
+/* Global host stylesheet. Inherited CSS variables; no ::ng-deep needed. */
+.notes-backup {
+  --ng-ar-ds-primary: #2458a6;
+  --ng-ar-ds-primary-hover: #19417c;
+  --ng-ar-ds-primary-contrast: #fff;
+  --ng-ar-ds-surface: #fff;
+  --ng-ar-ds-text: #172033;
+  --ng-ar-ds-border: #d7deea;
+  --ng-ar-ds-radius: .9rem;
+}
+.notes-backup.dark {
+  --ng-ar-ds-primary: #8bb9ff;
+  --ng-ar-ds-primary-hover: #b4d2ff;
+  --ng-ar-ds-primary-contrast: #101a2d;
+  --ng-ar-ds-surface: #182233;
+  --ng-ar-ds-text: #eef3ff;
+  --ng-ar-ds-border: #40516e;
+}
+```
+
+For explicit dark mode, set `themeMode="dark"` and the wrapper's `dark` class
+together. For system mode, use the built-in system palette unless you supply
+matching light/dark overrides. The headless engine owns no UI; all visual token
+defaults, localization overrides and panel inputs are in the
+[Backup UI theme reference](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-ui/README.md#theme-customization).
+For protected hosts, set `initialHostAccess: false` and open it only after the
+independent native authorization boundary approves access.
+
 
 ## Troubleshooting
 

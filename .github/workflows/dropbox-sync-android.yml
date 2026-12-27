@@ -66,6 +66,22 @@ jobs:
       - run: npm run validate
       - run: npm audit --omit=dev
       - run: npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
+      - name: Verify exact Backup Suite README files and archive checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./projects/backup-ui/package.json').version")"
+          release_dir=dist/backup-suite-release
+          mkdir -p "$release_dir"
+          for pkg in backup-core backup-ui dropbox-sync manual-backup; do
+            cp "dist/ng-ar-$pkg-$version.tgz" "$release_dir/"
+          done
+          node scripts/verify-backup-readmes.mjs "$release_dir" > "$release_dir/SHA256SUMS"
+          (cd "$release_dir" && sha256sum -c SHA256SUMS)
+          reference="documentation/BACKUP-UI-SUITE-$version-SHA256SUMS"
+          if [ -f "$reference" ]; then
+            cmp "$reference" "$release_dir/SHA256SUMS"
+          fi
       - name: Test independent packed Angular applications
         shell: bash
         run: |
@@ -76,6 +92,11 @@ jobs:
             npm exec -- node scripts/backup-packed-consumer.mjs dist
           BACKUP_ANGULAR_VERSION=22.3.3 BACKUP_USE_ZONE=1 BACKUP_SCREENSHOTS="$RUNNER_TEMP/backup-screens/zoned" \
             npm exec -- node scripts/backup-packed-consumer.mjs dist
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: backup-suite-release-packages
+          path: dist/backup-suite-release/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

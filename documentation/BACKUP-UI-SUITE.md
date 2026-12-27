@@ -28,7 +28,7 @@ backup-ui ──► dropbox-sync ──► backup-core
 
 ## Install and migrate
 
-1. Install `@ng-ar/backup-ui@22.3.0`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively at 22.3.0.
+1. Install `@ng-ar/backup-ui@22.3.1`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively at 22.3.1.
 2. Register `provideBackup({ appName, adapter, namespace })`. Add `dropbox` to enable cloud sync, or set `manual: false` to run cloud-only.
 3. Import `BackupRestorePanel` in a standalone component and render `<ng-ar-backup-restore />`. Pass `language`, `fallbackLanguage`, `themeMode` or translation overrides when the host provides these preferences.
 
@@ -249,8 +249,8 @@ node scripts/backup-ui-browser-review.mjs dist/ngx-testing-app/browser /path/to/
 ```
 
 After independent approval, the publication order is `@ng-ar/backup-core`
-22.0.0, `@ng-ar/manual-backup` 22.0.0 and `@ng-ar/dropbox-sync` 22.3.0 in either
-order, then `@ng-ar/backup-ui` 22.0.0. Use `angular-22` and `latest` as the future
+22.3.1, `@ng-ar/manual-backup` 22.3.1 and `@ng-ar/dropbox-sync` 22.3.1 in either
+order, then `@ng-ar/backup-ui` 22.3.1. Use `angular-22` and `latest` as the future
 distribution tags. Authorized live Dropbox validation in an isolated test
 account and backup directory remains a release gate.
 

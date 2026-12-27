@@ -1,7 +1,7 @@
 # Backup UI suite with Maven 1.6.0
 
 Both Capacitor bridges resolve `io.github.actionanand.ar:dropbox-sync:1.6.0`
-from Maven Central. All four npm packages use 22.3.0, and the combined provider
+from Maven Central. All four npm packages use 22.3.1, and the combined provider
 still installs the three engines transitively. Android uses the released Kotlin implementation for file
 encoding, decoding, the credential commit and biometric authentication.
 
@@ -117,7 +117,7 @@ recovery flow.
 ## CardNest trial migration
 
 1. Create an isolated checkout with a test application ID and dedicated Dropbox
-   App Folder registration. Install `@ng-ar/backup-ui@22.3.0` as the suite's only
+   App Folder registration. Install `@ng-ar/backup-ui@22.3.1` as the suite's only
    direct dependency. For unpublished candidates, configure the four archives
    in an isolated registry. The [packed consumer check](BACKUP-UI-SUITE-VALIDATION.md)
    exercises this dependency graph.

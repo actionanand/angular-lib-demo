@@ -1,11 +1,15 @@
 # @ng-ar/backup-core
 
+[Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-core/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
+
+**22.3.1:** Documentation and publication correction; the runtime APIs, backup formats and Android Maven 1.6.0 integration are unchanged from 22.3.0.
+
 Shared backup contracts, password policy, browser compression and encrypted backup codec for Angular 22. This is a **headless** package: it has no visual components, Dropbox OAuth, scheduler, Android plugin or file picker.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/backup-core@22.3.0
+npm install @ng-ar/backup-core@22.3.1
 ```
 
 | Dependency | Version | Installation |
@@ -14,7 +18,7 @@ npm install @ng-ar/backup-core@22.3.0
 | `tslib` | `^2.3.0` | Automatic |
 | Zone.js | — | Not required |
 
-Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.0`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
+Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.1`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
 
 ## Browser codec quick start
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Backup & Restore suite 22.3.1
+
+- Coordinate the four package versions and exact intra-suite dependencies at 22.3.1. Preserve the existing runtime API, zoneless compatibility, wire formats and Maven 1.6.0 Android dependency.
+- Retain detailed installation, configuration, defaults, supported values, security and theme documentation; add direct per-package README homepages and a standalone manual-panel customization example.
+- Verify every packed README against its source and publish a checksum manifest alongside the archived candidates. Check public registry README metadata and the npm website separately; use direct publishing when account policy permits.
+
 ## Backup & Restore suite 22.3.0
 
 - Align `@ng-ar/backup-ui`, `@ng-ar/backup-core`, `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` at 22.3.0. The combined install resolves all three engine packages transitively.
