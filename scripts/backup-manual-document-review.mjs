@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
 const apk = process.argv[2];
@@ -25,14 +27,32 @@ function top(pattern) {
 }
 
 async function tap(label) {
-  const node = await until(() => {
-    adb('shell', 'rm', '-f', xmlPath);
-    try {
-      adb('shell', 'uiautomator', 'dump', xmlPath);
-      return adb('shell', 'cat', xmlPath).match(/<node\b[^>]*>/g)?.find(tag =>
-        tag.includes(`text="${label}"`) || tag.includes(`content-desc="${label}"`));
-    } catch { return undefined; }
-  }, label);
+  let ids = [];
+  let node;
+  try {
+    node = await until(() => {
+      adb('shell', 'rm', '-f', xmlPath);
+      try {
+        adb('shell', 'uiautomator', 'dump', '--compressed', xmlPath);
+        const nodes = adb('shell', 'cat', xmlPath).match(/<node\b[^>]*>/g) ?? [];
+        ids = [...new Set(nodes.flatMap(tag => tag.match(/resource-id="([^"]+)"/u)?.[1] ?? []))];
+        return nodes.find(tag => tag.includes('enabled="true"') &&
+          (tag.includes(`text="${label}"`) || tag.includes(`content-desc="${label}"`) ||
+            (label === 'Save' && /resource-id="(?:android|[a-z.]*documentsui):id\/(?:button1|save_button)"/u.test(tag))));
+      } catch { return undefined; }
+    }, label);
+  } catch (error) {
+    if (process.env.DROPBOX_TRACE_DIR) {
+      const folder = process.env.DROPBOX_TRACE_DIR;
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, 'api35-document-controls.txt'), ids.join('\n'));
+      try {
+        writeFileSync(join(folder, 'api35-document-failure.png'),
+          execFileSync('adb', ['exec-out', 'screencap', '-p'], { timeout: 8000 }));
+      } catch { /* Keep the original test error. */ }
+    }
+    throw error;
+  }
   const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   assert(bounds, 'Document control has no bounds');
   const [, x1, y1, x2, y2] = bounds.map(Number);
@@ -96,6 +116,10 @@ try {
   await evaluate(`window.pendingSave = null; callManualTest('save', {id:${JSON.stringify(prepared)},requestId:'document-save'})
     .then(value=>window.pendingSave=value.delivery, error=>window.pendingSave=error.code); true`);
   await until(() => top(/documentsui/i), 'system save picker');
+  if (/\bmInputShown=true\b/u.test(adb('shell', 'dumpsys', 'input_method'))) {
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+    await until(() => top(/documentsui/i), 'system save picker with keyboard closed');
+  }
   await tap('Save');
   assert.equal(await until(() => evaluate('window.pendingSave'), 'provider write result'), 'saved');
   deviceFile = adb('shell', `find /sdcard/Download /sdcard/Documents -name '${name}' 2>/dev/null || true`);

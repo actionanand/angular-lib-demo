@@ -119,11 +119,16 @@ if (manualSuite) {
             Log.i("BackupManualBenchmark", "start")
             lifecycleScope.launch {
                 try {
-                    val samples = withContext(Dispatchers.IO) { manualFileBenchmark(applicationContext) }
-                    for (index in 0 until samples.length()) Log.i("BackupManualBenchmark", samples.getJSONObject(index).toString())
+                    val legacy = intent.getBooleanExtra("legacy_manual_benchmark", false)
+                    val samples = withContext(Dispatchers.IO) { manualFileBenchmark(applicationContext, legacy) }
+                    check(samples.length() == if (legacy) 1 else 6)
                     Log.i("BackupManualBenchmark", "pass")
                     result.text = "MANUAL_BENCHMARK_PASS"
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: OutOfMemoryError) {
+                    Log.i("BackupManualBenchmark", "failed type=OutOfMemoryError")
+                    result.text = "MANUAL_BENCHMARK_FAIL"
+                }
                 catch (error: Exception) {
                     Log.i("BackupManualBenchmark", "failed type=\${error.javaClass.simpleName}")
                     result.text = "MANUAL_BENCHMARK_FAIL"
