@@ -17,16 +17,25 @@ export function installBiometricFixture(app, sync) {
   let proof;
   let dropboxRequest;
   const remoteFiles = async () => (await remote.action({ action: 'list' })).files.length;
+  async function setupStep(label, action) {
+    try { return await action(); }
+    catch (error) { throw Error(`${label}: ${error.code || error.name}`); }
+  }
 
   window.fixtureBiometrics = {
     async setup() {
-      await manual.whenAuthorizationReady();
-      if (await manual.refreshPasswordState() === 'not-configured') await manual.setPassword(initial, initial);
-      await sync.connect();
-      const schedule = sync.schedule();
-      await sync.setAndroidSchedule({ ...schedule, frequency: 'off' });
-      if (sync.passwordStatus() === 'NOT_CONFIGURED') await sync.setAndroidBackupPassword('create', initial, initial);
-      await sync.createBackup();
+      await setupStep('Manual credential setup', async () => {
+        await manual.whenAuthorizationReady();
+        if (await manual.refreshPasswordState() === 'not-configured') await manual.setPassword(initial, initial);
+      });
+      await setupStep('Synthetic Dropbox connection', () => sync.connect());
+      const manualSchedule = { ...sync.schedule(), frequency: 'manual' };
+      await setupStep('Dropbox credential setup', async () => {
+        await sync.setAndroidSchedule({ ...manualSchedule, frequency: 'off' });
+        if (sync.passwordStatus() === 'NOT_CONFIGURED') await sync.setAndroidBackupPassword('create', initial, initial);
+        await sync.setAndroidSchedule(manualSchedule);
+      });
+      await setupStep('Initial Dropbox backup', () => sync.createBackup());
       if (await remoteFiles() === 0) throw Error('Missing verified cloud fixture backup');
       return true;
     },
