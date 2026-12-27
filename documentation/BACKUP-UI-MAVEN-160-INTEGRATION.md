@@ -151,6 +151,21 @@ adb shell getprop ro.build.version.sdk
 adb shell dumpsys webviewupdate
 ```
 
+From the suite checkout, verify and install the isolated debug build.
+
+```sh
+cd dist/backup-maven160/release/cardnest-validation
+sha256sum -c SHA256SUMS
+adb install cardnest-backup-validation-22.3.0.apk
+adb shell am start -n com.actionanand.cardnest.app.backupvalidation/com.actionanand.cardnest.app.MainActivity
+```
+
+The Android package is `com.actionanand.cardnest.app.backupvalidation`. It
+uses a separate app database, has no SMS permissions, and leaves Dropbox
+disabled. The test build uses a disposable Android debug certificate. It
+is suitable for testing the native manual path and the existing CardNest
+SQLite adapter with synthetic data.
+
 Use synthetic wallets, transactions and a generated JPEG receipt. With the
 CardNest Backup Validation build, open **Settings → Backup & data → Backup
 Suite (test)** and confirm the synthetic-data checkbox. Start with password
@@ -167,8 +182,8 @@ the CardNest test PIN, and turn on biometric unlock in the app. Use the native
 backup reset prompt. Test a nonmatching finger, dismissal, app backgrounding,
 and successful authentication. For expiry, leave the new-password dialog open
 in the foreground for at least 65 seconds after authentication. A submission
-must fail, the original password must still decrypt the prior backup, and a
-fresh prompt must allow a new reset. Repeat expiry and explicit destructive
+must fail. Prepare another backup and verify it opens with the original saved
+password. A fresh prompt must allow a new reset. Repeat expiry and explicit destructive
 consent on the dedicated Dropbox test registration and managed directory.
 Check that expired Dropbox authorization leaves the existing files and reset
 journal untouched. Physical Dropbox testing requires its own enabled test host.

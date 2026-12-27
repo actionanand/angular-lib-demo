@@ -5,6 +5,7 @@
 - Align `@ng-ar/backup-ui`, `@ng-ar/backup-core`, `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` at 22.3.0. The combined install resolves all three engine packages transitively.
 - Recover abandoned private Android staging after process death and retain completed read-only share copies for Android-managed grants.
 - Keep a workspace's native file lock held when another workspace opens in the same process and a separate process scans for orphaned staging.
+- Exercise expiration of real Maven biometric reset grants for Manual Backup and Dropbox in the enrolled Android fixture.
 - Keep Manual Backup's native biometric proof bound to the original password submission when a duplicate submission is rejected.
 - Report low legacy Android heap headroom as a size error when it can be detected before a known large bridge allocation. Keep the existing configurable size ceilings.
 - Run the API 26 probe and normal legacy compatibility coverage independently of the optional near-ceiling heap stress test.

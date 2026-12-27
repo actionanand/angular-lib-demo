@@ -18,30 +18,97 @@ unrelated files and an existing share. All six document lifecycle checks and
 the staging checks passed in the same Linux Java run.
 [Java 21 FileLock platform dependencies](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/FileLock.html)
 
-The [hosted follow-up workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/52100697755)
-runs the packed smoke matrix, large WebView backups and enrolled expiry cases.
-The expiry fixture holds actual Maven grants past 60 seconds and calls the
-native reset APIs directly. This checks Maven's expiry without relying on
-the Capacitor bridge's own timer to discard the grant first.
+The [enrolled expiry and large WebView job](https://github.com/actionanand/angular-lib-demo/actions/runs/52100697755/job/161108056150)
+passed on API 35. The fixture held actual Maven grants past 60 seconds and
+called the native reset APIs directly. This checks Maven's expiry without
+relying on the Capacitor bridge's own timer to discard the grant first.
+
+| Scope | Elapsed after obtaining the grant | Verified result |
+| --- | ---: | --- |
+| Manual Backup | 62,001 ms | `AuthorizationRevoked`. A newly encoded backup still decrypted with the original saved password |
+| Dropbox | 62,000 ms | `AUTHORIZATION_CANCELLED`. The reset journal stayed clear, the complete remote listing was unchanged, and the original password still unlocked the backup |
+
+Both real prompt suites also passed successful reset, dismissal, cancellation,
+and rejection of the nonmatching fingerprint. The Manual Backup run verified
+host revocation and duplicate submission. The Dropbox run verified explicit
+destructive consent and rejection of proof replay.
+
+All six large packed WebView round trips matched the original SHA-256 values
+recorded below for the same datasets. Tracked private bytes returned to zero
+after every restore. The timing includes app preparation and guarded restore,
+with the time waiting for the user in DocumentsUI excluded.
+
+| Size | Compression | Encrypted bytes | Prepare / restore ms |
+| ---: | --- | ---: | ---: |
+| 64 MiB | On | 38,710,744 | 14,839 / 29,535 |
+| 64 MiB | Off | 67,109,949 | 13,554 / 29,835 |
+| 129 MiB | On | 78,106,951 | 22,573 / 55,569 |
+| 129 MiB | Off | 135,268,429 | 20,300 / 55,480 |
+| 192 MiB | On | 116,081,468 | 35,881 / 81,955 |
+| 192 MiB | Off | 201,329,725 | 27,046 / 81,487 |
+
+The checkpoint maxima across those six runs were 20,146,240 Java heap bytes,
+113,640 KiB app PSS and 14,300,000 JavaScript heap bytes. Complete checkpoint
+samples and hashes are retained in `dist/backup-maven160/release/lease-expiry`.
 
 The API 26 Google APIs image has an active WebView supplied by Chrome
 69.0.3497.100, which is too old for the Angular 22 fixture. Its separate
 headless runs also failed, with `JobCancellationException` and
-`IllegalStateException` respectively. The mandatory headless probes return to
-the established default API 26 image. That image can qualify native code but
-provides no supported WebView. No supported API 26 device was attached.
+`IllegalStateException` respectively. The
+[mandatory rerun](https://github.com/actionanand/angular-lib-demo/actions/runs/52102390087)
+passed all mandatory jobs. Both API 35 trials passed debug and minified smoke,
+including restore, WorkManager, and process-death cleanup. The first trial
+also passed Android DocumentsUI and its small WebView benchmark in both
+compression modes. The native file and 8 MiB legacy probes passed. The default
+API 26 image passed debug and minified headless backup and restore, with
+135,307,605 verified stored bytes in each case. That image reported no active
+WebView provider. No device with a supported API 26 WebView was attached.
 [Angular 22 browser support](https://angular.dev/reference/versions#browser-support)
 
 The [SHA-256 manifest](BACKUP-UI-SUITE-SHA256SUMS) covers the regenerated
 candidates in `dist/backup-maven160/release/packages`. Only the Manual Backup
 tarball changed bytes. The previous candidates remain under
-`dist/backup-maven160/release/previous-lease-candidates`.
+`dist/backup-maven160/release/previous-lease-candidates`. A clean rebuild matched
+all four checksums and each exact public npm registry version returned HTTP 404.
 
 The WSL2 run passed all 173 tests across 28 files, all 13 library builds and
 the demo production build. Packed Angular 22.0.0 zoneless and 22.3.3 Zone.js
 applications both rebuilt with AOT, completed their browser round trips and
 passed nine axe scans each. Capacitor discovered each native plugin once.
-The production npm audit found zero vulnerabilities.
+Both full and production npm audits found zero vulnerabilities.
+
+### Isolated CardNest candidate
+
+`dist/backup-maven160/release/cardnest-validation/cardnest-backup-validation-22.3.0.apk`
+is a 35,529,005-byte debug APK from CardNest `61253b6a6ad638d4b2bc46d4e263e26706f29b99`
+and the exact suite archives. The candidate exposes the native Manual Backup
+panel through a dedicated settings route and uses CardNest's SQLite export,
+schema review and revision-checked replacement. Dropbox stays disabled. The
+package ID is `com.actionanand.cardnest.app.backupvalidation`, with min SDK 26,
+target SDK 36 and arm64, armv7, x86 and x86_64 libraries. APK Signature Scheme
+v2 verification passed with a disposable Android debug key. The APK requests
+neither `READ_SMS` nor `RECEIVE_SMS`. No device was connected to install it.
+
+APK SHA-256 is
+`1d24c43e89b6d2e09f21279a42f5afc266eda839b728a81e0b1405d453361285`.
+The same directory contains the checksum, signature output, manifest summary
+and isolated overlay inputs. The first native build hit a Kotlin 2.2 metadata
+error. Pinning Kotlin 2.4.20 in the isolated build let the same Gradle 9.1 and
+AGP 9.0.1 toolchain compile the actual Maven 1.6.0 artifact. No CardNest
+checkout files or production signing credentials were changed. See the
+[physical-device checklist](BACKUP-UI-MAVEN-160-INTEGRATION.md#physical-device-checklist).
+
+Windows free space was 211,076,825,088 bytes before this follow-up and
+210,566,881,280 bytes immediately after APK verification and cleanup. Removing
+the task-owned Android staging and debug signing scratch freed 160,997,376
+bytes at that checkpoint. The Linux Java reproduction and the isolated WSL2
+frontend build removed their own scratch trees. The existing SDK, Gradle
+distribution and shared dependency cache were reused. No local AVD was created.
+
+**READY FOR PHYSICAL DEVICE VALIDATION.** The isolated APK has passed build,
+signature and manifest verification. Physical installation, receipt restore
+and biometric testing remain open alongside a supported API 26 WebView,
+authorized live Dropbox, and a production-signed CardNest upgrade.
 
 ## Original 22.3.0 validation
 
