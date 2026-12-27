@@ -15,9 +15,32 @@ The libraries target Angular 22 from 22.0.0. The demo uses Angular 22’s defaul
 
 ## npm libraries
 
-The [Dropbox Sync library](projects/dropbox-sync/README.md) includes a browser backup engine, a Capacitor Android bridge and a credentials-free notes demo at `/dropbox-sync`.
+Thirteen libraries are maintained under the [`@ng-ar` npm scope](https://www.npmjs.com/org/ng-ar): four Backup UI Suite packages and nine UI/utility packages. Each has its own README with installation, dependencies and usage examples.
 
-Nine packages are maintained in this workspace under the `@ng-ar` npm scope. [Browse the npm scope](https://www.npmjs.com/org/ng-ar) or open a package below for its registry versions, installation instructions and API examples.
+### Backup UI Suite (22.3.0)
+
+All four packages are published at 22.3.0. The Angular libraries support zoneless Angular 22; the Android bridges use AR Dropbox Sync 1.6.0 from Maven Central. The browser demos do not require Dropbox credentials.
+
+| Package | Documentation | Purpose |
+| --- | --- | --- |
+| [`@ng-ar/backup-ui`](https://www.npmjs.com/package/@ng-ar/backup-ui) | [Complete README](projects/backup-ui/README.md) | Combined backup/restore panels, host integration, configuration, defaults, localization and themes |
+| [`@ng-ar/backup-core`](https://www.npmjs.com/package/@ng-ar/backup-core) | [Complete README](projects/backup-core/README.md) | Shared adapter, backup format, password policy and authorization contracts |
+| [`@ng-ar/manual-backup`](https://www.npmjs.com/package/@ng-ar/manual-backup) | [Complete README](projects/manual-backup/README.md) | Manual encrypted backups, restore, native files and biometric reset |
+| [`@ng-ar/dropbox-sync`](https://www.npmjs.com/package/@ng-ar/dropbox-sync) | [Complete README](projects/dropbox-sync/README.md) | Browser and Capacitor Dropbox sync, scheduling, encrypted backups and restore |
+
+For a combined consumer with its required Angular, Capacitor and Lucide peers already installed:
+
+```sh
+npm install @ng-ar/backup-ui@22.3.0
+```
+
+The three engine packages are resolved transitively at the same version. See the [Backup UI README](projects/backup-ui/README.md) for peer versions, standalone imports and native plugin configuration, and the [Maven 1.6.0 integration guide](documentation/BACKUP-UI-MAVEN-160-INTEGRATION.md) for host authorization and file-backed adapters.
+
+**Live demos:** [Backup & Restore](https://actionanand.github.io/angular-lib-demo/backup-restore) · [Dropbox Sync](https://actionanand.github.io/angular-lib-demo/dropbox-sync)
+
+**npm README display:** The four published archives contain their complete root-level `README.md` files, and their SHA-256 checksums match the [release manifest](documentation/BACKUP-UI-SUITE-SHA256SUMS). If npmjs.com shows a missing README, use the direct GitHub README links above while the registry display issue is investigated. See [npm/cli#9405](https://github.com/npm/cli/issues/9405) for a related staged-publishing problem.
+
+### UI and utility libraries
 
 **Live demo:** [Angular Library Demo](https://actionanand.github.io/angular-lib-demo/) (built from the `main-github` deployment branch).
 
@@ -69,7 +92,7 @@ For the 22.0.1 patch set, run `npm run validate` followed by `npm run pack:libs 
 
 For local builds and tarballs without Chrome, use `npm run build:all && npm run pack:libs`; this skips tests, so obtain passing CI or separate browser test results before release.
 
-The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, popover, dropdown, select, toggle, directives, then the demo. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
+The workspace resolves the public scoped names from its production library outputs. The build order is svg-icon, md-input, input, bg-svg, popover, dropdown, select, toggle, directives, backup-core, dropbox-sync, manual-backup, backup-ui, then the demo. The production demo uses the GitHub Pages base href `/angular-lib-demo/`.
 
 ## Library demos
 
@@ -97,11 +120,29 @@ git merge --ff-only upgrade/angular-15
 git push origin main-github
 ```
 
-The workflow checks the Pages publishing source before compiling on deployment runs. The `github-pages` environment must also permit `main-github`; these repository settings require administrator access and cannot be changed by this workflow. CI installs Chromium through Playwright for the Vitest browser suites. The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all nine libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
+The workflow checks the Pages publishing source before compiling on deployment runs. The `github-pages` environment must also permit `main-github`; these repository settings require administrator access and cannot be changed by this workflow. CI installs Chromium through Playwright for the Vitest browser suites. The workflow uses the branch's `.nvmrc`, installs locked dependencies with `npm ci`, builds all thirteen libraries and the demo, runs headless unit tests, checks the publish output and uploads only the static demo to GitHub Pages. It supports the current browser builder output and the newer application builder's browser subdirectory. Keep `.nvmrc` and the build/test scripts compatible when migrating to later Angular versions.
 
 The production URL is https://actionanand.github.io/angular-lib-demo/ and the base href is `/angular-lib-demo/`. Pull requests validate but do not deploy. Manual workflow runs can deploy only from `main-github` with the deploy input enabled. The workflow does not publish npm packages or require an npm token. It uses the built-in GitHub token and Pages deployment permissions, not a generated `gh-pages` branch.
 
 ## Release
+
+### Backup Suite publication checks
+
+Publish the dependency packages before Backup UI (`backup-core`, `dropbox-sync`, `manual-backup`, `backup-ui`). Preserve one matching suite version. Verify each packed `package/README.md` and its archive checksum before publishing, and verify the packages downloaded back from npm against the committed checksum manifest. Also check the **public registry README metadata** and the rendered npm package page separately; a correct archive does not prove the website has indexed its README.
+
+```bash
+# Run in Bash with curl and Node.js installed. Reports metadata without printing the README.
+for pkg in backup-core dropbox-sync manual-backup backup-ui; do
+  curl --fail --silent --show-error "https://registry.npmjs.org/@ng-ar%2f$pkg" | node -e '
+    const p = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    const len = (p.readme || "").length;
+    console.log(p.name, p["dist-tags"].latest, p.readmeFilename || "(missing)", len + " README characters");
+    if (!len || !p.readmeFilename) process.exitCode = 1;
+  ' || echo "README metadata check failed for $pkg" >&2
+done
+```
+
+Check all four npm Readme tabs after publication. If the archive is correct but the registry or npm website is missing its README, report the metadata/indexing discrepancy to [npm Support](https://www.npmjs.com/support). Do not unpublish an otherwise valid version or attempt to overwrite its immutable archive. Prefer a normal direct publish for a future coordinated patch when the account's publishing policy permits it; verify the public metadata and rendered page before marking the release complete.
 
 See the [Angular 18 migration and release steps](documentation/ANGULAR-18-MIGRATION.md), [modernization details](documentation/ANGULAR-18-MODERNIZATION.md) and the [upgrade history](documentation/ANGULAR-UPGRADE-HISTORY.md).
 
