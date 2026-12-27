@@ -112,15 +112,7 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          script: >-
-            bash -c 'status=0;
-            bash scripts/dropbox-android-smoke.sh "$DROPBOX_DEBUG_APK" || status=1;
-            bash scripts/dropbox-android-smoke.sh "$DROPBOX_FIXTURE_APK" || status=1;
-            if [[ "$BACKUP_BENCHMARK_TRIAL" == 1 && "$status" == 0 ]]; then
-              node scripts/backup-manual-document-review.mjs "$DROPBOX_DEBUG_APK" || status=1;
-              bash scripts/backup-manual-android-benchmark.sh "$DROPBOX_DEBUG_APK" || status=1;
-            fi;
-            exit "$status"'
+          script: bash scripts/backup-android-ci.sh "$DROPBOX_DEBUG_APK" "$DROPBOX_FIXTURE_APK"
       - name: Run headless large-file probe on API 26
         if: matrix.trial == 1
         uses: reactivecircus/android-emulator-runner@v2
