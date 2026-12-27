@@ -54,11 +54,19 @@ try {
   await dialog.waitFor();
   const passwordField = dialog.locator('ng-ar-backup-password-field').first();
   const showPassword = passwordField.getByRole('button', { name: 'Show password' });
+  await passwordField.locator('input[type="password"]').waitFor();
   for (const field of await dialog.locator('ng-ar-backup-password-field').all()) {
-    const inputBox = await field.locator('input').boundingBox();
-    const toggleBox = await field.getByRole('button').boundingBox();
-    assert(inputBox && toggleBox && toggleBox.x > inputBox.x && toggleBox.x + toggleBox.width <= inputBox.x + inputBox.width
-      && toggleBox.y >= inputBox.y && toggleBox.y + toggleBox.height <= inputBox.y + inputBox.height, 'Eye toggle is outside the input');
+    // Read both rectangles in one layout. The mobile dialog can reposition
+    // between separate Playwright calls as its viewport tracking settles.
+    const boxes = await field.evaluate(element => {
+      const input = element.querySelector('input')?.getBoundingClientRect().toJSON();
+      const toggle = element.querySelector('button')?.getBoundingClientRect().toJSON();
+      return { input, toggle };
+    });
+    const { input, toggle } = boxes;
+    assert(input && toggle && toggle.x > input.x && toggle.right <= input.right
+      && toggle.y >= input.y && toggle.bottom <= input.bottom,
+      `Eye toggle is outside the input (${JSON.stringify(boxes)})`);
   }
   await showPassword.click();
   await passwordField.locator('input[type="text"]').waitFor();

@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkS
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as wait } from 'node:timers/promises';
 
 const npm = process.env.npm_execpath;
 if (!npm) throw new Error('Run with npm run fixture:dropbox-android');
@@ -11,6 +12,7 @@ const modern = args.includes('--modern');
 const prepareOnly = args.includes('--prepare-only');
 const manualSuite = args.includes('--manual-suite');
 const manualMemory = args.includes('--manual-memory');
+const retryMavenRateLimit = args.includes('--retry-maven-rate-limit');
 if (manualMemory && !manualSuite) throw Error('--manual-memory requires --manual-suite');
 const version = JSON.parse(readFileSync(new URL('../projects/dropbox-sync/package.json', import.meta.url), 'utf8')).version;
 const archive = resolve(args.find(arg => !arg.startsWith('--')) ?? `dist/ng-ar-dropbox-sync-${version}.tgz`);
@@ -141,7 +143,22 @@ const tasks = ['--no-daemon', ':app:dependencies', '--configuration', 'debugRunt
   ':app:assembleDebug', ':app:assembleRelease', ':app:verifyBackupMaven',
   `-PexpectManualBackup=${manualSuite}`];
 if (process.platform === 'win32') run('gradlew.bat', tasks, android, true);
-else run('bash', ['gradlew', ...tasks], android);
+else if (retryMavenRateLimit) {
+  const build = () => {
+    const result = spawnSync('bash', ['gradlew', ...tasks], { cwd: android, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+    if (result.error) throw result.error;
+    return result;
+  };
+  let result = build();
+  if (result.status !== 0 && /repo\.maven\.apache\.org[\s\S]*?status code 429/.test(`${result.stderr}\n${result.stdout}`)) {
+    console.log('Maven Central rate-limited dependency resolution. Retrying this same fixture once after 45 seconds.');
+    await wait(45_000);
+    result = build();
+  }
+  if (result.status !== 0) throw new Error(`Gradle fixture failed with status ${result.status}`);
+} else run('bash', ['gradlew', ...tasks], android);
 console.log('Smoke test APK', modern
   ? join(android, 'app/build/outputs/apk/release/app-release.apk')
   : join(android, 'app/build/outputs/apk/debug/app-debug.apk'));

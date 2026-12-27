@@ -70,6 +70,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         trial: [1, 2]
     steps:
@@ -90,7 +91,7 @@ jobs:
       - name: Build independent Capacitor fixture
         shell: bash
         run: |
-          npm run fixture:dropbox-android -- --modern --manual-suite 2>&1 | tee "$RUNNER_TEMP/dropbox-fixture.log"
+          npm run fixture:dropbox-android -- --modern --manual-suite --retry-maven-rate-limit 2>&1 | tee "$RUNNER_TEMP/dropbox-fixture.log"
           apk="$(sed -n 's/^Smoke test APK //p' "$RUNNER_TEMP/dropbox-fixture.log")"
           debug="$(sed -n 's/^Debug APK //p' "$RUNNER_TEMP/dropbox-fixture.log")"
           test -f "$apk"
@@ -116,6 +117,7 @@ jobs:
             bash scripts/dropbox-android-smoke.sh "$DROPBOX_DEBUG_APK" || status=1;
             bash scripts/dropbox-android-smoke.sh "$DROPBOX_FIXTURE_APK" || status=1;
             if [[ "$BACKUP_BENCHMARK_TRIAL" == 1 && "$status" == 0 ]]; then
+              node scripts/backup-manual-document-review.mjs "$DROPBOX_DEBUG_APK" || status=1;
               bash scripts/backup-manual-android-benchmark.sh "$DROPBOX_DEBUG_APK" || status=1;
             fi;
             exit "$status"'
