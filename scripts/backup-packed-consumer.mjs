@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const npm = process.env.npm_execpath;
-if (!npm) throw Error('Run with npm exec -- node scripts/backup-packed-consumer.mjs [archive-directory]');
+if (!npm) throw Error('Run with npm run test:backup-packed -- [archive-directory]');
 
 const directory = resolve(process.argv[2] ?? 'dist');
 const angular = process.env.BACKUP_ANGULAR_VERSION ?? '22.0.0';

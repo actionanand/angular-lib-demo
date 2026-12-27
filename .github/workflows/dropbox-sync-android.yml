@@ -89,9 +89,9 @@ jobs:
           tar -xOzf "$RUNNER_TEMP/$axe_archive" package/axe.min.js > "$RUNNER_TEMP/axe.min.js"
           export BACKUP_AXE_PATH="$RUNNER_TEMP/axe.min.js"
           BACKUP_CAPACITOR_SYNC=1 BACKUP_SCREENSHOTS="$RUNNER_TEMP/backup-screens/zoneless" \
-            npm exec -- node scripts/backup-packed-consumer.mjs dist
+            npm run test:backup-packed -- dist
           BACKUP_ANGULAR_VERSION=22.3.3 BACKUP_USE_ZONE=1 BACKUP_SCREENSHOTS="$RUNNER_TEMP/backup-screens/zoned" \
-            npm exec -- node scripts/backup-packed-consumer.mjs dist
+            npm run test:backup-packed -- dist
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: backup-suite-release-packages

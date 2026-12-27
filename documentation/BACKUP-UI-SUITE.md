@@ -230,8 +230,8 @@ npm ci
 npm run validate
 npm audit --omit=dev
 npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
-npm exec -- node scripts/backup-packed-consumer.mjs dist
-BACKUP_CAPACITOR_SYNC=1 npm exec -- node scripts/backup-packed-consumer.mjs dist
+npm run test:backup-packed -- dist
+BACKUP_CAPACITOR_SYNC=1 npm run test:backup-packed -- dist
 npm run fixture:dropbox-android -- --manual-suite --modern
 git diff --check
 git log -3 --oneline

@@ -29,6 +29,7 @@ the current lockfile and Playwright browser installed. Run from the repository r
 npm ci
 npm run validate
 npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
+npm run test:backup-packed -- dist
 
 release_dir=dist/backup-suite-release-22.3.1
 mkdir -p "$release_dir"
@@ -46,6 +47,17 @@ published 22.3.0 archives, only `package/README.md` and `package/package.json`
 changed in each package. All 44 other archive files, including all Angular
 bundles, type declarations, source maps, native Android code and licenses,
 were byte-identical.
+
+All 13 production library builds and the production demo built on the local
+Angular 22.3.3 workspace; the existing demo stylesheet budget warning
+remained. The independent packed Angular 22.0.0 consumer passed with Node 24
+and npm 11.21.3, including the exact transitive dependency tree and public
+imports. The first invocation through `npm exec -- node` selected a Node 27
+prerelease and failed; the replacement npm script uses the active Node
+runtime. The local browser test invocation could not launch Chromium because
+its installed wrapper pointed to a missing binary. The hosted browser and
+Android jobs remain the regression gate; no new physical-device validation
+has been claimed.
 
 ```bash
 cmp documentation/BACKUP-UI-SUITE-22.3.1-SHA256SUMS "$release_dir/SHA256SUMS"
