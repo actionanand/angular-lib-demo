@@ -1,5 +1,50 @@
 # Backup UI suite 22.3.0 validation
 
+## Release-boundary follow-up
+
+Starting commit `0de97bb8cdbe6b1777937081ca69c6516739c699`. The targeted
+production fix is `8719045ef935a2486e1f301af9e5f46c6fc31594`. All four npm
+versions remain 22.3.0 and both Android bridges still use Maven 1.6.0.
+
+The independent lock report reproduced on WSL2 with Temurin Java 21.0.13.1.
+Process A opened two workspaces without closing either. On the original code,
+the second open probed the first lease through a second channel. Closing that
+channel released the operating-system lock. Process B then reclaimed the first
+workspace while A was still alive. The new process-owned set prevents the probe
+before it opens a channel, under the existing registry lock. B now preserves
+both workspaces and their exact contents while A is alive. After forcibly
+terminating A, B reclaims both directories and preserves its own workspace,
+unrelated files and an existing share. All six document lifecycle checks and
+the staging checks passed in the same Linux Java run.
+[Java 21 FileLock platform dependencies](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/FileLock.html)
+
+The [hosted follow-up workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/52100697755)
+runs the packed smoke matrix, large WebView backups and enrolled expiry cases.
+The expiry fixture holds actual Maven grants past 60 seconds and calls the
+native reset APIs directly. This checks Maven's expiry without relying on
+the Capacitor bridge's own timer to discard the grant first.
+
+The API 26 Google APIs image has an active WebView supplied by Chrome
+69.0.3497.100, which is too old for the Angular 22 fixture. Its separate
+headless runs also failed, with `JobCancellationException` and
+`IllegalStateException` respectively. The mandatory headless probes return to
+the established default API 26 image. That image can qualify native code but
+provides no supported WebView. No supported API 26 device was attached.
+[Angular 22 browser support](https://angular.dev/reference/versions#browser-support)
+
+The [SHA-256 manifest](BACKUP-UI-SUITE-SHA256SUMS) covers the regenerated
+candidates in `dist/backup-maven160/release/packages`. Only the Manual Backup
+tarball changed bytes. The previous candidates remain under
+`dist/backup-maven160/release/previous-lease-candidates`.
+
+The WSL2 run passed all 173 tests across 28 files, all 13 library builds and
+the demo production build. Packed Angular 22.0.0 zoneless and 22.3.3 Zone.js
+applications both rebuilt with AOT, completed their browser round trips and
+passed nine axe scans each. Capacitor discovered each native plugin once.
+The production npm audit found zero vulnerabilities.
+
+## Original 22.3.0 validation
+
 The reviewed starting commit was `9a830dada320c87433716a54856061c992ce6b2a`
 on `feature/backup-ui-suite`. The release source and hosted fixture commit is
 `4070a3d34312a9e728cdc8e4ed0921149d1f166e`. The enrolled fixture setup was

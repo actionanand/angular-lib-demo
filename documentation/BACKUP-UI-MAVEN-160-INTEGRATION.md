@@ -82,7 +82,8 @@ An admitted provider write can finish after the original WebView disappears.
 A replacement WebView receives no replay.
 
 The manual bridge keeps private staging in a per-instance workspace with a
-process-held file lock. Startup removes abandoned leases and old unambiguous
+process-held file lock. Scanning skips workspaces already owned by the same
+process before opening any lock file. Startup removes abandoned leases and old unambiguous
 stage and selection files from pre-lease installs. It leaves other application
 files, selected documents, active workspaces and prior share grants untouched.
 WebView destruction drains admitted operations before releasing the lease. A
@@ -138,6 +139,39 @@ recovery flow.
    and JPEG receipts. Check legacy imports, schema and attachment integrity,
    preferences, cancellation, reload and cold restart. Separately repeat the
    scenarios on an authorized production-signed install before rollout.
+
+### Physical-device checklist
+
+Use a dedicated test handset or Android user profile. Check the device and
+active WebView before installing any test APK.
+
+```sh
+adb devices -l
+adb shell getprop ro.build.version.sdk
+adb shell dumpsys webviewupdate
+```
+
+Use synthetic wallets, transactions and a generated JPEG receipt. With the
+CardNest Backup Validation build, open **Settings → Backup & data → Backup
+Suite (test)** and confirm the synthetic-data checkbox. Start with password
+protection and compression enabled, save to a dedicated test folder through
+Android's file picker, change a synthetic transaction, and restore the saved
+copy. Verify the restored transaction and receipt and confirm the app still
+requires a fresh review before replacement. Repeat with compression disabled in
+the host configuration if testing that option. Try cancelling the picker and
+force-stopping the isolated app during a large preparation. Relaunch and
+confirm that stale operations do not complete and new preparations succeed.
+
+For Manual Backup biometrics, enroll a fingerprint in Android Settings, set
+the CardNest test PIN, and turn on biometric unlock in the app. Use the native
+backup reset prompt. Test a nonmatching finger, dismissal, app backgrounding,
+and successful authentication. For expiry, leave the new-password dialog open
+in the foreground for at least 65 seconds after authentication. A submission
+must fail, the original password must still decrypt the prior backup, and a
+fresh prompt must allow a new reset. Repeat expiry and explicit destructive
+consent on the dedicated Dropbox test registration and managed directory.
+Check that expired Dropbox authorization leaves the existing files and reset
+journal untouched. Physical Dropbox testing requires its own enabled test host.
 
 ## Published artifact identity
 
