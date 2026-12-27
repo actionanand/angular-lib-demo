@@ -19,7 +19,12 @@ internal class ManualBackupWorkspace private constructor(
     private val lock: FileLock,
 ) {
     fun close() = withRegistry(root) {
-        try { lock.close() } finally { lease.close() }
+        if (directory !in localWorkspaces) return@withRegistry
+        try {
+            try { lock.close() } finally { lease.close() }
+        } finally {
+            if (!lease.isOpen) localWorkspaces.remove(directory)
+        }
         removeTree(directory)
     }
 
@@ -28,6 +33,8 @@ internal class ManualBackupWorkspace private constructor(
         private const val LEASE = ".lease"
         private val sessionName = Regex("session-[a-f0-9-]{36}")
         private val oldStageName = Regex("(?:stage|selection)--?[0-9]+\\.data")
+        // Access only under withRegistry. Workspace paths are rooted at the canonical cache path.
+        private val localWorkspaces = mutableSetOf<File>()
 
         fun open(cache: File): ManualBackupWorkspace {
             val root = File(cache.canonicalFile, DIRECTORY)
@@ -44,12 +51,19 @@ internal class ManualBackupWorkspace private constructor(
                 val directory = File(root, "session-${UUID.randomUUID()}")
                 Files.createDirectory(directory.toPath())
                 val lease = FileChannel.open(File(directory, LEASE).toPath(), CREATE, WRITE, NOFOLLOW_LINKS)
-                try { ManualBackupWorkspace(root, directory, lease, lease.lock()) }
+                try {
+                    val workspace = ManualBackupWorkspace(root, directory, lease, lease.lock())
+                    localWorkspaces.add(directory)
+                    workspace
+                }
                 catch (error: Exception) { lease.close(); throw error }
             }
         }
 
         private fun reclaim(directory: File) {
+            // POSIX can release this process's lock when any channel to the same file closes.
+            // Skip locally owned leases before opening the marker, even for a nonblocking probe.
+            if (directory in localWorkspaces) return
             val marker = File(directory, LEASE).toPath()
             try {
                 // The registry excludes directories partway through creation. A missing lease
@@ -58,7 +72,7 @@ internal class ManualBackupWorkspace private constructor(
                     channel.tryLock()?.use { true } ?: false
                 }
                 if (available) removeTree(directory)
-            } catch (_: OverlappingFileLockException) { /* Another live plugin in this process. */ }
+            } catch (_: OverlappingFileLockException) { /* A conflicting same-JVM lock is still in use. */ }
             catch (_: IOException) { /* Retry inaccessible entries at the next open. */ }
         }
 

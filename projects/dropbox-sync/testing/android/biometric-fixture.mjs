@@ -46,6 +46,7 @@ export function installBiometricFixture(app, sync) {
       return { manual: manual.biometricAvailability(), dropbox: review.biometric };
     },
     authenticateManual: () => manual.authenticateBiometricReset('Verify manual fixture', 'Cancel'),
+    verifyBiometricExpiry: scope => controls.verifyBiometricExpiry({ scope }),
     dismissManual: () => (manual.dismissBiometricReset(), true),
     cancelManual: () => manual.cancelOperation(manual.operation()?.id),
     async commitManual() {

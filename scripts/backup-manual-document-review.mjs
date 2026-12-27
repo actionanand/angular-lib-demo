@@ -134,21 +134,23 @@ try {
       await wait(650);
       adb('emu', 'finger', 'remove');
     }
-    async function prompt(owner) {
-      await begin(`authenticate${owner}`);
-      const title = `text="Verify ${owner === 'Manual' ? 'manual' : 'Dropbox'} fixture"`;
+    async function expectPrompt(title) {
       await until(async () => {
         const premature = await evaluate('window.biometricResult');
-        assert(!premature, `${owner} resolved before its Android prompt appeared (${premature?.error ?? 'unexpected success'})`);
-        try { return uiNodes().some(node => node.includes(title)); } catch { return false; }
-      }, `${owner} Android biometric prompt`);
+        assert(!premature, `${title} resolved before its Android prompt appeared (${premature?.error ?? 'unexpected success'})`);
+        try { return uiNodes().some(node => node.includes(`text="${title}"`)); } catch { return false; }
+      }, `${title} Android biometric prompt`);
+    }
+    async function prompt(owner) {
+      await begin(`authenticate${owner}`);
+      await expectPrompt(`Verify ${owner === 'Manual' ? 'manual' : 'Dropbox'} fixture`);
     }
     async function awaitPromptDismissal() {
       await until(() => {
         const focused = adb('shell', 'dumpsys', 'window').split('\n')
           .some(line => line.includes('mCurrentFocus') && line.includes(`${app}/`) && line.includes('MainActivity'));
         if (!focused) return false;
-        try { return !uiNodes().some(node => /text="Verify (manual|Dropbox) fixture"/u.test(node)); }
+        try { return !uiNodes().some(node => /text="Verify (manual|Dropbox) (fixture|expiry)"/u.test(node)); }
         catch { return false; }
       }, 'the fixture window to regain Android input focus');
     }
@@ -207,6 +209,19 @@ try {
     adb('shell', 'am', 'start', '-n', `${app}/.MainActivity`, '--ez', 'manual_webview_benchmark', 'true');
     await until(() => top(/io\.ngar\.dropboxfixture/), 'fixture foreground after enrollment');
     assert.deepEqual(await expectSuccess('availability', true), { manual: 'AVAILABLE', dropbox: 'AVAILABLE' });
+    adb('shell', 'svc', 'power', 'stayon', 'true');
+    for (const scope of ['manual', 'dropbox']) {
+      const label = scope === 'dropbox' ? 'Dropbox' : scope;
+      await begin('verifyBiometricExpiry', scope);
+      await expectPrompt(`Verify ${label} expiry`);
+      await finger(1);
+      await awaitPromptDismissal();
+      const expired = await outcome();
+      assert(!expired.error, `${label} Maven proof expiry failed with ${expired.error}`);
+      assert(expired.value?.elapsedMs >= 60_000);
+      console.log(`${label} native Maven grant rejected at ${expired.value.elapsedMs} ms with credentials and data preserved`);
+    }
+    await expectSuccess('availability', true);
     await prompt('Manual');
     await finger(2);
     assert.equal(await evaluate('window.biometricResult'), null, 'Unenrolled finger completed the Manual prompt');

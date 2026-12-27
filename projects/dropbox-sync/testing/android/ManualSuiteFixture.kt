@@ -3,6 +3,7 @@ package io.ngar.dropboxfixture
 import android.util.Base64
 import android.os.Debug
 import android.util.Log
+import androidx.lifecycle.lifecycleScope
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -10,10 +11,30 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /** Reads a synthetic prepared file for the browser interoperability assertion. */
 @CapacitorPlugin(name = "ManualSuiteFixture")
 class ManualSuiteFixture : Plugin() {
+    @PluginMethod
+    fun verifyBiometricExpiry(call: PluginCall) {
+        val owner = activity ?: return call.reject("Missing fixture activity")
+        val scope = call.getString("scope")?.takeIf { it == "manual" || it == "dropbox" }
+            ?: return call.reject("Unknown synthetic scope")
+        val host = context.applicationContext as FixtureApplication
+        owner.lifecycleScope.launch {
+            try {
+                val elapsed = verifyMavenBiometricExpiry(owner, host, scope)
+                call.resolve(JSObject().put("elapsedMs", elapsed))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: IllegalStateException) {
+                call.reject(failure.message ?: "Maven biometric expiry check failed")
+            }
+        }
+    }
+
     @PluginMethod
     fun setBiometricPreference(call: PluginCall) {
         val host = context.applicationContext as FixtureApplication

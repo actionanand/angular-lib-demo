@@ -124,6 +124,7 @@ if (manualSuite) {
     override fun dropboxBiometricResetPolicy(namespace: String) = fixtureBiometrics.takeIf { namespace == "persistent" }
 `));
   copyFileSync(join(fixture, 'ManualSuiteFixture.kt'), join(root, app, 'ManualSuiteFixture.kt'));
+  copyFileSync(join(fixture, 'BiometricExpiryFixture.kt'), join(root, app, 'BiometricExpiryFixture.kt'));
   copyFileSync(join(fixture, 'ManualFileBenchmark.kt'), join(root, app, 'ManualFileBenchmark.kt'));
   edit(`${app}/PersistentFixture.kt`, source => source.replace('registerPlugin(FixtureControls::class.java)',
     'registerPlugin(FixtureControls::class.java)\n        registerPlugin(ManualSuiteFixture::class.java)')

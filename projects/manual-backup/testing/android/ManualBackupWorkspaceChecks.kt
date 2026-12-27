@@ -6,11 +6,17 @@ import java.util.concurrent.TimeUnit
 
 internal fun workspaceChild(args: Array<String>) {
     check(args.first() == "--workspace-child")
-    val owner = ManualBackupWorkspace.open(File(args[1]))
+    val cache = File(args[1])
+    val owner = ManualBackupWorkspace.open(cache)
     File(owner.directory, "stage-test.data").writeText("synthetic partial data")
-    println(owner.directory.name)
+    // Opening a second workspace scans the first from the same JVM. Merely opening
+    // and closing a second channel to its marker can silently drop the POSIX lock.
+    val peer = ManualBackupWorkspace.open(File(cache, "."))
+    File(peer.directory, "selection-test.data").writeText("synthetic selection")
+    println("${owner.directory.name} ${peer.directory.name}")
     System.out.flush()
     System.`in`.read()
+    peer.close()
     owner.close()
 }
 
@@ -26,8 +32,11 @@ internal fun checkWorkspaceRecovery() {
         while (!output.ready() && child.isAlive && System.nanoTime() < limit) Thread.sleep(10)
         check(output.ready())
         val root = File(cache, ManualBackupWorkspace.DIRECTORY)
-        val childPath = File(root, output.readLine())
-        val childFile = File(childPath, "stage-test.data")
+        val directories = output.readLine().split(' ')
+        check(directories.size == 2 && directories.all { it.startsWith("session-") })
+        val (first, second) = directories.map { File(root, it) }
+        val staged = File(first, "stage-test.data")
+        val selected = File(second, "selection-test.data")
         val unrelated = File(cache, "user-data").apply { writeText("preserve") }
         val legacy = File(cache, "ngar-manual-backups").apply { mkdir() }
         val oldStage = File(legacy, "selection-123456.data").apply { writeText("previous fixture") }
@@ -35,11 +44,15 @@ internal fun checkWorkspaceRecovery() {
         val sharedFile = File(previouslyShared, "receipt.ards").apply { writeText("recipient may still need it") }
         val live = ManualBackupWorkspace.open(cache)
         val liveFile = File(live.directory, "selection-test.data").apply { writeText("live") }
-        check(childFile.isFile && liveFile.isFile && !oldStage.exists() && sharedFile.isFile)
+        check(staged.isFile && staged.readText() == "synthetic partial data") {
+            "Cross-process scanning reclaimed a live workspace after its JVM scanned another workspace"
+        }
+        check(selected.isFile && selected.readText() == "synthetic selection")
+        check(liveFile.isFile && !oldStage.exists() && sharedFile.isFile)
         child.destroyForcibly()
         check(child.waitFor(10, TimeUnit.SECONDS))
         val recovered = ManualBackupWorkspace.open(cache)
-        check(!childPath.exists() && liveFile.isFile && unrelated.isFile && sharedFile.isFile)
+        check(!first.exists() && !second.exists() && liveFile.isFile && unrelated.isFile && sharedFile.isFile)
         recovered.close()
         live.close()
         check(!live.directory.exists() && !recovered.directory.exists())

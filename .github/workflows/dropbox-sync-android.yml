@@ -138,16 +138,16 @@ jobs:
           target: google_apis
           arch: x86_64
           script: bash scripts/backup-android-ci.sh "$DROPBOX_DEBUG_APK" "$DROPBOX_FIXTURE_APK"
-      - name: Run headless large-file probe on API 26
+      - name: Run API 26 headless probes and check the Google APIs WebView
         if: ${{ !cancelled() && matrix.trial == 1 && steps.fixture-build.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           DROPBOX_TRACE_DIR: ${{ runner.temp }}/dropbox-fixture-traces
         with:
           api-level: 26
-          target: default
+          target: google_apis
           arch: x86_64
-          script: bash scripts/backup-android-ci.sh "$DROPBOX_DEBUG_APK" "$DROPBOX_FIXTURE_APK" --headless
+          script: bash scripts/backup-android-ci.sh "$DROPBOX_DEBUG_APK" "$DROPBOX_FIXTURE_APK" --api26
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
