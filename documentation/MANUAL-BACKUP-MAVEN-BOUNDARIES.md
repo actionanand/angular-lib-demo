@@ -1,8 +1,9 @@
 # Manual backup boundaries in Maven 1.5.0
 
 > Historical design proposal. Maven 1.6.0 now provides guarded credential
-> commits, native file APIs and optional biometric reset. The Angular bridge
-> integration remains a release gate; see [1.6.0 integration requirements](BACKUP-UI-MAVEN-160-INTEGRATION.md).
+> commits, native file APIs and optional biometric reset. See the
+> [1.6.0 integration guide](BACKUP-UI-MAVEN-160-INTEGRATION.md) for the
+> coordinated host contract and release validation.
 
 ## Credential commit
 

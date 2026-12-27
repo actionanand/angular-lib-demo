@@ -1,11 +1,11 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { BackupPasswordField, BackupPasswordRules, SyncLanguage, trackBackupDialogViewport } from '@ng-ar/dropbox-sync';
 import { DropboxSyncError, SyncTheme } from '@ng-ar/backup-core';
-import { ManualBackupService, ManualBackupStorageError, ManualDelivery } from '@ng-ar/manual-backup';
+import { ManualBackupService, ManualBackupStorageError, ManualDelivery, NativeManualSelection } from '@ng-ar/manual-backup';
 import { LucideArchive, LucideSettings, LucideDownload, LucideShare2, LucideFileUp, LucideX } from '@lucide/angular';
 import { ManualBackupMessage, manualMessages } from './manual-messages';
 
-type DialogMode = 'settings' | 'setup' | 'historical' | 'change' | 'reset' | 'destination' | 'review';
+type DialogMode = 'settings' | 'setup' | 'historical' | 'change' | 'reset' | 'reset-biometric' | 'destination' | 'review';
 type PanelAction = { current(): boolean; own<T>(request: Promise<T>): Promise<T> };
 
 @Component({
@@ -50,7 +50,8 @@ export class ManualBackupPanel {
     const prefix = this.language().toLowerCase().split('-')[0];
     return prefix === 'en' || prefix === 'ta' || prefix === 'sa' ? prefix : this.fallbackLanguage();
   });
-  readonly newPassword = computed(() => this.mode() === 'setup' || this.mode() === 'change' || this.mode() === 'reset');
+  readonly resetting = computed(() => this.mode() === 'reset' || this.mode() === 'reset-biometric');
+  readonly newPassword = computed(() => this.mode() === 'setup' || this.mode() === 'change' || this.resetting());
   readonly passwordRows = computed(() => {
     const policy = this.manual.config.passwordPolicy;
     const failed = this.manual.validatePassword(this.password());
@@ -67,7 +68,8 @@ export class ManualBackupPanel {
     if (this.busy() || !this.password() || (this.mode() === 'historical' && this.manual.datasetBusy())) return false;
     if (!this.newPassword()) return true;
     return this.password() === this.confirmation() && this.passwordRows().every(rule => rule.passed)
-      && (this.mode() !== 'reset' || this.consent()) && (this.mode() !== 'change' || !!this.current());
+      && (!this.resetting() || this.consent()) && (this.mode() !== 'change' || !!this.current())
+      && (this.mode() !== 'reset-biometric' || this.manual.biometricAvailability() !== 'DISABLED');
   });
 
   constructor() {
@@ -110,6 +112,7 @@ export class ManualBackupPanel {
       case 'historical': return 'historical';
       case 'change': return 'change';
       case 'reset': return 'reset';
+      case 'reset-biometric': return 'biometricReset';
       default: return 'setup';
     }
   }
@@ -134,8 +137,11 @@ export class ManualBackupPanel {
     if (this.destroyed || this.datasetBusy() || !this.manual.hostAccess()) return;
     if (this.manual.platform === 'android') {
       this.perform(async action => {
-        const file = await action.own(this.manual.pickNativeFile());
-        if (file && action.current()) await this.inspect(file, action);
+        const file = await action.own(this.manual.pickNativeBackup());
+        if (file) {
+          if (action.current()) await this.inspect(file, action);
+          else this.manual.releaseNativeSelection(file);
+        }
       });
     } else if (this.manual.platform === 'web') {
       this.retireBrowserPicker();
@@ -180,16 +186,19 @@ export class ManualBackupPanel {
     this.open('destination');
   }
 
-  private async inspect(file: File, action: PanelAction): Promise<void> {
+  private async inspect(file: File | NativeManualSelection, action: PanelAction): Promise<void> {
     try {
       this.showReview((await action.own(this.manual.preview(file))).id, action);
     } catch (error) {
-      if (!action.current()) return;
+      if (!action.current()) { this.manual.releaseNativeSelection(file); return; }
       if (error instanceof DropboxSyncError && (error.code === 'password-required' || error.code === 'wrong-password')) {
         this.ownsSelection = true;
         this.open('historical');
         if (error.code === 'wrong-password') this.error.set('wrongPassword');
-      } else throw error;
+      } else {
+        this.manual.releaseNativeSelection(file);
+        throw error;
+      }
     }
   }
 
@@ -205,11 +214,20 @@ export class ManualBackupPanel {
     this.clearFields();
     this.error.set(null);
     this.mode.set(mode);
+    if (mode === 'settings') void this.manual.observeBiometricAvailability();
     if (!dialog.open) {
       dialog.showModal();
       this.stopViewportTracking = trackBackupDialogViewport(dialog);
     }
     else dialog.querySelector<HTMLElement>('h3')?.focus();
+  }
+
+  beginBiometricReset(): void {
+    this.perform(async action => {
+      await action.own(this.manual.authenticateBiometricReset(this.text('biometricReset'), this.text('cancel')));
+      if (action.current()) this.open('reset-biometric');
+      else this.manual.dismissBiometricReset();
+    });
   }
 
   submit(): void {
@@ -224,6 +242,7 @@ export class ManualBackupPanel {
       } else {
         if (mode === 'change') await action.own(this.manual.changePassword(current, password, confirmation));
         else if (mode === 'reset') await action.own(this.manual.resetPassword(password, confirmation, true));
+        else if (mode === 'reset-biometric') await action.own(this.manual.resetPasswordWithBiometrics(password, confirmation, true));
         else await action.own(this.manual.setPassword(password, confirmation));
         if (!action.current()) return;
         if (this.resumeCreate) {
@@ -268,6 +287,8 @@ export class ManualBackupPanel {
     this.stopViewportTracking?.();
     this.stopViewportTracking = undefined;
     this.mode.set(null);
+    this.manual.dismissBiometricReset();
+    this.manual.stopBiometricAvailability();
     this.resumeCreate = false;
     if (this.reviewId) this.manual.dismissRestore(this.reviewId);
     else if (this.ownsSelection) this.manual.dismissRestore();

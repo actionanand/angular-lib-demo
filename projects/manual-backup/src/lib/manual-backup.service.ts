@@ -20,6 +20,8 @@ export interface ManualBackupConfig {
   readonly passwordPolicy?: BackupPasswordPolicy;
   readonly maximumBytes?: number;
   readonly maxDecodedBackupBytes?: number;
+  /** Use bounded native file transfer on Android. Browser and byte-array limits are independent. */
+  readonly nativeFiles?: { readonly maximumBytes?: number; readonly maxDecodedBackupBytes?: number };
   readonly saveEnabled?: boolean;
   readonly shareEnabled?: boolean;
   /** A trusted integration may temporarily block access to this dataset. */
@@ -38,10 +40,16 @@ export type ManualDelivery = 'saved' | 'download-started' | 'share-opened' | 'ca
 export type ManualSaveStage = 'waiting' | 'selected' | 'writing' | 'committed' | 'failed' | 'cancelled';
 type SaveProgress = { readonly requestId: string; readonly stage: ManualSaveStage };
 type NativeAccess = { namespace: string; authorization: string };
+type NativeFileReference = { id: string; size: number };
+export interface NativeManualSelection {
+  readonly name: string;
+  readonly size: number;
+}
 export class ManualBackupStorageError extends Error {
   constructor(readonly code: 'document-permission' | 'file-missing' | 'storage') { super(code); }
 }
 export type ManualPasswordState = 'not-configured' | 'configured' | 'unavailable';
+export type ManualBiometricAvailability = 'HIDDEN' | 'DISABLED' | 'UNAVAILABLE' | 'BUSY' | 'AVAILABLE';
 export type ManualRestoreReview = RestoreReview & { readonly id: string; readonly filename: string };
 
 interface NativeConfiguration extends NativeAccess {
@@ -57,16 +65,28 @@ interface NativeManualPlugin {
   revokeAuthorization(options: NativeAccess): Promise<void>;
   verifyAuthorization(options: NativeAccess): Promise<void>;
   addListener(event: 'saveProgress', listener: (progress: SaveProgress) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'manualBiometricAvailability', listener: (event: NativeAccess & { status: ManualBiometricAvailability }) => void):
+    Promise<PluginListenerHandle>;
   passwordState(options: NativeConfiguration): Promise<{ state: ManualPasswordState }>;
   password(options: NativeConfiguration & { action: 'create' | 'change' | 'reset'; password: string;
-    confirmation: string; current?: string; consent?: true }): Promise<void>;
+    confirmation: string; current?: string; consent?: true; biometricProof?: string }): Promise<void>;
+  biometricAvailability(options: NativeConfiguration): Promise<{ status: ManualBiometricAvailability }>;
+  authenticateBiometricReset(options: NativeConfiguration & { requestId: string; title: string; cancel: string }): Promise<{ id: string }>;
+  releaseBiometricProof(options: NativeAccess & { id: string }): Promise<void>;
   prepare(options: NativeConfiguration & { bytes: string; filename: string }): Promise<{ id: string; size: number }>;
   decode(options: NativeConfiguration & { bytes: string; password?: string }): Promise<{ bytes: string }>;
-  pick(options: NativeConfiguration & { requestId: string }): Promise<{ bytes?: string; filename?: string }>;
+  pick(options: NativeConfiguration & { requestId: string; fileBacked?: boolean }):
+    Promise<{ bytes?: string; filename?: string; id?: string; size?: number }>;
+  beginFile(options: NativeConfiguration & { size: number; restore: boolean }): Promise<{ id: string }>;
+  appendFile(options: NativeAccess & { id: string; requestId: string; offset: number; bytes: string }): Promise<void>;
+  prepareFile(options: NativeConfiguration & { id: string; requestId: string; filename: string }): Promise<NativeFileReference>;
+  decodeFile(options: NativeConfiguration & { id: string; requestId: string; password?: string }): Promise<NativeFileReference>;
+  readFileChunk(options: NativeAccess & { id: string; offset: number; selection?: boolean }): Promise<{ bytes: string }>;
+  cancelFileOperation(options: NativeAccess & { requestId: string }): Promise<void>;
   save(options: NativeAccess & { id: string; requestId: string }): Promise<{ delivery: ManualDelivery }>;
   cancelDocument(options: NativeAccess & { requestId: string }): Promise<{ accepted: boolean }>;
   share(options: NativeAccess & { id: string }): Promise<{ delivery: ManualDelivery }>;
-  release(options: { namespace: string; id: string }): Promise<void>;
+  release(options: { namespace: string; id: string; authorization?: string }): Promise<void>;
 }
 
 interface FileSaveWindow extends Window {
@@ -76,6 +96,9 @@ interface FileSaveWindow extends Window {
 }
 
 const native = registerPlugin<NativeManualPlugin>('NgArManualBackup');
+const nativeChunkBytes = 192 * 1024;
+const nativeFileMaximum = 1024 ** 3;
+const defaultNativeFileLimit = 256 * 1024 ** 2;
 const MANUAL_CONFIG = new InjectionToken<ManualBackupConfig>('Manual backup configuration');
 
 export function provideManualBackup(config: ManualBackupConfig | (() => ManualBackupConfig)): Provider[] {
@@ -96,8 +119,14 @@ export class ManualBackupService {
   private readonly bindingState = signal(false);
   private readonly bindingFailure = signal<'failed' | 'denied'>('failed');
   private readonly saveProgressState = signal<SaveProgress | null>(null);
+  private readonly transferProgressState = signal<{ bytes: number; total: number } | null>(null);
+  readonly transferProgress = this.transferProgressState.asReadonly();
   private readonly restoreResultState = signal<{ id: string; outcome: 'restored' | 'failed' } | null>(null);
   private readonly passwordState = signal<ManualPasswordState>('not-configured');
+  private readonly biometricState = signal<ManualBiometricAvailability>('HIDDEN');
+  readonly biometricAvailability = this.biometricState.asReadonly();
+  private biometricListener?: Promise<PluginListenerHandle>;
+  private pendingBiometric?: NativeAccess & { id: string };
   readonly prepared = this.preparedState.asReadonly();
   readonly review = this.reviewState.asReadonly();
   readonly operation = this.operationState.asReadonly();
@@ -122,6 +151,8 @@ export class ManualBackupService {
   readonly compressionEnabled = this.config.compressionEnabled ?? true;
   private readonly storedLimit = this.limit(this.config.maximumBytes);
   private readonly decodedLimit = this.limit(this.config.maxDecodedBackupBytes);
+  private readonly nativeStoredLimit = this.fileLimit(this.config.nativeFiles?.maximumBytes);
+  private readonly nativeDecodedLimit = this.fileLimit(this.config.nativeFiles?.maxDecodedBackupBytes);
   private readonly extension = (this.config.extension ?? 'ards').replace(/^\./, '');
   private readonly prefix = this.config.prefix ?? 'Backup';
   private credential?: string;
@@ -133,7 +164,8 @@ export class ManualBackupService {
   private bindingGeneration?: number;
   private documentAccess?: NativeAccess;
   private preparedFile?: File;
-  private selectedFile?: { file: File; generation: number };
+  private readonly nativeSelections = new WeakMap<NativeManualSelection, NativeAccess & NativeFileReference>();
+  private selectedFile?: { file: File | NativeManualSelection; generation: number };
   private reviewed?: { id: string; bytes: Blob; revision: string; generation: number };
 
   constructor() {
@@ -156,10 +188,13 @@ export class ManualBackupService {
     this.nativeAccess.set(null);
     this.bindingState.set(false);
     this.bindingFailure.set('failed');
+    this.stopBiometricAvailability();
+    this.dismissBiometricReset();
     const operation = this.operation();
     if (operation?.canCancel) void this.cancelOperation(operation.id);
     if (access) void native.revokeAuthorization(access).catch(() => undefined);
     this.saveProgressState.set(null);
+    this.transferProgressState.set(null);
     this.restoreResultState.set(null);
     this.credential = undefined;
     this.passwordState.set('not-configured');
@@ -178,6 +213,10 @@ export class ManualBackupService {
       return accepted;
     }
     this.controller?.abort();
+    if (operation.type === 'biometric' || (this.config.nativeFiles && (operation.type === 'prepare' || operation.type === 'preview'))) {
+      const access = this.nativeAccess();
+      if (access) void native.cancelFileOperation({ ...access, requestId: id }).catch(() => undefined);
+    }
     return true;
   }
 
@@ -262,8 +301,62 @@ export class ManualBackupService {
     return this.updatePassword('reset', password, confirmation);
   }
 
+  async observeBiometricAvailability(): Promise<void> {
+    const access = this.nativeAccess();
+    if (!access) return;
+    if (!this.biometricListener) {
+      this.biometricListener = native.addListener('manualBiometricAvailability', event => {
+        if (this.biometricListener && this.nativeAccess() === access && event.authorization === access.authorization &&
+            event.namespace === access.namespace) this.biometricState.set(event.status);
+      });
+    }
+    const listener = this.biometricListener;
+    try {
+      await listener;
+      if (this.biometricListener !== listener || this.nativeAccess() !== access) return;
+      const { status } = await native.biometricAvailability(this.nativeOptions(access));
+      if (this.biometricListener === listener && this.nativeAccess() === access) this.biometricState.set(status);
+    } catch {
+      if (this.biometricListener === listener) this.stopBiometricAvailability();
+    }
+  }
+
+  stopBiometricAvailability(): void {
+    const listener = this.biometricListener;
+    this.biometricListener = undefined;
+    if (listener) void listener.then(handle => handle.remove()).catch(() => undefined);
+    this.biometricState.set('HIDDEN');
+  }
+
+  authenticateBiometricReset(title: string, cancel: string): Promise<void> {
+    return this.run('biometric', async (signal, generation, requestId, access) => {
+      if (!access || this.biometricAvailability() !== 'AVAILABLE') throw new DropboxSyncError('permission');
+      this.dismissBiometricReset();
+      const { id } = await this.nativeCall(() => native.authenticateBiometricReset({ ...this.nativeOptions(access), requestId, title, cancel }));
+      if (signal.aborted || this.generation() !== generation) {
+        void native.releaseBiometricProof({ ...access, id }).catch(() => undefined);
+        throw new DropboxSyncError('cancelled');
+      }
+      this.pendingBiometric = { ...access, id };
+    });
+  }
+
+  dismissBiometricReset(): void {
+    const proof = this.pendingBiometric;
+    this.pendingBiometric = undefined;
+    if (proof) void native.releaseBiometricProof(proof).catch(() => undefined);
+  }
+
+  resetPasswordWithBiometrics(password: string, confirmation: string, consent: true): Promise<void> {
+    const proof = this.pendingBiometric;
+    if (consent !== true || !proof || this.nativeAccess()?.authorization !== proof.authorization) {
+      return Promise.reject(new DropboxSyncError('permission'));
+    }
+    return this.updatePassword('reset', password, confirmation, undefined, proof.id).finally(() => this.dismissBiometricReset());
+  }
+
   prepare(): Promise<PreparedManualBackup> {
-    return this.run('prepare', async (signal, generation, _id, access) => {
+    return this.run('prepare', async (signal, generation, requestId, access) => {
       this.discardPrepared();
       const preparation = this.preparation;
       if (this.platform === 'web' && this.passwordProtection && !this.credential) {
@@ -271,7 +364,8 @@ export class ManualBackupService {
       }
       const snapshot = await this.config.adapter.snapshot(signal);
       signal.throwIfAborted();
-      if (snapshot.bytes.size > this.decodedLimit) throw new DropboxSyncError('too-large');
+      const fileBacked = !!access && !!this.config.nativeFiles;
+      if (snapshot.bytes.size > (fileBacked ? this.nativeDecodedLimit : this.decodedLimit)) throw new DropboxSyncError('too-large');
       const now = new Date();
       const timestamp = now.toISOString().replace(/[:.]/g, '-');
       const filename = this.config.filename?.(now) ?? `${this.prefix}-${timestamp}.${this.extension}`;
@@ -281,9 +375,19 @@ export class ManualBackupService {
       let id: string;
       let size: number;
       if (access) {
-        const bytes = await toBase64(snapshot.bytes);
-        signal.throwIfAborted();
-        const result = await this.nativeCall(() => native.prepare({ ...this.nativeOptions(access), bytes, filename }));
+        let result: NativeFileReference;
+        if (fileBacked) {
+          const options = this.nativeFileOptions(access);
+          const source = await this.stageNativeFile(options, requestId, snapshot.bytes, false, signal);
+          try {
+            signal.throwIfAborted();
+            result = await this.nativeCall(() => native.prepareFile({ ...options, id: source, requestId, filename }));
+          } finally { this.releaseNativeFile(access, source); }
+        } else {
+          const bytes = await toBase64(snapshot.bytes);
+          signal.throwIfAborted();
+          result = await this.nativeCall(() => native.prepare({ ...this.nativeOptions(access), bytes, filename }));
+        }
         id = result.id;
         size = result.size;
         if (signal.aborted || generation !== this.generation() || preparation !== this.preparation) {
@@ -417,47 +521,95 @@ export class ManualBackupService {
     });
   }
 
-  preview(file: File, password?: string): Promise<ManualRestoreReview> {
-    return this.run('preview', async (signal, generation, _id, access) => {
+  pickNativeBackup(): Promise<File | NativeManualSelection | undefined> {
+    if (!this.config.nativeFiles) return this.pickNativeFile();
+    return this.run('select', async (signal, generation, requestId, access) => {
+      if (!access) throw new DropboxSyncError('unsupported-platform');
+      this.documentAccess = access;
+      const result = await this.nativeCall(() => native.pick({ ...this.nativeFileOptions(access), requestId, fileBacked: true }));
+      const { id, size } = result;
+      if (id === undefined || size === undefined) return undefined;
+      try {
+        signal.throwIfAborted();
+        this.assertAccess(generation);
+        const selection = Object.freeze({ name: result.filename ?? 'Backup', size });
+        this.nativeSelections.set(selection, { ...access, id, size });
+        return selection;
+      } catch (error) {
+        this.releaseNativeFile(access, id);
+        throw error;
+      }
+    });
+  }
+
+  releaseNativeSelection(selection: File | NativeManualSelection): void {
+    const source = this.nativeSelections.get(selection);
+    if (!source) return;
+    this.nativeSelections.delete(selection);
+    this.releaseNativeFile(source, source.id);
+  }
+
+  preview(file: File | NativeManualSelection, password?: string): Promise<ManualRestoreReview> {
+    return this.run('preview', async (signal, generation, requestId, access) => {
+      if (this.selectedFile?.file === file) this.selectedFile = undefined;
       this.dismissRestore();
       const selection = this.selectionGeneration;
-      if (file.size > this.storedLimit) throw new DropboxSyncError('too-large');
-      const snapshot = await this.config.adapter.snapshot(signal);
-      const ext = file.name.split('.').pop()?.toLowerCase();
-      const legacy = (this.config.legacyExtensions ?? []).some(value => value.replace(/^\./, '').toLowerCase() === ext);
-      const protectedFile = await isProtectedBackup(file);
-      const originalPassword = password ?? (protectedFile ? this.credential : undefined);
-      let payload: Blob | undefined;
+      const nativeSelection = this.nativeSelections.get(file);
+      const fileBacked = !!access && !!this.config.nativeFiles;
       try {
-        payload = !protectedFile && legacy ? await this.config.legacyDecode?.(file, password, signal) : undefined;
+        if (file.size > (fileBacked ? this.nativeStoredLimit : this.storedLimit)) throw new DropboxSyncError('too-large');
+        if (!('slice' in file) && (!nativeSelection || !access || nativeSelection.authorization !== access.authorization)) {
+          throw new DropboxSyncError('permission');
+        }
+        const snapshot = await this.config.adapter.snapshot(signal);
+        const ext = file.name.split('.').pop()?.toLowerCase();
+        const legacy = (this.config.legacyExtensions ?? []).some(value => value.replace(/^\./, '').toLowerCase() === ext);
+        let legacyFile = 'slice' in file ? file : undefined;
+        if (!legacyFile && legacy && this.config.legacyDecode && nativeSelection) {
+          legacyFile = new File([await this.readNativeFile(nativeSelection, nativeSelection, signal, true)], file.name);
+        }
+        const protectedFile = legacyFile ? await isProtectedBackup(legacyFile) : true;
+        let payload = !protectedFile && legacy && legacyFile ? await this.config.legacyDecode?.(legacyFile, password, signal) : undefined;
         if (!payload) {
-          if (access) {
-            const bytes = await toBase64(file);
+          if (access && fileBacked) {
+            const options = this.nativeFileOptions(access);
+            const source = nativeSelection?.id ?? (legacyFile && await this.stageNativeFile(options, requestId, legacyFile, true, signal));
+            if (!source) throw new DropboxSyncError('invalid-backup');
+            try {
+              signal.throwIfAborted();
+              const decoded = await this.nativeCall(() => native.decodeFile({ ...options, id: source, requestId, password }));
+              try { payload = await this.readNativeFile(options, decoded, signal); }
+              finally { this.releaseNativeFile(access, decoded.id); }
+            } finally { if (!nativeSelection) this.releaseNativeFile(access, source); }
+          } else if (access && legacyFile) {
+            const bytes = await toBase64(legacyFile);
             signal.throwIfAborted();
             const result = await this.nativeCall(() => native.decode({ ...this.nativeOptions(access), bytes, password }));
             payload = new Blob([fromBase64(result.bytes)]);
-          } else {
-            payload = await openBackup(file, this.storedLimit, originalPassword, false, signal, this.decodedLimit);
+          } else if (legacyFile) {
+            payload = await openBackup(legacyFile, this.storedLimit, password ?? (protectedFile ? this.credential : undefined), false, signal, this.decodedLimit);
           }
         }
+        if (!payload) throw new DropboxSyncError('invalid-backup');
+        if (payload.size > (fileBacked ? this.nativeDecodedLimit : this.decodedLimit)) throw new DropboxSyncError('too-large');
+        signal.throwIfAborted();
+        const result = await this.config.adapter.preview(payload, signal);
+        if (access) await this.nativeCall(() => native.verifyAuthorization(access));
+        this.assertAccess(generation);
+        signal.throwIfAborted();
+        if (selection !== this.selectionGeneration) throw new DropboxSyncError('cancelled');
+        const id = crypto.randomUUID();
+        this.reviewed = { id, bytes: payload, revision: snapshot.revision, generation };
+        const review = { ...result, id, filename: file.name };
+        this.reviewState.set(review);
+        return review;
       } catch (error) {
         if (selection === this.selectionGeneration && generation === this.generation() && !signal.aborted &&
             error instanceof DropboxSyncError && (error.code === 'password-required' || error.code === 'wrong-password')) {
           this.selectedFile = { file, generation };
         }
         throw error;
-      }
-      if (payload.size > this.decodedLimit) throw new DropboxSyncError('too-large');
-      signal.throwIfAborted();
-      const result = await this.config.adapter.preview(payload, signal);
-      this.assertAccess(generation);
-      signal.throwIfAborted();
-      if (selection !== this.selectionGeneration) throw new DropboxSyncError('cancelled');
-      const id = crypto.randomUUID();
-      this.reviewed = { id, bytes: payload, revision: snapshot.revision, generation };
-      const review = { ...result, id, filename: file.name };
-      this.reviewState.set(review);
-      return review;
+      } finally { if (this.selectedFile?.file !== file) this.releaseNativeSelection(file); }
     });
   }
 
@@ -469,6 +621,7 @@ export class ManualBackupService {
   dismissRestore(id?: string): void {
     if (id !== undefined && this.reviewed?.id !== id) return;
     this.selectionGeneration++;
+    if (this.selectedFile) this.releaseNativeSelection(this.selectedFile.file);
     this.selectedFile = undefined;
     this.reviewed = undefined;
     this.reviewState.set(null);
@@ -505,14 +658,14 @@ export class ManualBackupService {
   }
 
   private updatePassword(action: 'create' | 'change' | 'reset', password: string, confirmation: string,
-    current?: string): Promise<void> {
+    current?: string, biometricProof?: string): Promise<void> {
     return this.run('password', async (signal, generation, _id, access) => {
       if (password !== confirmation || this.validatePassword(password).length) throw new DropboxSyncError('password-policy');
       signal.throwIfAborted();
       if (access) {
         this.operationState.update(operation => operation ? { ...operation, canCancel: false } : null);
         await this.nativeCall(() => native.password({ ...this.nativeOptions(access), action, password, confirmation, current,
-          consent: action === 'reset' ? true : undefined }));
+          consent: action === 'reset' ? true : undefined, biometricProof }));
       } else {
         if (action === 'create' && this.credential) throw new DropboxSyncError('conflict');
         if (action === 'change' && (!this.credential || this.credential !== current)) throw new DropboxSyncError('wrong-password');
@@ -530,6 +683,11 @@ export class ManualBackupService {
     const limit = value ?? browserLimit;
     if (!Number.isSafeInteger(limit) || limit <= 0 || limit > browserLimit) throw new DropboxSyncError('configuration');
     return limit;
+  }
+
+  private fileLimit(value = defaultNativeFileLimit): number {
+    if (!Number.isSafeInteger(value) || value <= 0 || value > nativeFileMaximum) throw new DropboxSyncError('configuration');
+    return value;
   }
 
   private assertAccess(generation = this.generation()): void {
@@ -566,6 +724,7 @@ export class ManualBackupService {
       this.controller = undefined;
       this.documentAccess = undefined;
       this.operationState.set(null);
+      this.transferProgressState.set(null);
       release?.();
     }
   }
@@ -580,6 +739,54 @@ export class ManualBackupService {
   private nativeOptions(access: NativeAccess): NativeConfiguration {
     return { ...access, maximumBytes: this.storedLimit, maxDecodedBackupBytes: this.decodedLimit,
       compressionEnabled: this.compressionEnabled, passwordProtection: this.passwordProtection, passwordPolicy: this.config.passwordPolicy ?? {} };
+  }
+
+  private nativeFileOptions(access: NativeAccess): NativeConfiguration {
+    return { ...this.nativeOptions(access), maximumBytes: this.nativeStoredLimit, maxDecodedBackupBytes: this.nativeDecodedLimit };
+  }
+
+  private releaseNativeFile(access: NativeAccess, id: string): void {
+    void native.release({ namespace: access.namespace, authorization: access.authorization, id }).catch(() => undefined);
+  }
+
+  private async stageNativeFile(options: NativeConfiguration, requestId: string, blob: Blob, restore: boolean,
+    signal: AbortSignal): Promise<string> {
+    signal.throwIfAborted();
+    const { id } = await this.nativeCall(() => native.beginFile({ ...options, size: blob.size, restore }));
+    try {
+      if (blob.size) this.transferProgressState.set({ bytes: 0, total: blob.size });
+      for (let offset = 0; offset < blob.size; offset += nativeChunkBytes) {
+        signal.throwIfAborted();
+        const bytes = await toBase64(blob.slice(offset, offset + nativeChunkBytes));
+        signal.throwIfAborted();
+        await this.nativeCall(() => native.appendFile({ ...options, id, requestId, offset, bytes }));
+        signal.throwIfAborted();
+        this.transferProgressState.set({ bytes: Math.min(offset + nativeChunkBytes, blob.size), total: blob.size });
+      }
+      return id;
+    } catch (error) {
+      this.releaseNativeFile(options, id);
+      throw error;
+    } finally { this.transferProgressState.set(null); }
+  }
+
+  private async readNativeFile(access: NativeAccess, file: NativeFileReference, signal: AbortSignal, selection = false): Promise<Blob> {
+    const limit = selection ? this.nativeStoredLimit : this.nativeDecodedLimit;
+    if (!Number.isSafeInteger(file.size) || file.size < 0 || file.size > limit) throw new DropboxSyncError('too-large');
+    const chunks: Blob[] = [];
+    if (file.size) this.transferProgressState.set({ bytes: 0, total: file.size });
+    for (let offset = 0; offset < file.size; offset += nativeChunkBytes) {
+      signal.throwIfAborted();
+      const { bytes } = await this.nativeCall(() => native.readFileChunk({ ...access, id: file.id, offset, selection }));
+      signal.throwIfAborted();
+      const block = fromBase64(bytes);
+      if (block.length !== Math.min(nativeChunkBytes, file.size - offset)) throw new DropboxSyncError('invalid-backup');
+      chunks.push(new Blob([block]));
+      block.fill(0);
+      this.transferProgressState.set({ bytes: offset + block.length, total: file.size });
+    }
+    this.transferProgressState.set(null);
+    return new Blob(chunks);
   }
 
   private async nativeCall<T>(call: () => Promise<T>): Promise<T> {

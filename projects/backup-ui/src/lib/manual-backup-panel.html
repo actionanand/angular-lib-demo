@@ -32,7 +32,8 @@
   </div>
   @if (manual.operation(); as operation) {
     <div class="progress" role="status">
-      <span>{{ text(progressText()) }}</span><progress [attr.aria-label]="text(progressText())"></progress>
+      <span>{{ text(progressText()) }}</span><progress [attr.aria-label]="text(progressText())"
+        [attr.value]="manual.transferProgress()?.bytes" [attr.max]="manual.transferProgress()?.total"></progress>
       @if (operation.canCancel) { <button type="button" (click)="manual.cancelOperation(operation.id)">{{ text('cancel') }}</button> }
     </div>
   }
@@ -60,6 +61,13 @@
             }
             @if (manual.credentialState() !== 'not-configured') {
               <button type="button" class="danger" [disabled]="!!manual.operation()" (click)="open('reset')">{{ text('reset') }}</button>
+            }
+            @if (manual.biometricAvailability() !== 'HIDDEN') {
+              <button type="button" [disabled]="busy() || manual.biometricAvailability() !== 'AVAILABLE'"
+                (click)="beginBiometricReset()">{{ text('biometricReset') }}</button>
+              @if (manual.biometricAvailability() !== 'AVAILABLE') {
+                <p>{{ text(manual.biometricAvailability() === 'DISABLED' ? 'biometricDisabled' : 'biometricUnavailable') }}</p>
+              }
             }
           </div>
         }
@@ -102,7 +110,7 @@
         }
       }
       @default {
-        @if (mode() === 'reset') {
+        @if (resetting()) {
           <p>{{ text('resetNote') }}</p>
           <label class="check"><input type="checkbox" [checked]="consent()" (change)="consent.set($event.target.checked)" />{{ text('resetConsent') }}</label>
         }

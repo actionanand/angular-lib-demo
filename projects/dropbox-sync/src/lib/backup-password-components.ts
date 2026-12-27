@@ -17,13 +17,14 @@ import { LucideCheck, LucideEye, LucideEyeOff } from '@lucide/angular';
     </div>`,
   styles: `
     :host { display:block; min-width:0; margin-block:.75rem; }
-    .field { position:relative; }
-    label { display:grid; gap:.3rem; min-width:0; }
-    span { font-size:.88rem; }
+    .field { display:grid; grid-template-columns:minmax(0,1fr); row-gap:.3rem; }
+    label { display:contents; }
+    span { grid-area:1 / 1; font-size:.88rem; }
+    :is(input,button) { grid-area:2 / 1; }
     input { box-sizing:border-box; width:100%; min-height:46px; border:1px solid var(--ng-ar-ds-border,var(--ds-border,#dce4dc));
       color:inherit; background:var(--ng-ar-ds-surface,var(--ds-surface,#fff)); font:inherit; border-radius:.6rem; }
     input { padding-block:.55rem; padding-inline:.7rem calc(44px + .5rem); }
-    button { position:absolute; inset-inline-end:1px; inset-block-end:1px; display:grid; place-items:center;
+    button { z-index:1; justify-self:end; align-self:center; margin-inline-end:1px; display:grid; place-items:center;
       inline-size:44px; block-size:44px; padding:0; border:0; border-radius:.55rem;
       color:inherit; background:transparent; cursor:pointer; }
     :is(input,button):focus-visible { outline:2px solid var(--ng-ar-ds-primary,var(--ds-primary,#28684e)); }

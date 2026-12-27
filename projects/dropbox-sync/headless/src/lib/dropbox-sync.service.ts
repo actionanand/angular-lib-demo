@@ -11,7 +11,7 @@ import { browserLimit, dropboxContentHash, encodeBackup, isProtectedBackup, open
 import type { NativeDropboxSession, NativeState } from './native-transport';
 import { BrowserJournal } from './browser-journal';
 import { BROWSER_TRANSPORT_FACTORY } from './browser-transport-provider';
-import { NativeBackupOutcome, NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
+import { NativeBackupOutcome, NativeBiometricAvailability, NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
 
 export const DROPBOX_SYNC_CONFIG = new InjectionToken<DropboxSyncConfig>('Dropbox sync configuration');
 const TRANSPORT = new InjectionToken<DropboxTransport>('Dropbox sync transport');
@@ -477,6 +477,37 @@ export class DropboxSyncService {
     const id = this.requireAccount().id;
     const signal = owner ? AbortSignal.any([owner, this.sessionAbort.signal]) : this.sessionAbort.signal;
     return (await this.android()).command('validatePassword', { password }, id, signal);
+  }
+
+  async observeAndroidBiometricReset(ticket: string, update: (status: NativeBiometricAvailability) => void,
+    owner: AbortSignal): Promise<void> {
+    if (this.platform !== 'android') return;
+    const account = this.requireAccount();
+    const signal = AbortSignal.any([owner, this.sessionAbort.signal]);
+    const native = await this.android();
+    const listener = await native.onBiometric(account.id, status => { if (!signal.aborted) update(status); });
+    if (signal.aborted) { await listener.remove(); return; }
+    signal.addEventListener('abort', () => { void listener.remove().catch(() => undefined); }, { once: true });
+    try {
+      const { status } = await native.command('biometricResetAvailability', { ticket }, account.id, signal);
+      if (!signal.aborted) update(status);
+    } catch (error) { await listener.remove().catch(() => undefined); throw error; }
+  }
+
+  async authenticateAndroidBiometricReset(ticket: string, requestId: string, title: string, cancel: string,
+    owner: AbortSignal): Promise<string> {
+    if (this.platform !== 'android') throw new DropboxSyncError('unsupported-platform');
+    const account = this.requireAccount();
+    const signal = AbortSignal.any([owner, this.sessionAbort.signal]);
+    const native = await this.android();
+    signal.throwIfAborted();
+    const release = () => { void native.command('releaseResetBiometric', { requestId }, account.id).catch(() => undefined); };
+    signal.addEventListener('abort', release, { once: true });
+    try {
+      const { id } = await native.command('authenticateReset', { ticket, requestId, title, cancel }, account.id, signal);
+      signal.throwIfAborted();
+      return id;
+    } catch (error) { signal.removeEventListener('abort', release); throw error; }
   }
 
   /** Call an upstream operation. Destructive commands require the exact opaque review and explicit consent. */

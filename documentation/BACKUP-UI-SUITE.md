@@ -108,9 +108,13 @@ and run `npx cap sync android`. Both libraries resolve the same Maven artifact,
 key, notification permission or scheduler. For a manual-only host, include
 `@ng-ar/manual-backup` and omit the Dropbox bridge from the native allowlist.
 
-Implement `ManualBackupHost` on the Android `Application`, returning a stable
-authorization generation for the current unlocked dataset. Rotate it whenever
-the authorization or dataset changes and return `null` while locked. The
+Implement `CoordinatedManualBackupHost` on the Android `Application`, returning
+the generation and original Maven `BackupAuthorization` for the unlocked dataset.
+Create a `BackupAuthorizationCoordinator` per namespace. Call `authorize()` when
+the host grants access and `revoke()` at the native host lock or replacement
+boundary. Rotate the generation with the token and return `null` while locked.
+The legacy `ManualBackupHost` interface remains supported with generation checks.
+It cannot fence the actual credential commit against native host revocation. The
 callback is invoked on both the main and I/O threads. Register the existing
 native Dropbox adapter and OAuth callback scheme when cloud sync is enabled.
 The Angular adapter supplies manual snapshots and restore transactions. The
@@ -144,31 +148,39 @@ transaction guards at the dataset store, where both sides can check them.
 
 Android save uses the system document creator. Share uses a private cache and
 a read-only content URI. Unshared files are removed when released. Cache files
-needed after share handoff can survive until the next age-based cleanup or
-system cache eviction. This bridge stages bounded whole-file data through the
-WebView with the shared browser limit of 64 MiB for stored and decoded data.
-Hosts may configure lower values. Dropbox native file-backed transfers retain
-their own limits and streaming behavior. Browser save may use a file picker or
+needed after handoff remain in platform-managed private cache so the recipient
+can finish reading. The browser and legacy byte-array bridge retain the 64 MiB
+stored and decoded ceilings. Set `manual.nativeFiles` to enable separate stored
+and decoded limits, defaulting to 256 MiB each with an upper bound of 1 GiB. The
+new transport sends ordered chunks of at most 192 KiB. Maven keeps verified
+output in a native prepared handle. A selected provider document is staged in
+private storage for decoding and historical-password retry. Legacy ARDS v1 keeps
+its 64 MiB stored limit. The existing adapter consumes a `Blob` and may materialize
+the dataset in JavaScript. Dropbox native file-backed transfers retain their own
+limits and streaming behavior. Browser save may use a file picker or
 a download. Browser share is available only when the platform reports file
 sharing support. Native iOS is unsupported.
 
-The manual operation ID controls cancellation of the JavaScript workflow.
-Android preparation and decoding can finish an in-flight Maven call before the
-bridge returns. The cancelled workflow discards the result and offers no
-restore ticket or destination. Transactional restore becomes noncancellable
-after it enters the host adapter.
+The manual operation ID controls cancellation. In the file-backed path it also
+targets the native staging or codec coroutine. Blocked provider calls may take
+time to release. Transactional restore becomes noncancellable after it enters
+the host adapter, which must check its own current authorization and revision
+at the actual application transaction.
 
-The Android bridge checks the native generation after waiting for its own
-password-mutation mutex and before entering Maven 1.6.0. The bridge still
-invokes the compatibility overloads without the optional native authorization
-token provided by Maven 1.6.0.
-An accepted mutation may commit while the host locks. A completed mutation
-returns success and the retired view clears its credential state. Strict
-pre-commit revocation requires the Angular bridge to adopt the published
-native authorization API; the dependency upgrade alone does not close that
-release gate.
+For coordinated hosts, manual setup, change and reset pass the captured native
+authorization to Maven's guarded overloads. Maven serializes revocation with
+credential replacement. A committed result remains committed when its caller
+retires.
 
-See the [Maven credential commit and file API proposal](MANUAL-BACKUP-MAVEN-BOUNDARIES.md).
+Implement `ManualBackupBiometricHost` and/or `DropboxBiometricResetHost` to
+expose an optional `BiometricResetPolicy` for the corresponding scope. Forward
+the app's existing preference through `updateEnabled`. Maven presents the
+strong biometric prompt and owns the one-use, expiring authorization. The
+manual reset keeps its existing password rules and consent. Dropbox ties the
+grant to the verified account and exact file review and still requires explicit
+destructive confirmation. The documented password recovery routes remain available.
+
+See the [Maven 1.6.0 integration guide](BACKUP-UI-MAVEN-160-INTEGRATION.md).
 Native save reports `waiting`, `selected`, `writing`, then `committed`, `failed`
 or `cancelled`. Cancellation targets the original request and only succeeds
 before write dispatch. A `saved` result follows successful closure of the

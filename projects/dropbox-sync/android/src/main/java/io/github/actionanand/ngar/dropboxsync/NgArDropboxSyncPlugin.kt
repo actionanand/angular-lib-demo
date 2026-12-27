@@ -8,6 +8,8 @@ import android.provider.Settings
 import android.util.Base64
 import androidx.core.app.NotificationManagerCompat
 import com.actionanand.ar.dropboxsync.BackupOperationOptions
+import com.actionanand.ar.dropboxsync.BackupAuthorization
+import com.actionanand.ar.dropboxsync.BiometricResetPolicy
 import com.actionanand.ar.dropboxsync.BackupFile
 import com.actionanand.ar.dropboxsync.BackupSchedule
 import com.actionanand.ar.dropboxsync.BackupFrequency
@@ -56,6 +58,12 @@ interface DropboxSyncHost {
     fun preparedDropboxSnapshots(namespace: String): PreparedSnapshotStore? = null
     fun allowsDropboxRestore(namespace: String): Boolean = false
     fun allowsDropboxPasswordReset(namespace: String): Boolean = false
+}
+
+/** Opt in using the application dataset coordinator and its existing biometric preference. */
+interface DropboxBiometricResetHost : DropboxSyncHost {
+    fun dropboxBackupAuthorization(namespace: String): BackupAuthorization?
+    fun dropboxBiometricResetPolicy(namespace: String): BiometricResetPolicy?
 }
 
 @CapacitorPlugin(name = "NgArDropboxSync", permissions = [
@@ -365,12 +373,21 @@ class NgArDropboxSyncPlugin : Plugin() {
 
     @PluginMethod
     fun command(call: PluginCall) = withSync(call) { sync, namespace ->
+        val session = call.getString("sessionId")
+        val host = context.applicationContext as DropboxSyncHost
+        if (call.getString("action") in setOf("biometricResetAvailability", "authenticateReset", "releaseResetBiometric")) {
+            if (!isVerified(sync, namespace, session)) return@withSync call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
+            return@withSync reviews.biometric(call, sync, namespace, host, activity, !bridge.config.isLoggingEnabled, scope,
+                current = { isVerified(sync, namespace, session) }, publish = { status ->
+                    notifyListeners("dropboxBiometricAvailability", JSObject().put("namespace", namespace)
+                        .put("sessionId", session).put("status", status))
+                })
+        }
         authorizationLock.withLock {
             if (!isVerified(sync, namespace, call.getString("sessionId"))) {
                 return@withLock call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
             }
-            val host = context.applicationContext as DropboxSyncHost
-            reviews.execute(call, sync, namespace, host, !bridge.config.isLoggingEnabled)
+            reviews.execute(call, sync, namespace, host, !bridge.config.isLoggingEnabled, activity)
         }
     }
 
@@ -488,6 +505,7 @@ class NgArDropboxSyncPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        reviews.close()
         transfer?.file?.delete()
         transfer = null
         scope.cancel()

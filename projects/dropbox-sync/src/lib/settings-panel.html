@@ -244,6 +244,13 @@
         @if (resetReview(); as review) {
           <p>{{ review.accountName }}</p><p>{{ text(review.willBackUpLocalData ? 'resetWillBackUp' : 'resetNoNewBackup') }}</p>
           <ul>@for (file of review.files; track file.id) { <li class="file-path">{{ file.path }} · {{ formatDate(file.modifiedAt) }} · {{ formatSize(file.size) }}</li> }</ul>
+          @if (resetBiometricAvailability() !== 'HIDDEN') {
+            <button type="button" [disabled]="resetBiometricPending() || !!resetBiometricProof() || resetBiometricAvailability() !== 'AVAILABLE'"
+              (click)="authenticateReset()">{{ text('biometricReset') }}</button>
+            @if (resetBiometricAvailability() === 'DISABLED') { <p>{{ text('biometricDisabled') }}</p> }
+            @else if (resetBiometricProof()) { <p role="status">{{ text('biometricVerified') }}</p> }
+            @else if (resetBiometricAvailability() !== 'AVAILABLE') { <p>{{ text('biometricUnavailable') }}</p> }
+          }
         }
       }
       @case ('resume') { <p>{{ text('resetWarning') }}</p> }

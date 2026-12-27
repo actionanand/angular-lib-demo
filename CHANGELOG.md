@@ -3,7 +3,9 @@
 ## Backup & Restore suite
 
 - Add `@ng-ar/backup-ui` and `@ng-ar/manual-backup` 22.0.0 for combined, manual-only and Dropbox-only backup screens. The manual workflow prepares a reusable file, supports available save and share destinations, and reviews each restore before applying it through the host adapter.
-- Prepare `@ng-ar/dropbox-sync` 22.3.0 with a `/headless` entry point. Existing package-root imports, the Dropbox panel and the Maven 1.5.0 integration remain available.
+- Prepare `@ng-ar/dropbox-sync` 22.3.0 with a `/headless` entry point and Maven Central 1.6.0 for Android. Existing package-root imports and the Dropbox panel remain available.
+- Add opt-in Android file-backed manual transfers, coordinated credential commits for native hosts, and optional native biometric reset for the independent manual and Dropbox credentials.
+- Keep password visibility buttons in the input rectangle across both backup panels.
 - Share the browser wire codec, password policy and dataset operation gate through `@ng-ar/backup-core` 22.0.0.
 
 ## 22.0.1

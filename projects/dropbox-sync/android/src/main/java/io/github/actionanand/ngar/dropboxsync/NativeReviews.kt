@@ -1,7 +1,15 @@
 package io.github.actionanand.ngar.dropboxsync
 
+import android.app.Activity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 import com.actionanand.ar.dropboxsync.*
@@ -14,19 +22,26 @@ import java.util.UUID
 
 /** Upstream review objects remain in the Activity-scoped plugin. */
 internal class NativeReviews {
-    private data class Review<T>(val id: String, val value: T)
+    private data class Review<T>(val id: String, val value: T, val authorization: BackupAuthorization? = null)
+    private data class Prompt(val request: String, val job: Job)
+    private data class Proof(val id: String, val request: String, val review: Review<PasswordResetReview>,
+        val grant: BiometricResetAuthorization)
     private val conflicts = mutableMapOf<String, Review<ConflictTicket>>()
     private val restores = mutableMapOf<String, Review<RestoreTicket>>()
     private val resets = mutableMapOf<String, Review<PasswordResetReview>>()
+    private val prompts = mutableMapOf<String, Prompt>()
+    private val proofs = mutableMapOf<String, Proof>()
+    private val observers = mutableMapOf<String, Job>()
 
     suspend fun invalidate(namespace: String, sync: DropboxSync<*>) {
         conflicts.remove(namespace)
+        retireBiometrics(namespace)
         resets.remove(namespace)
         restores.remove(namespace)?.let { sync.dismissRestore(it.value) }
     }
 
     suspend fun execute(call: PluginCall, sync: DropboxSync<*>, namespace: String,
-        host: DropboxSyncHost, privateBridge: Boolean) {
+        host: DropboxSyncHost, privateBridge: Boolean, activity: Activity?) {
         val action = call.getString("action")
         when (action) {
             "check" -> result(call, sync.checkForChanges()) { check ->
@@ -154,22 +169,42 @@ internal class NativeReviews {
                 if (!host.allowsDropboxPasswordReset(namespace)) return unavailable(call)
                 when (action) {
                     "reviewReset" -> {
+                        retireBiometrics(namespace)
                         resets.remove(namespace)
+                        val policyHost = host as? DropboxBiometricResetHost
+                        val authorization = policyHost?.dropboxBackupAuthorization(namespace)
                         result(call, sync.reviewPasswordReset()) { reset ->
-                            val review = Review(UUID.randomUUID().toString(), reset)
+                            val review = Review(UUID.randomUUID().toString(), reset, authorization)
                             resets[namespace] = review
+                            val availability = if (authorization != null && activity != null && !sync.passwordResetPending.value) {
+                                sync.biometricResetAvailability(activity, policyHost.dropboxBiometricResetPolicy(namespace))
+                            } else BiometricResetAvailability.HIDDEN
                             JSObject().put("ticket", review.id).put("accountName", reset.accountName)
                                 .put("files", JSArray(reset.files.map(::backupJson)))
                                 .put("willBackUpLocalData", reset.willBackUpLocalData)
-                                .put("pending", sync.passwordResetPending.value)
+                                .put("pending", sync.passwordResetPending.value).put("biometric", availability.name)
                         }
                     }
                     "confirmReset" -> {
                         if (call.getBoolean("consent") != true || !privateBridge) return invalid(call)
+                        val proofId = call.getString("biometricProof")
+                        val proof = proofId?.let {
+                            proofs[namespace]?.takeIf { proof -> proof.id == it && proof.review === resets[namespace] &&
+                                proof.review.id == call.getString("ticket") &&
+                                proof.review.authorization === (host as? DropboxBiometricResetHost)?.dropboxBackupAuthorization(namespace) }
+                                ?: return invalid(call)
+                        }
                         val reset = consume(call, namespace, resets) ?: return
                         val password = call.getString("password")?.toCharArray()
                         val confirmation = call.getString("confirmation")?.toCharArray()
                         try {
+                            if (proof != null) {
+                                if (password == null || confirmation == null) return invalid(call)
+                                proof.grant.use { grant ->
+                                    result(call, sync.startPasswordResetWithBiometrics(reset, password, confirmation, true, grant).awaitOperation(), ::resetOutcome)
+                                }
+                                return
+                            }
                             val submitted = if (password != null && confirmation != null) {
                                 sync.startPasswordReset(reset, password, confirmation)
                             } else if (password == null && confirmation == null) {
@@ -177,6 +212,7 @@ internal class NativeReviews {
                             } else return invalid(call)
                             result(call, submitted.awaitOperation(), ::resetOutcome)
                         } finally {
+                            retireBiometrics(namespace)
                             password?.fill('\u0000')
                             confirmation?.fill('\u0000')
                         }
@@ -217,6 +253,87 @@ internal class NativeReviews {
             }
             else -> invalid(call)
         }
+    }
+
+    suspend fun biometric(call: PluginCall, sync: DropboxSync<*>, namespace: String, host: DropboxSyncHost,
+        activity: Activity?, privateBridge: Boolean, scope: CoroutineScope, current: () -> Boolean, publish: (String) -> Unit) {
+        val action = call.getString("action")
+        val request = call.getString("requestId")
+        if (action == "releaseResetBiometric") {
+            if (request != null) retireBiometrics(namespace, request)
+            return call.resolve()
+        }
+        val policyHost = host as? DropboxBiometricResetHost
+        val review = resets[namespace]?.takeIf { it.id == call.getString("ticket") }
+        val auth = review?.authorization
+        val policy = policyHost?.dropboxBiometricResetPolicy(namespace)
+        if (!privateBridge || !host.allowsDropboxPasswordReset(namespace) || activity == null || review == null ||
+            auth == null || policyHost == null || policy == null || auth !== policyHost.dropboxBackupAuthorization(namespace) || sync.passwordResetPending.value) {
+            if (action == "biometricResetAvailability") return call.resolve(JSObject().put("status", "HIDDEN"))
+            return unavailable(call)
+        }
+        fun stillCurrent(): Boolean = current() && resets[namespace] === review && auth === policyHost.dropboxBackupAuthorization(namespace) &&
+            host.allowsDropboxPasswordReset(namespace)
+        if (action == "biometricResetAvailability") {
+            observers.remove(namespace)?.cancel()
+            observers[namespace] = scope.launch {
+                policy.enabled.collect { enabled ->
+                    if (stillCurrent()) {
+                        if (!enabled) proofs.remove(namespace)?.grant?.close()
+                        publish(sync.biometricResetAvailability(activity, policy).name)
+                    }
+                }
+            }
+            return call.resolve(JSObject().put("status", sync.biometricResetAvailability(activity, policy).name))
+        }
+        if (request == null || prompts.containsKey(namespace)) return call.reject("Biometric verification already active", "BUSY")
+        val prompt = Prompt(request, requireNotNull(currentCoroutineContext()[Job]))
+        prompts[namespace] = prompt
+        try {
+            when (val result = sync.authenticateBiometricReset(activity, policy, auth, review.value,
+                call.getString("title") ?: "Verify identity", call.getString("cancel") ?: "Cancel")) {
+                is BiometricResetAuthentication.Verified -> {
+                    val grant = result.authorization
+                    try {
+                        currentCoroutineContext().ensureActive()
+                        if (!stillCurrent()) { grant.close(); return invalid(call) }
+                        proofs.remove(namespace)?.grant?.close()
+                        val id = UUID.randomUUID().toString()
+                        proofs[namespace] = Proof(id, request, review, grant)
+                        scope.launch {
+                            delay(60_000)
+                            if (proofs[namespace]?.id == id) proofs.remove(namespace)?.grant?.close()
+                        }
+                        call.resolve(JSObject().put("id", id))
+                    } catch (error: Exception) { grant.close(); throw error }
+                }
+                BiometricResetAuthentication.Cancelled -> call.reject("Biometric verification cancelled", "CANCELLED")
+                is BiometricResetAuthentication.Unavailable -> call.reject("Biometric verification unavailable",
+                    if (result.reason == BiometricResetAvailability.BUSY) "BUSY" else "PERMISSION")
+                is BiometricResetAuthentication.Failed -> call.reject("Biometric verification failed", "PERMISSION")
+            }
+        } catch (error: CancellationException) {
+            if (scope.isActive) call.reject("Biometric verification cancelled", "CANCELLED")
+            throw error
+        } catch (_: BackupAuthorizationRevoked) { invalid(call) }
+        finally { if (prompts[namespace] === prompt) prompts.remove(namespace) }
+    }
+
+    private fun retireBiometrics(namespace: String, request: String? = null) {
+        if (request == null) observers.remove(namespace)?.cancel()
+        prompts[namespace]?.takeIf { request == null || it.request == request }?.let {
+            prompts.remove(namespace)
+            it.job.cancel()
+        }
+        proofs[namespace]?.takeIf { request == null || it.request == request }?.let {
+            proofs.remove(namespace)
+            it.grant.close()
+        }
+    }
+
+    fun close() {
+        (prompts.keys + proofs.keys + observers.keys).toSet().forEach { retireBiometrics(it) }
+        resets.clear()
     }
 
     private fun <T> consume(call: PluginCall, namespace: String, reviews: MutableMap<String, Review<T>>): T? {

@@ -2,7 +2,7 @@ import { trackBackupDialogViewport } from './backup-dialog';
 import { Component, DestroyRef, ElementRef, WritableSignal, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { LucideChevronRight, LucideCloudBackup, LucideLink, LucideRefreshCw,
   LucideSettings, LucideShieldCheck, LucideUnplug, LucideX } from '@lucide/angular';
-import { BackupEntry, DropboxOperationState, DropboxSyncError, DropboxSyncService, NativeNotificationStatus, NativePreferences, NativeResults, PasswordRule, RestoreReview, SyncErrorCode, SyncSchedule, SyncTheme, passwordFailures } from '@ng-ar/dropbox-sync/headless';
+import { BackupEntry, DropboxOperationState, DropboxSyncError, DropboxSyncService, NativeBiometricAvailability, NativeNotificationStatus, NativePreferences, NativeResults, PasswordRule, RestoreReview, SyncErrorCode, SyncSchedule, SyncTheme, passwordFailures } from '@ng-ar/dropbox-sync/headless';
 import { errorKeys, syncMessages, SyncLanguage, SyncMessage } from './messages';
 import { BackupPasswordField, BackupPasswordRules } from './backup-password-components';
 
@@ -57,6 +57,10 @@ export class DropboxSyncPanel {
   readonly conflictDetails = signal<RestoreReview | null>(null);
   readonly comparingHead = signal(false);
   readonly resetReview: WritableSignal<NativeResults['reviewReset'] | null> = signal(null);
+  readonly resetBiometricAvailability = signal<NativeBiometricAvailability>('HIDDEN');
+  readonly resetBiometricPending = signal(false);
+  readonly resetBiometricProof = signal<string | undefined>(undefined);
+  private biometricReviewOwner?: AbortController;
   readonly scheduleDraft = linkedSignal(() => this.sync.schedule());
   readonly preferences = signal<NativePreferences | null>(null);
   readonly sizeDraft = signal('');
@@ -120,6 +124,8 @@ export class DropboxSyncPanel {
   readonly canConfirm = computed(() => (this.screen() === 'settings' || this.screen() === 'disconnect'
     ? this.sync.localSettingsAvailable() : !this.cloudBusy())
     && !this.retryReview()
+    && (this.screen() !== 'reset' || (!this.resetBiometricPending() &&
+      (!this.resetBiometricProof() || this.resetBiometricAvailability() !== 'DISABLED')))
     && (this.screen() !== 'rotation' || !!this.password() || this.sync.hasSessionPassword())
     && (this.screen() !== 'unlock' || !!this.password())
     && (!this.requiresNewPassword() || (!!this.nextPassword()
@@ -411,11 +417,49 @@ export class DropboxSyncPanel {
 
   async reviewPasswordReset(): Promise<void> {
     const work = this.work ?? this.startWork();
+    this.clearResetBiometrics();
     const review = await this.sync.androidAction('reviewReset', {}, work.controller.signal);
     if (!this.owns(work)) return;
     this.retryReview.set(null);
     this.resetReview.set(review);
     this.openDialog('reset');
+    if (review.biometric && review.biometric !== 'HIDDEN' && !review.pending) {
+      const owner = new AbortController();
+      this.biometricReviewOwner = owner;
+      this.resetBiometricAvailability.set(review.biometric);
+      void this.sync.observeAndroidBiometricReset(review.ticket, status => {
+        if (this.owns(work) && this.biometricReviewOwner === owner) this.resetBiometricAvailability.set(status);
+      }, AbortSignal.any([owner.signal, work.controller.signal])).catch(() => {
+        if (this.owns(work) && this.biometricReviewOwner === owner) this.resetBiometricAvailability.set('UNAVAILABLE');
+      });
+    }
+  }
+
+  async authenticateReset(): Promise<void> {
+    const work = this.work;
+    const review = this.resetReview();
+    const owner = this.biometricReviewOwner;
+    if (!work || !review || !owner || !this.owns(work) || this.resetBiometricPending() ||
+        this.resetBiometricAvailability() !== 'AVAILABLE' || this.resetBiometricProof()) return;
+    this.resetBiometricPending.set(true);
+    try {
+      const id = await this.sync.authenticateAndroidBiometricReset(review.ticket, crypto.randomUUID(),
+        this.text('biometricReset'), this.text('cancel'), AbortSignal.any([owner.signal, work.controller.signal]));
+      if (this.owns(work) && this.biometricReviewOwner === owner) this.resetBiometricProof.set(id);
+    } catch (error) {
+      if (this.owns(work) && this.biometricReviewOwner === owner &&
+          !(error instanceof DropboxSyncError && error.code === 'cancelled')) {
+        this.dialogError.set(error instanceof DropboxSyncError ? error.code : 'provider');
+      }
+    } finally { if (this.biometricReviewOwner === owner) this.resetBiometricPending.set(false); }
+  }
+
+  private clearResetBiometrics(): void {
+    this.biometricReviewOwner?.abort();
+    this.biometricReviewOwner = undefined;
+    this.resetBiometricProof.set(undefined);
+    this.resetBiometricPending.set(false);
+    this.resetBiometricAvailability.set('HIDDEN');
   }
 
   async unlock(): Promise<void> {
@@ -625,9 +669,10 @@ export class DropboxSyncPanel {
       try {
         if (screen === 'reset') {
           const review = this.resetReview();
+          const biometricProof = this.resetBiometricProof();
           this.resetReview.set(null);
           if (review) await this.sync.androidAction('confirmReset', { ticket: review.ticket, consent: true,
-            ...(!review.pending ? { password: next, confirmation } : {}) }, work.controller.signal);
+            ...(!review.pending ? { password: next, confirmation, ...(biometricProof ? { biometricProof } : {}) } : {}) }, work.controller.signal);
         } else if (screen === 'setup') {
           // The native facade may create and verify the first backup as part of password creation.
           if (this.sync.platform === 'android') await this.sync.setAndroidBackupPassword('create', next, confirmation, work.controller.signal);
@@ -734,6 +779,7 @@ export class DropboxSyncPanel {
     this.conflictDetails.set(null);
     this.comparingHead.set(false);
     this.resetReview.set(null);
+    this.clearResetBiometrics();
     this.pendingReview = undefined;
     this.pendingBackup = undefined;
     this.clearPasswordFields();

@@ -65,6 +65,21 @@ export async function exerciseManualSuite(app) {
     const historical = await service.preview(stored, secret);
     await service.restore(historical.id, 'replace', true);
     if (current !== original) throw Error('Native historical manual restore transaction');
+    const files = createEnvironmentInjector(provideManualBackup({ appName: 'Synthetic', namespace, adapter, nativeFiles: {} }), app.injector);
+    try {
+      const manual = files.get(ManualBackupService);
+      await manual.whenAuthorizationReady();
+      const output = await manual.prepare();
+      if (output.size <= 0) throw Error('Missing verified file-backed output');
+      manual.discardPrepared(output.id);
+      const protectedInput = new File([browserBackup], 'browser-file-path.ards');
+      try { await manual.preview(protectedInput, 'wrong historical password'); }
+      catch (error) { if (error.code !== 'wrong-password') throw error; }
+      if (manual.review()) throw Error('Wrong historical password produced a preview');
+      const fileReview = await manual.retryPreview(secret);
+      await manual.restore(fileReview.id, 'replace', true);
+      if (current !== imported) throw Error('Maven file-backed preview did not restore exact data');
+    } finally { files.destroy(); }
   } finally {
     injector.destroy();
   }

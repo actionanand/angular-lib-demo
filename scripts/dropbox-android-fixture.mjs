@@ -102,11 +102,15 @@ if (manualSuite) {
   const app = 'android/app/src/main/java/io/ngar/dropboxfixture';
   edit(`${app}/FixtureApplication.kt`, source => source.replace(
     'class FixtureApplication : DropboxSyncApplication() {',
-    `class FixtureApplication : DropboxSyncApplication(), io.github.actionanand.ngar.manualbackup.ManualBackupHost {
+    `class FixtureApplication : DropboxSyncApplication(), io.github.actionanand.ngar.manualbackup.CoordinatedManualBackupHost {
+    internal val manualCoordinator = com.actionanand.ar.dropboxsync.BackupAuthorizationCoordinator()
+    @Volatile internal var manualAuthorization: com.actionanand.ar.dropboxsync.BackupAuthorization? = manualCoordinator.authorize()
     @Volatile internal var manualGeneration: String? = "manual-fixture-initial"
     override fun manualBackupAccessGeneration(namespace: String) = manualGeneration.takeIf { namespace == "manual-fixture" }
+    override fun manualBackupAuthorization(namespace: String) = manualAuthorization.takeIf { namespace == "manual-fixture" }
 `));
   copyFileSync(join(fixture, 'ManualSuiteFixture.kt'), join(root, app, 'ManualSuiteFixture.kt'));
+  copyFileSync(join(fixture, 'ManualFileBenchmark.kt'), join(root, app, 'ManualFileBenchmark.kt'));
   edit(`${app}/PersistentFixture.kt`, source => source.replace('registerPlugin(FixtureControls::class.java)',
     'registerPlugin(FixtureControls::class.java)\n        registerPlugin(ManualSuiteFixture::class.java)'));
 }

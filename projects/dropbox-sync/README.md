@@ -95,6 +95,13 @@ Android requires API 26 or newer and an Angular-supported WebView. The reference
 
 Compression reduces stored size. Password protection enables encryption. Stored bytes include the backup framing and optional encryption. Decoded bytes are the application payload after opening the backup. The browser caps each at 64 MiB and JavaScript-to-native snapshot staging has a separate 64 MiB ceiling. Larger Android datasets require a native `FileBackupDataAdapter` and suitable Maven limits. Maven's default for decoded compressed files is the smaller of 1 GiB and the effective stored cap. Native byte-array adapters also have a 64 MiB ceiling. [Storage and file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/FILE-BACKUPS.md)
 
+To offer Android biometric reset, implement `DropboxBiometricResetHost` on the
+existing application and supply the dataset's current `BackupAuthorization`
+and an optional `BiometricResetPolicy`. Forward the app's existing preference
+through `updateEnabled()`. The native prompt binds its grant to the verified
+account and review. The existing password, file review and destructive
+confirmation remain required. [Native biometric reset](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/BIOMETRIC-RESET.md)
+
 For unlimited retention, omit `retentionCount` in Angular and set `retentionCount = null` in Maven. When the host permits preference edits, an empty retention field requests unlimited retention within the host policy.
 
 ## Browser password policy

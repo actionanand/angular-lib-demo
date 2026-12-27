@@ -10,14 +10,45 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 /** Reads a synthetic prepared file for the browser interoperability assertion. */
 @CapacitorPlugin(name = "ManualSuiteFixture")
 class ManualSuiteFixture : Plugin() {
+    private val benchmarkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @PluginMethod
+    fun benchmark(call: PluginCall) {
+        if (!context.applicationInfo.flags.let { it and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 }) {
+            return call.reject("Benchmark requires a debug fixture")
+        }
+        benchmarkScope.launch {
+            try { call.resolve(JSObject().put("observations", manualFileBenchmark(context))) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { call.reject("Synthetic file benchmark failed") }
+        }
+    }
+
+    override fun handleOnDestroy() {
+        benchmarkScope.cancel()
+        super.handleOnDestroy()
+    }
+
     @PluginMethod
     fun replaceAuthorization(call: PluginCall) {
         val host = context.applicationContext as FixtureApplication
-        host.manualGeneration = if (call.getBoolean("allow") == true) UUID.randomUUID().toString() else null
+        host.manualCoordinator.revoke()
+        host.manualAuthorization = null
+        host.manualGeneration = null
+        if (call.getBoolean("allow") == true) {
+            host.manualAuthorization = host.manualCoordinator.authorize()
+            host.manualGeneration = UUID.randomUUID().toString()
+        }
         call.resolve()
     }
     @PluginMethod

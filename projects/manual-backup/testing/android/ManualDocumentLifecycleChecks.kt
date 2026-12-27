@@ -23,6 +23,7 @@ fun main() {
     destructionDuringCommittedWrite()
     providerWriteFailure()
     println("6 manual document lifecycle checks passed")
+    checkManualFileStaging()
 }
 
 private fun cancellationDuringRead() {

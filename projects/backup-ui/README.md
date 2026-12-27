@@ -18,6 +18,7 @@ import { notesAdapter } from './notes-adapter';
 
 export const providers = provideBackup({
   appName: 'Notes', namespace: 'notes', prefix: 'Notes', extension: 'bknotes', adapter: notesAdapter,
+  manual: { nativeFiles: {} },
   dropbox: {
     directory: '/notes-backups',
     appKey: '<public-app-key>', redirectUri: 'https://example.org/settings',
@@ -75,9 +76,11 @@ Dropbox requires its native dataset adapter for operations that run without a
 WebView. The native engines use Maven 1.6.0. Native iOS is unsupported.
 [Capacitor configuration](https://capacitorjs.com/docs/v8/config)
 
-Manual browser and WebView staging is capped at 64 MiB for stored and decoded
-bytes. Native Dropbox file-backed transfers have their own settings and stream
-outside the WebView. See the engine references above for registration and limits.
+Browser and legacy manual transport cap stored and decoded bytes at 64 MiB.
+`manual.nativeFiles` opts into separate Android file limits with bounded bridge
+chunks. Native Dropbox file-backed transfers have independent settings and can
+run outside the WebView. The native host can opt into biometric recovery using
+its existing security preference. See the engine references for registration.
 
 Existing imports of `DropboxSyncPanel` from `@ng-ar/dropbox-sync` continue to
 work. For headless cloud use, import `DropboxSyncService` and its providers

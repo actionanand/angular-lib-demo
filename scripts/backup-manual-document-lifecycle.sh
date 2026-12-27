@@ -20,6 +20,8 @@ fi
 native="$root/projects/manual-backup"
 "$KOTLINC" \
   "$native/android/src/main/java/io/github/actionanand/ngar/manualbackup/ManualDocumentLifecycle.kt" \
+  "$native/android/src/main/java/io/github/actionanand/ngar/manualbackup/ManualFileStaging.kt" \
   "$native/testing/android/ManualDocumentLifecycleChecks.kt" \
+  "$native/testing/android/ManualFileStagingChecks.kt" \
   -include-runtime -d "$work/manual-document-lifecycle.jar"
 java -jar "$work/manual-document-lifecycle.jar"

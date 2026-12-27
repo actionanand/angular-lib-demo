@@ -1,10 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { expect, it, vi } from 'vitest';
-import { ManualBackupService, provideManualBackup } from './manual-backup.service';
+import { ManualBackupConfig, ManualBackupService, provideManualBackup } from './manual-backup.service';
 
 const { bridge } = vi.hoisted(() => ({ bridge: {
   bindAuthorization: vi.fn(), revokeAuthorization: vi.fn(async () => undefined), prepare: vi.fn(),
-  save: vi.fn(), cancelDocument: vi.fn(), addListener: vi.fn(), release: vi.fn(async () => undefined),
+  save: vi.fn(), cancelDocument: vi.fn(), addListener: vi.fn(),
+  release: vi.fn(async (_request: { id: string; namespace: string; authorization?: string }) => undefined),
+  beginFile: vi.fn(), appendFile: vi.fn(async (_request: { offset: number; bytes: string }) => undefined),
+  prepareFile: vi.fn(), pick: vi.fn(), decodeFile: vi.fn(),
+  readFileChunk: vi.fn(), verifyAuthorization: vi.fn(), cancelFileOperation: vi.fn(),
 } }));
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true }, registerPlugin: () => bridge,
@@ -17,15 +21,47 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function setup() {
+function setup(nativeFiles?: ManualBackupConfig['nativeFiles']) {
   vi.clearAllMocks();
   bridge.bindAuthorization.mockResolvedValue({ authorization: 'native-a' });
   const snapshot = vi.fn(async () => ({ bytes: new Blob(['notes']), revision: '1', fingerprint: 'notes' }));
-  TestBed.configureTestingModule({ providers: provideManualBackup({ namespace: 'notes', appName: 'Notes', adapter: {
-    snapshot, async preview() { return { summary: 'Notes' }; }, async applyRestore() {},
+  const preview = vi.fn(async (_bytes: Blob) => ({ summary: 'Notes' }));
+  TestBed.configureTestingModule({ providers: provideManualBackup({ namespace: 'notes', appName: 'Notes', nativeFiles, adapter: {
+    snapshot, preview, async applyRestore() {},
   } }) });
-  return { manual: TestBed.inject(ManualBackupService), snapshot };
+  return { manual: TestBed.inject(ManualBackupService), snapshot, preview };
 }
+
+it('uses consecutive bounded chunks for preparation and releases the staged source', async () => {
+  const { manual, snapshot } = setup({});
+  await manual.whenAuthorizationReady();
+  snapshot.mockResolvedValue({ bytes: new Blob([new Uint8Array(400_000)]), revision: '1', fingerprint: 'notes' });
+  bridge.beginFile.mockResolvedValue({ id: 'source' });
+  bridge.appendFile.mockResolvedValue(undefined);
+  bridge.prepareFile.mockResolvedValue({ id: 'export', size: 100 });
+  await expect(manual.prepare()).resolves.toMatchObject({ id: 'export', size: 100 });
+  const chunks = bridge.appendFile.mock.calls.map(([chunk]) => [chunk.offset, atob(chunk.bytes).length]);
+  expect(chunks).toEqual([[0, 196608], [196608, 196608], [393216, 6784]]);
+  expect(bridge.prepare).not.toHaveBeenCalled();
+  expect(bridge.release).toHaveBeenCalledWith({ namespace: 'notes', authorization: 'native-a', id: 'source' });
+});
+
+it('retries the exact native selection with its historical password and releases decoded data', async () => {
+  const { manual, preview } = setup({});
+  await manual.whenAuthorizationReady();
+  bridge.pick.mockResolvedValue({ id: 'selection', filename: 'notes.ards', size: 100 });
+  bridge.decodeFile.mockRejectedValueOnce({ code: 'MISSING_PASSWORD' }).mockResolvedValueOnce({ id: 'decoded', size: 5 });
+  bridge.readFileChunk.mockResolvedValue({ bytes: btoa('notes') });
+  bridge.verifyAuthorization.mockResolvedValue(undefined);
+  const file = await manual.pickNativeBackup();
+  if (!file) throw new Error('Missing selection');
+  await expect(manual.preview(file)).rejects.toMatchObject({ code: 'password-required' });
+  expect(bridge.release).not.toHaveBeenCalled();
+  await expect(manual.retryPreview('original')).resolves.toMatchObject({ summary: 'Notes' });
+  expect(bridge.decodeFile).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'selection', password: 'original', authorization: 'native-a' }));
+  expect(await preview.mock.calls[0][0].text()).toBe('notes');
+  expect(bridge.release.mock.calls.map(([item]) => item.id)).toEqual(['decoded', 'selection']);
+});
 
 it('fails closed until a handshake completes and retires a late handshake from an older authorization', async () => {
   const old = deferred<{ authorization: string }>();

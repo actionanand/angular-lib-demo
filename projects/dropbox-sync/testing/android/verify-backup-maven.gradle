@@ -1,3 +1,6 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+
 // Verify the original resolved Maven archives, not just a requested dependency
 // string. Run from the independent, packed Capacitor consumer.
 tasks.register('verifyBackupMaven') {
@@ -19,17 +22,22 @@ tasks.register('verifyBackupMaven') {
         }
         targets.each { target ->
             def (consumer, configuration, modules) = target
-            def artifacts = consumer.configurations.getByName(configuration).resolvedConfiguration.resolvedArtifacts
+            def incoming = consumer.configurations.getByName(configuration).incoming
             modules.each { module ->
-                def matches = artifacts.findAll {
-                    def id = it.moduleVersion.id
-                    id.name == module && (id.group == mavenGroup || id.group == 'com.github.actionanand.ar-dropbox-sync')
-                }
+                // AGP exposes multiple secondary project artifacts. Resolve only the external
+                // Maven module and explicitly request its original archive type.
+                def matches = incoming.artifactView { view ->
+                    view.componentFilter { id ->
+                        id instanceof ModuleComponentIdentifier && id.module == module &&
+                            (id.group == mavenGroup || id.group == 'com.github.actionanand.ar-dropbox-sync')
+                    }
+                    view.attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, module == 'dropbox-sync' ? 'aar' : 'jar')
+                }.artifacts.artifacts.toList()
                 if (matches.size() != 1) {
                     throw new GradleException("Expected one $module for ${consumer.path}:$configuration, found ${matches.size()}")
                 }
                 def artifact = matches.first()
-                def id = artifact.moduleVersion.id
+                def id = artifact.id.componentIdentifier
                 def digest = java.security.MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex().toString()
                 if (id.group != mavenGroup || id.version != version || digest != expected[module]) {
                     throw new GradleException("Unexpected backup artifact for ${consumer.path}:$configuration: $id ($digest)")

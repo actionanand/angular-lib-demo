@@ -1,6 +1,7 @@
 import { BackupEntry, RestoreReview } from './contracts';
 
 export interface TransferProgress { readonly stage: string; readonly bytes: number; readonly total: number; }
+export type NativeBiometricAvailability = 'HIDDEN' | 'DISABLED' | 'UNAVAILABLE' | 'BUSY' | 'AVAILABLE';
 
 export interface NativeUploadStatus {
   readonly stale: boolean;
@@ -37,7 +38,10 @@ export interface NativeRequests {
   restore: Ticket & Consent & { mode: 'replace' | 'merge' };
   dismiss: Ticket;
   reviewReset: Record<string, never>;
-  confirmReset: Ticket & Consent & { password?: string; confirmation?: string };
+  biometricResetAvailability: Ticket;
+  authenticateReset: Ticket & { requestId: string; title: string; cancel: string };
+  releaseResetBiometric: { requestId: string };
+  confirmReset: Ticket & Consent & { password?: string; confirmation?: string; biometricProof?: string };
   resumeReset: Consent;
   validatePassword: { password: string };
   abandonUpload: Consent;
@@ -57,7 +61,11 @@ export interface NativeResults {
   dismissOffer: void;
   restore: { changed: boolean; summary: string; localChangesPending: boolean; syncBaselineRecorded?: boolean | null };
   dismiss: void;
-  reviewReset: Ticket & { accountName: string; files: readonly BackupEntry[]; willBackUpLocalData: boolean; pending: boolean };
+  reviewReset: Ticket & { accountName: string; files: readonly BackupEntry[]; willBackUpLocalData: boolean; pending: boolean;
+    biometric?: NativeBiometricAvailability };
+  biometricResetAvailability: { status: NativeBiometricAvailability };
+  authenticateReset: { id: string };
+  releaseResetBiometric: void;
   confirmReset: { recovery: BackupEntry | null };
   resumeReset: { recovery: BackupEntry | null };
   validatePassword: { characterCount: number; failures: readonly string[]; rules?: readonly string[];

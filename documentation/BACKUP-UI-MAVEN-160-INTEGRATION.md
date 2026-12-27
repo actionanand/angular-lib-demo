@@ -1,59 +1,104 @@
-# Backup UI suite: Maven 1.6.0 integration
+# Backup UI suite with Maven 1.6.0
 
-The approved Backup UI suite architecture remains unchanged. The published
-Maven Central artifact `io.github.actionanand.ar:dropbox-sync:1.6.0` is the
-Android baseline for both Capacitor bridges. JitPack also lists 1.6.0; normal
-npm consumers continue using Maven Central.
+Both Capacitor bridges resolve `io.github.actionanand.ar:dropbox-sync:1.6.0`
+from Maven Central. The four npm packages and the combined provider structure
+are unchanged. Android uses the released Kotlin implementation for file
+encoding, decoding, the credential commit and biometric authentication.
 
-## Required release gates
+## Migrating an Android host
 
-- [ ] Add an opt-in bounded-memory native file-backed path to the existing
-  manual bridge using Maven's actual `encodeFile` and
-  `decodeFileForRestore` APIs and its closeable prepared handles. Retain
-  the existing byte-array path, browser behavior and host data adapters.
-  Stage ordered bounded chunks or native files, not entire Base64 strings.
-- [ ] Bind every privileged operation, historical-password retry, credential
-  commit and restore review to the original native host authorization and
-  WebView instance. Preserve cancellation and committed-outcome semantics.
-  The host must coordinate revocation at the actual native commit boundary;
-  merely changing a JavaScript generation or checking a native generation
-  before calling Maven is insufficient.
-- [ ] Clean up encrypted and decoded staging files on cancellation, revocation,
-  dismissal, route destruction and failure; keep only intentional share
-  grants as documented. Validate receipt-heavy synthetic CardNest datasets
-  with measured heap and temporary storage, without real user data.
-- [ ] Adopt native biometric reset for both independent password scopes. Query
-  the host's existing biometric preference, hide the option in browser or
-  unconfigured hosts, disable it when unavailable or disabled, and use the
-  foreground Android biometric prompt. Retain the existing password,
-  confirmation and dynamic password-policy UI. Use a single-use native
-  authorization bound to the exact review and reset; never accept a JavaScript
-  authentication flag. Preserve Dropbox reset review and destructive consent.
-- [ ] Execute the six deterministic native document lifecycle checks in CI
-  and verify full Capacitor/WebView provider operation lifecycle, including
-  cancelled and detached reads/writes.
-- [ ] Verify actual Maven artifact resolution in each Android bridge and the
-  independent packed consumer, not just the dependency declarations.
-- [ ] Regenerate and hash the exact four npm tarballs after all integration
-  work and validation. Confirm Backup UI is the only direct @ng-ar suite
-  package required for a normal combined consumer.
-- [ ] Complete the authorized live Dropbox and physical device validation
-  gates. Do not publish or merge incomplete integration.
+Keep your existing Angular adapter and native Dropbox adapter. Add
+`manual: { nativeFiles: {} }` to `provideBackup` to select the manual file
+transport on Android. In a standalone configuration, set `nativeFiles` on
+`provideManualBackup`. The file transport uses separate stored and decoded
+limits. Existing browser and Android byte-array clients can keep their current
+configuration.
 
-## Initial baseline validation
+Represent the host's active authorization as one thread-safe snapshot per
+namespace. Coordinate with the same native boundaries that already own the
+dataset lock and replacement.
 
-Both bridge dependency declarations now select Maven 1.6.0. The six
-deterministic document checks passed locally with the checksum-pinned Kotlin
-2.4.20 compiler. A new CI job invokes the same script. Complete hosted
-Android resolution, provider lifecycle and integration results are still
-pending.
+```kotlin
+data class ActiveBackupAccess(val generation: String, val token: BackupAuthorization)
 
-## Baseline artifact identity
+class NotesBackupAccess(biometricsEnabled: Boolean) {
+    private val coordinator = BackupAuthorizationCoordinator()
+    val biometricPolicy = BiometricResetPolicy(biometricsEnabled)
 
-The following SHA-256 digests were calculated from the published Central
-archives and matched the SHA-256 values in the published Gradle module
-metadata. The packed Android fixture checks the actual resolved files rather
-than trusting a dependency declaration.
+    @Volatile var active: ActiveBackupAccess? = null
+        private set
+
+    @Synchronized
+    fun unlock() {
+        active = ActiveBackupAccess(java.util.UUID.randomUUID().toString(), coordinator.authorize())
+    }
+
+    @Synchronized
+    fun lockOrReplaceDataset() {
+        coordinator.revoke()
+        active = null
+    }
+
+    fun changeBiometricPreference(enabled: Boolean) {
+        biometricPolicy.updateEnabled(enabled)
+    }
+}
+```
+
+Expose the active snapshot through the existing Android Application. For
+`CoordinatedManualBackupHost`, return the generation and token in
+`manualBackupAccessGeneration(namespace)` and
+`manualBackupAuthorization(namespace)`. For optional manual biometrics, also
+implement `ManualBackupBiometricHost` and return the host's persistent policy
+instance from `manualBackupBiometricPolicy(namespace)`. For optional Dropbox
+biometrics, implement `DropboxBiometricResetHost` and return the token and
+policy for the authorized Dropbox dataset. Keep the existing Dropbox registration,
+restore/reset permissions and native adapter.
+
+Call the native lock method before notifying the Angular suite of host lock.
+Retire the Angular authorization when replacing a dataset or WebView. Use the
+new token when the replacement can access the store. Keep the coordinator's
+critical section short. Perform the application's authorization and revision
+checks in its restore transaction. Legacy hosts continue to use generation
+checks and the unguarded compatibility overloads for credential mutations.
+
+## Limits and lifecycle
+
+| Transport | Stored limit | Decoded limit |
+| --- | --- | --- |
+| Browser and legacy manual byte-array transport | 64 MiB ceiling | 64 MiB ceiling |
+| Opt-in Android manual file | 256 MiB default, 1 GiB ceiling | 256 MiB default, 1 GiB ceiling |
+| Legacy ARDS v1 on Android file restore | 64 MiB stored ceiling | Configured decoded limit, subject to available heap |
+| Native Dropbox streaming | Native adapter and Maven settings | Native adapter and Maven settings |
+
+A completed, ordered source is the only input the bridge passes to
+`encodeFile` or `decodeFileForRestore`. Chunks carry at most 192 KiB of
+binary data. Offsets, cumulative sizes, namespace and captured authorization
+are checked at the bridge. Maven's verified handle is owned by the original
+plugin. The bridge borrows the file while saving or making a scoped read-only
+share copy. Retire the source and unused handles on cancellation, dismissal
+or revocation. A provider read can remain blocked until Android returns.
+An admitted provider write can finish after the original WebView disappears.
+A replacement WebView receives no replay.
+
+Decoded data reaches the existing adapter through bounded transfers into a
+`Blob`. Existing adapters that materialize the Blob still need enough WebView
+memory for their payload. Use the app's own schema migration and guarded
+transaction. Budget cache space for simultaneous source, verified output
+and Maven scratch data. A selected provider snapshot stays private for a
+historical-password retry. The password itself stays scoped to the attempt.
+
+Biometric recovery is hidden on web and without native policy registration.
+A disabled preference or unavailable strong authentication disables the
+option. The native prompt grants one expiring capability. Manual recovery
+uses the same manager instance that issued the grant. Dropbox additionally
+requires the same verified account and reset review. A proof can expire or
+be invalidated by backgrounding, dismissal, revocation or preference changes.
+Dropbox still requires explicit confirmation of the destructive file review.
+A reset already accepted at the durable journal boundary uses the existing
+recovery flow.
+
+## Published artifact identity
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -61,6 +106,8 @@ than trusting a dependency declaration.
 | sync-core-1.6.0.jar | 88d2884670f718c32980ff3548ab1a590a9eeb073ab549aabbb649f93612b67d |
 | sync-crypto-1.6.0.jar | 3911dc784fb2b48b9fbc58464b11777eb2cb653b1d3cb7341afc357322065860 |
 
-A dependency bump alone does **not** deliver the file API, native credential
-commit guard or biometric feature. Prior validation reports describe their
-original candidate and must not be relabeled as final 1.6.0 integration tests.
+The fixture resolves and hashes the original external archives from each
+classpath. The published [file API](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/FILE-MANUAL-BACKUPS.md)
+and [biometric API](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/BIOMETRIC-RESET.md)
+describe the native ownership contracts. See the [validation report](BACKUP-UI-SUITE-VALIDATION.md)
+for executed coverage and release gates.
