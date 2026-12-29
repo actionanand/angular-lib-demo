@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -21,6 +21,7 @@ await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker
 const origin = 'http://127.0.0.1:' + server.address().port;
 const route = path => page.goto(origin + '/angular-lib-demo/backup-restore' + path);
 const report = [];
+const downloads = mkdtempSync(join(tmpdir(), 'ng-ar-browser-backup-'));
 const scan = async name => {
   if (!await page.evaluate(() => !!window.axe)) await page.addScriptTag({ path: axe });
   const findings = await page.evaluate(async () => (await window.axe.run()).violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })));
@@ -38,7 +39,7 @@ try {
   await scan('combined desktop light');
   await page.screenshot({ path: join(images, 'combined-desktop-light.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 850 });
-  await page.getByLabel('Dark mode').check();
+  await page.getByLabel('Theme').selectOption('dark');
   await scan('combined mobile dark');
   await page.screenshot({ path: join(images, 'combined-mobile-dark.png'), fullPage: true });
   await page.getByLabel('Language').selectOption('ta');
@@ -91,7 +92,7 @@ try {
   await scan('destination dialog');
   await page.screenshot({ path: join(images, 'manual-destination.png') });
   const [, download] = await Promise.all([save.click(), page.waitForEvent('download')]);
-  const filename = join(mkdtempSync(join(tmpdir(), 'ng-ar-browser-backup-')), 'synthetic-backup.ards');
+  const filename = join(downloads, 'synthetic-backup.ards');
   await download.saveAs(filename);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Add demo note' }).click();
@@ -112,9 +113,39 @@ try {
   await page.locator('ng-ar-dropbox-sync').waitFor();
   assert.equal(await manual.count(), 0);
   await scan('Dropbox-only');
+  await route('/encrypted');
+  await manual.getByRole('button', { name: 'Restore from file' }).waitFor();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.getByLabel('Theme').selectOption('system');
+  assert.equal(await manual.locator('.card').evaluate(element => getComputedStyle(element).backgroundColor),
+    'rgb(23, 33, 28)');
+  await scan('system dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByLabel('Theme').selectOption('host');
+  assert.equal(await manual.locator('.card').evaluate(element => getComputedStyle(element).backgroundColor),
+    'rgb(244, 240, 255)');
+  await page.getByLabel('Custom restore message').check();
+  const rawSelection = page.waitForEvent('filechooser');
+  await manual.getByRole('button', { name: 'Restore from file' }).click();
+  await (await rawSelection).setFiles({ name: 'renamed.ards', mimeType: 'application/octet-stream',
+    buffer: Buffer.from(JSON.stringify(['Synthetic plaintext notes'])) });
+  await manual.getByRole('region', { name: 'Manual backup' })
+    .getByText('Choose a supported, authenticated notes backup.', { exact: true }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  await scan('host theme and strict rejection');
+  const encryptedSelection = page.waitForEvent('filechooser');
+  await manual.getByRole('button', { name: 'Restore from file' }).click();
+  await (await encryptedSelection).setFiles(filename);
+  const historical = dialog.getByLabel('Password', { exact: true });
+  await historical.fill('Fixture meadow river stones');
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('button', { name: 'Replace data' }).click();
+  await manual.getByRole('region', { name: 'Manual backup' }).getByText('Restore applied').waitFor();
+
   console.log(JSON.stringify(report, null, 2));
   assert(report.every(item => item.findings.length === 0), 'axe violations');
 } finally {
   await browser.close();
   server.close();
+  rmSync(downloads, { recursive: true, force: true });
 }

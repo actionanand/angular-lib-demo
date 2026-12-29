@@ -41,6 +41,18 @@ function tapNode(node) {
   adb('shell', 'input', 'tap', String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)));
 }
 
+function captureDocumentDiagnostics(label) {
+  const folder = process.env.DROPBOX_TRACE_DIR;
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  try {
+    const controls = uiNodes().map(node => node.match(/resource-id="([^"]+)"/u)?.[1]).filter(Boolean);
+    writeFileSync(join(folder, label + '.txt'), [...new Set(controls)].join('\n'));
+    writeFileSync(join(folder, label + '.png'),
+      execFileSync('adb', ['exec-out', 'screencap', '-p'], { timeout: 8000 }));
+  } catch { /* Keep the original failure. */ }
+}
+
 async function tap(label) {
   let ids = [];
   let node;
@@ -72,9 +84,9 @@ async function tap(label) {
 
 assert(apk, 'Provide the exact packed debug fixture APK');
 adb('install', '-r', apk);
-if (webviewBenchmark) adb('shell', 'am', 'force-stop', app);
+adb('shell', 'am', 'force-stop', app);
 adb('shell', 'am', 'start', '-n', `${app}/.MainActivity`,
-  ...(webviewBenchmark ? ['--ez', 'manual_webview_benchmark', 'true'] : []));
+  '--ez', 'manual_webview_benchmark', 'true');
 const pid = await until(() => {
   try {
     const value = adb('shell', 'pidof', app);
@@ -322,6 +334,8 @@ try {
           const metrics = await until(result, 'transactional receipt restore', 300_000);
           sample('restored');
           assert.equal(metrics.originalSha256, metrics.restoredSha256);
+          assert.equal(metrics.originalReceiptSha256.length, 8);
+          assert.deepEqual(metrics.originalReceiptSha256, metrics.restoredReceiptSha256);
           const cleaned = await until(async () => {
             const state = await evaluate('manualBenchmarkMetrics()');
             return state.privateBytes === 0 && state;
@@ -339,6 +353,8 @@ try {
       assert(measurements.at(-2).encryptedBytes < measurements.at(-1).encryptedBytes, 'Mixed synthetic dataset did not compress');
     }
   } else {
+  const privateBytes = () => evaluate("window.Capacitor.nativePromise('ManualSuiteFixture', 'fileMetrics', {}).then(value => value.privateBytes)");
+  const initialPrivateBytes = await privateBytes();
   const prepared = await evaluate(`(async () => {
     const namespace = 'manual-fixture';
     const native = (method, options) => window.Capacitor.nativePromise('NgArManualBackup', method, options);
@@ -362,21 +378,30 @@ try {
     await until(() => top(/documentsui/i), 'system save picker with keyboard closed');
   }
   await tap('Save');
-  assert.equal(await until(() => evaluate('window.pendingSave'), 'provider write result'), 'saved');
+  try {
+    assert.equal(await until(() => evaluate('window.pendingSave'), 'provider write result'), 'saved');
+  } catch (error) {
+    captureDocumentDiagnostics('api35-provider-write-result');
+    await evaluate("callManualTest('cancelDocument', { requestId: 'document-save' })").catch(() => undefined);
+    await evaluate("callManualTest('release', { id:" + JSON.stringify(prepared) + " })").catch(() => undefined);
+    throw error;
+  }
   deviceFile = adb('shell', `find /sdcard/Download /sdcard/Documents -name '${name}' 2>/dev/null || true`);
   assert.match(deviceFile, /^\/sdcard\/(?:Download|Documents)\/ngar-maven160-fixture\.ards$/u);
   assert.equal(adb('shell', `cat '${deviceFile}'`), expected);
   assert.equal(await evaluate("callManualTest('cancelDocument',{ requestId:'document-save' }).then(x=>x.accepted)"), false);
 
   for (const request of ['document-cancelled', 'document-picked']) {
-    await evaluate(`window.pendingPick = null; callManualTest('pick', {requestId:${JSON.stringify(request)},fileBacked:true})
+    await evaluate(`window.pendingPick = null; callManualTest('pick', {requestId:${JSON.stringify(request)},fileBacked:true,restoreExtensions:['ards']})
       .then(value=>window.pendingPick=value, error=>window.pendingPick=error.code); true`);
     await until(() => top(/documentsui/i), 'system restore picker');
     if (request === 'document-cancelled') {
+      const beforeCancel = await privateBytes();
       assert.equal(await evaluate("callManualTest('cancelDocument',{ requestId:'document-cancelled' }).then(x=>x.accepted)"), true);
       assert.equal(await until(() => evaluate('window.pendingPick'), 'exact cancellation'), 'CANCELLED');
       adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
       await until(() => top(/io\.ngar\.dropboxfixture/), 'return from cancelled picker');
+      await until(async () => await privateBytes() === beforeCancel, 'no additional staging after cancellation');
     } else {
       await tap(name);
       const picked = await until(() => evaluate('window.pendingPick'), 'new picker');
@@ -391,7 +416,8 @@ try {
     }
   }
   await evaluate(`callManualTest('release', { id:${JSON.stringify(prepared)} })`);
-  console.log('Android file-backed document save, exact cancellation and read-back passed');
+  await until(async () => await privateBytes() === initialPrivateBytes, 'document staging returned to baseline');
+  console.log('Android file-backed document save, exact cancellation, read-back and staging cleanup passed');
   }
 } finally {
   socket?.close();

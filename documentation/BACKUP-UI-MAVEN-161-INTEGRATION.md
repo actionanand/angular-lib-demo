@@ -97,6 +97,8 @@ remain excluded.
 
 ## Published native identity
 
+The 1.6.1 release tag resolves to `668cb7d1fe9bfaabaecf9e47da8afdd49dc42f31`.
+
 [native release](https://github.com/actionanand/ar-dropbox-sync/releases/tag/1.6.1)
 · [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.1)
 · [JitPack](https://jitpack.io/#actionanand/ar-dropbox-sync)

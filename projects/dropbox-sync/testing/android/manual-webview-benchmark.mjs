@@ -45,7 +45,14 @@ async function makeSnapshot(size) {
       wallet: index % 3, category: (index + 1) % 3, receipt: index % receipts.length,
     })),
   };
-  const header = new Blob([JSON.stringify(metadata), '\n', ...receipts]);
+  const metadataBytes = new Blob([JSON.stringify(metadata), '\n']);
+  let receiptOffset = metadataBytes.size;
+  const receiptRanges = receipts.map(receipt => {
+    const start = receiptOffset;
+    receiptOffset += receipt.size;
+    return { start, end: receiptOffset };
+  });
+  const header = new Blob([metadataBytes, ...receipts]);
   // Seeded fixture padding models camera noise and compressible record runs.
   // Repeated random blocks are larger than the compressor's dictionary.
   const noise = new Uint8Array(mib);
@@ -58,7 +65,10 @@ async function makeSnapshot(size) {
   }
   const group = new Blob([noise, new Uint8Array(mib), ...receipts]);
   const remaining = size - header.size;
-  return new Blob([header, ...Array(Math.floor(remaining / group.size)).fill(group), group.slice(0, remaining % group.size)]);
+  return {
+    blob: new Blob([header, ...Array(Math.floor(remaining / group.size)).fill(group), group.slice(0, remaining % group.size)]),
+    receiptRanges,
+  };
 }
 
 export function installManualWebViewBenchmark(app) {
@@ -66,12 +76,15 @@ export function installManualWebViewBenchmark(app) {
   window.runManualWebViewBenchmark = async (size, compressionEnabled, filename) => {
     if (finish) throw Error('Fixture benchmark already running');
     if (![1, 64, 129, 192].includes(size)) throw Error('Invalid synthetic size');
-    const original = await makeSnapshot(size * mib);
+    const { blob: original, receiptRanges } = await makeSnapshot(size * mib);
+    const receiptHashes = blob => Promise.all(receiptRanges.map(({ start, end }) => digest(blob.slice(start, end))));
     const originalSha256 = await digest(original);
+    const originalReceiptSha256 = await receiptHashes(original);
     const samples = { original: await fixture.fileMetrics() };
     let local = original;
     let revision = 1;
     let restoredSha256;
+    let restoredReceiptSha256;
     const adapter = {
       async snapshot() { return { bytes: local, revision: String(revision), fingerprint: String(revision) }; },
       async preview(incoming) {
@@ -80,17 +93,23 @@ export function installManualWebViewBenchmark(app) {
       },
       async applyRestore(incoming, mode, expected, signal) {
         const hash = await digest(incoming);
+        const incomingReceipts = await receiptHashes(incoming);
         signal.throwIfAborted();
+        if (incomingReceipts.some((value, index) => value !== originalReceiptSha256[index])) {
+          throw Error('Fixture restore changed a JPEG receipt');
+        }
         if (mode !== 'replace' || expected !== String(revision) || hash !== originalSha256) {
           throw Error('Fixture restore failed integrity or revision check');
         }
         local = incoming;
         revision++;
         restoredSha256 = hash;
+        restoredReceiptSha256 = incomingReceipts;
       },
     };
     const injector = createEnvironmentInjector(provideManualBackup({ appName: 'Synthetic Receipts',
-      namespace: 'manual-benchmark', adapter, nativeFiles: {}, filename: () => filename, compressionEnabled }), app.injector);
+      namespace: 'manual-benchmark', adapter, nativeFiles: {}, filename: () => filename, compressionEnabled,
+      requireEncryptedRestore: true }), app.injector);
     const service = injector.get(ManualBackupService);
     finish = () => injector.destroy();
     try {
@@ -115,7 +134,7 @@ export function installManualWebViewBenchmark(app) {
       await service.restore(review.id, 'replace', true);
       const restoreMs = Math.round(performance.now() - restoreStarted);
       return { originalBytes: original.size, encryptedBytes: prepared.size, compressionEnabled,
-        prepareMs, restoreMs, originalSha256, restoredSha256, samples };
+        prepareMs, restoreMs, originalSha256, restoredSha256, originalReceiptSha256, restoredReceiptSha256, samples };
     } finally { finish(); finish = undefined; }
   };
   window.manualBenchmarkMetrics = () => fixture.fileMetrics();

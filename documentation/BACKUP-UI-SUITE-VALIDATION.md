@@ -10,9 +10,16 @@ All four suite packages are version 22.3.2. Both Android bridges use
 | WSL2 Angular workspace | All 13 library production builds, the demo production build and 178 Chromium tests in 28 files passed |
 | Angular policy regressions | 93 Dropbox tests and 21 Manual Backup tests passed. The coverage includes authenticated restores, historical passwords, strict rejection before adapter access, old or mismatched native policy and stale review ownership |
 | Production npm audit | Zero vulnerabilities |
+| Exact packed Angular consumers | Angular 22.0.0 zoneless and Angular 22.3.3 with Zone.js passed AOT, browser round trips and 11 axe scans each. Each scan reported zero violations |
+| Standalone package consumption | Core utilities and both headless engines loaded independently. The Dropbox root and headless entry point share one service. Capacitor discovered only the expected plugin in each standalone fixture and both plugins once in the combined fixture |
+| Release archives | Four source-identical root READMEs, exact 22.3.2 pins, public entry points, licenses, Android sources and manifests verified. A second clean staging build and the GitHub release artifact matched all four SHA-256 hashes. npm publication dry-runs completed |
+| Android builds | Debug and R8-minified release from the exact npm archives passed. Both bridge debug compile classpaths and both app runtime classpaths resolved the verified Central 1.6.1 binaries |
+| Manual document lifecycle | All six deterministic checks passed, with separate native staging and workspace process-death checks |
+| API 35 native fixtures | Debug and minified WebView and WorkManager passed. The fixture covered strict and permissive restoration, native policy mismatch, history, cross-platform encrypted backups, and interrupted and detached operations |
+| API 26 native fixtures | Debug and minified headless tests passed. Each verified 135,307,605 stored bytes. The cached image provides Chromium 69.0.3497.100 and the existing Chromium 120 baseline skipped its WebView check |
 | Published Maven artifacts | Four binaries, four source JARs, four POMs and four Gradle metadata files downloaded from each provider |
 | Kotlin policy compatibility | The same synthetic config client compiled and ran against the Central and JitPack binaries. All published Kotlin sources matched across providers |
-| CardNest reference | Remote feature head `8f2e24d6b3aaa7b0cda963104831619c58d0898b` confirmed. The suite fixture uses synthetic data |
+| CardNest reference | Remote feature head `8f2e24d6b3aaa7b0cda963104831619c58d0898b` confirmed. Its only direct suite dependency is `@ng-ar/backup-ui@22.3.1`. The suite fixture uses synthetic data |
 
 Maven Central and JitPack publish byte-identical Dropbox and Compose AARs.
 Their core and crypto JAR checksums differ. Their POMs use the respective
@@ -47,7 +54,86 @@ post-publication tarball, metadata and public rendering checks.
 
 ## Runtime candidate evidence
 
-<!-- 22.3.2 runtime evidence -->
+The packed browser cases cover combined, Manual-only and standalone Dropbox
+usage. They exercise plain and authenticated encrypted content, historical
+password retry, keyboard focus, localization, a custom restore message and
+light, dark, system and host palettes. The native fixture uses synthetic
+remote storage.
+
+The standalone API 35 DocumentsUI save, extension-filtered picker, cancellation,
+file-backed read-back and staging cleanup passed. A preceding DocumentsUI run stalled while reusing the app
+after the smoke test. The driver now starts the dedicated fixture page to
+avoid racing the smoke workflow. The first local biometric and receipt
+attempts also used app state from earlier tests. The biometric fixture assumed
+its own seeded credential, while the receipt metric included a prepared file
+left behind by the timed-out document test. Those attempts are tracked
+separately from the isolated reruns.
+
+The native file-backed benchmark covered 64, 129 and 192 MiB with compression
+on and off. All six full-payload SHA-256 values matched on restore. Across
+these native samples, the largest sampled Java heap was 21,204,496 bytes,
+process PSS was 71,772 KiB and verified staging occupied 402,577,187 bytes.
+Native encode time ranged from 6,457 to 22,604 ms and decode time ranged from
+3,301 to 5,303 ms. The separate legacy compatibility probe passed at
+8 MiB, with 42,216,816 Java heap bytes and 94,473 KiB process PSS sampled.
+The large trials used file-backed operations.
+
+The [web matrix](https://github.com/actionanand/angular-lib-demo/actions/runs/52483037283)
+passed Node 22, 24 and 26. The
+[hosted packed suite](https://github.com/actionanand/angular-lib-demo/actions/runs/52483037166/job/162362126651)
+and [mandatory document lifecycle job](https://github.com/actionanand/angular-lib-demo/actions/runs/52483037166/job/162362127001)
+passed on the implementation commit. The [archive checksum manifest](BACKUP-UI-SUITE-22.3.2-SHA256SUMS)
+matches the four hosted archives. Both hosted Android fixture trials completed
+successfully, including API 35 and API 26. The two dispatch-only jobs were
+skipped on that push. Enrolled biometrics and large WebView receipts were
+run separately on the reused local API 35 emulator.
+[Hosted Android run](https://github.com/actionanand/angular-lib-demo/actions/runs/52483037166)
+
+### Isolated API 35 biometrics and receipts
+
+Actual emulator biometric prompts verified successful reset, cancellation,
+unregistered fingerprints, Manual Backup authorization revocation and
+duplicate submission, and Dropbox destructive consent and proof replay
+rejection. Maven rejected the expired Manual Backup and Dropbox grants after
+62,001 ms and 62,004 ms respectively. Both original credentials were verified
+after the rejected resets. The Dropbox journal and managed listing stayed
+unchanged.
+
+The Capacitor WebView exercised strict encrypted-only, file-backed restore in
+all six trials. Each round trip matched the full payload SHA-256 and the
+individual SHA-256 of all eight synthetic JPEGs. Private staging returned to
+zero after each run. The table excludes time waiting for DocumentsUI.
+
+| Size | Compression | Encrypted bytes | Prepare ms | Restore ms |
+| ---: | --- | ---: | ---: | ---: |
+| 64 MiB | On | 38,710,744 | 12,530 | 20,506 |
+| 64 MiB | Off | 67,109,949 | 11,071 | 19,262 |
+| 129 MiB | On | 78,106,951 | 21,184 | 41,186 |
+| 129 MiB | Off | 135,268,429 | 23,641 | 38,111 |
+| 192 MiB | On | 116,081,468 | 31,137 | 61,201 |
+| 192 MiB | Off | 201,329,725 | 26,091 | 56,700 |
+
+Checkpoint maxima were 22,915,088 Java heap bytes, 129,257 KiB app
+PSS, 16,100,000 sampled JavaScript heap bytes and
+201,329,725 private staging bytes. These are checkpoint samples.
+The local `api35-webview-receipt-benchmark.json` contains the per-receipt
+hashes. The memory checkpoint file and emulator trace are retained alongside
+it.
+
+### Disk and remaining release gates
+
+| Filesystem | Before | During | After scoped cleanup |
+| --- | ---: | ---: | ---: |
+| WSL2 Linux used | 39 GiB | 46 GiB | 45 GiB |
+| Windows C drive used | 294 GiB | 302 GiB | 303 GiB |
+
+The existing SDK, Gradle caches and two AVDs were reused. The task's
+temporary fixture directories and duplicate archive copies were removed.
+The verified archives, APKs and validation evidence remain in a candidate
+directory of approximately 20 MiB. The reusable AVDs occupy 8.3 GiB after
+testing. The API 26 WebView, an authorized live Dropbox account and physical
+device behavior remain release gates. The 8 MiB legacy probe is the tested
+byte-array size. The six large WebView cases used file-backed operations.
 
 ## Archived 22.3.0 validation
 
