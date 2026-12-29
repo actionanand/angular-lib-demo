@@ -16,10 +16,32 @@ npm ci
 npx playwright install chromium
 npm run validate
 npm audit --omit=dev
-npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
-(cd dist && sha256sum -c ../documentation/BACKUP-UI-SUITE-22.3.3-SHA256SUMS)
-node scripts/verify-backup-readmes.mjs dist
-npm run test:backup-packed -- dist
+```
+
+Build release archives from a clean export on the WSL Linux filesystem. A
+checkout mounted under `/mnt/c` can report documentation and Android sources
+as executable, which changes npm archive hashes. The export preserves the
+tracked file modes used by hosted CI.
+
+```sh
+(
+  set -eu
+  repo=$(pwd)
+  stage=$(mktemp -d /tmp/ng-ar-22.3.3.XXXXXXXX)
+  trap 'rm -r -- "$stage"' EXIT
+  git archive HEAD | tar -x -C "$stage"
+  cd "$stage"
+  npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
+  release_dir="$repo/dist/backup-suite-22.3.3/packages"
+  mkdir -p "$release_dir"
+  manifest=documentation/BACKUP-UI-SUITE-22.3.3-SHA256SUMS
+  node scripts/verify-backup-readmes.mjs dist > dist/SHA256SUMS
+  cmp "$manifest" dist/SHA256SUMS
+  (cd dist && sha256sum -c SHA256SUMS)
+  cp dist/ng-ar-*-22.3.3.tgz dist/SHA256SUMS "$release_dir/"
+  cd "$repo"
+  npm run test:backup-packed -- "$release_dir"
+)
 ```
 
 The release job compares the root `package/README.md` byte for byte with the

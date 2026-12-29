@@ -80,7 +80,7 @@ jobs:
           (cd "$release_dir" && sha256sum -c SHA256SUMS)
           reference="documentation/BACKUP-UI-SUITE-$version-SHA256SUMS"
           if [ -f "$reference" ]; then
-            cmp "$reference" "$release_dir/SHA256SUMS"
+            diff -u "$reference" "$release_dir/SHA256SUMS"
           fi
       - name: Test independent packed Angular applications
         shell: bash
