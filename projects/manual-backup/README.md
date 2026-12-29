@@ -67,7 +67,9 @@ Use `notesAdapter` from the [host adapter example](https://github.com/actionanan
 Strict restore returns `invalid-backup` for raw and unencrypted ARGZ
 files. Supported encrypted archives accept their original passwords.
 Strict restore skips the legacy decoder. With the default permissive policy,
-raw, ARGZ and configured legacy restores remain available.
+raw, ARGZ and configured legacy restores remain available. After reading or
+inspecting a file, the service checks the current policy, cancellation,
+authorization and selection before giving the file to the legacy decoder.
 
 ```ts
 provideManualBackup({

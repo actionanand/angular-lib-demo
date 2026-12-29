@@ -603,7 +603,13 @@ export class ManualBackupService {
           legacyFile = new File([await this.readNativeFile(nativeSelection, nativeSelection, signal, true)], file.name);
         }
         const protectedFile = legacyFile && (!access || legacy) ? await isProtectedBackup(legacyFile) : false;
-        let payload = !protectedFile && legacy && legacyFile ? await this.config.legacyDecode?.(legacyFile, password, signal) : undefined;
+        let payload: Blob | undefined;
+        if (!protectedFile && legacy && legacyFile && this.config.legacyDecode) {
+          if (access) await this.nativeCall(() => native.verifyAuthorization(access));
+          assertCurrentPreview();
+          if (nativeSelection && this.nativeSelections.get(file) !== nativeSelection) throw new DropboxSyncError('cancelled');
+          payload = await this.config.legacyDecode?.(legacyFile, password, signal);
+        }
         if (!payload) {
           if (access && fileBacked) {
             const options = this.nativeFileOptions(access);

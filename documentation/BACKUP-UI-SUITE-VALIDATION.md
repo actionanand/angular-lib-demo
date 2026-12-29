@@ -69,6 +69,21 @@ two packed WebView receipt smoke cases also passed. API 26 passed both headless
 variants. The cached API 26 image uses Chromium 69, so the existing WebView
 baseline check skipped it.
 
+## Manual legacy decoder handoff
+
+From `ef791f77190939dfc97b7c5b532d44c4f366ab62`, the delayed header inspection
+test reproduced a call to `legacyDecode` after the host switched to
+encrypted-only restore. The guarded path rechecks cancellation, host
+authorization, selection ownership and policy just before the callback.
+The regression confirms zero legacy decoder, adapter preview or apply calls.
+Additional cases cover a released native selection, a revoked native grant
+and a successful permissive legacy restore.
+
+The full production build and Chromium suites passed with 198 tests in 28
+files. Two clean 22.3.2 archive builds produced the same hashes. Every
+archived README matches its source. The Manual Backup archive is the only
+archive with a changed checksum. Maven remains 1.6.1.
+
 ## Historical npm README investigation
 
 The integrity-checked public tarballs contain a substantial root README for

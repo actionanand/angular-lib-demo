@@ -22,14 +22,15 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function setup(nativeFiles?: ManualBackupConfig['nativeFiles'], strict: boolean | (() => boolean) = false) {
+function setup(nativeFiles?: ManualBackupConfig['nativeFiles'], strict: boolean | (() => boolean) = false,
+  legacy?: Pick<ManualBackupConfig, 'legacyExtensions' | 'legacyDecode'>) {
   vi.clearAllMocks();
   bridge.bindAuthorization.mockResolvedValue({ authorization: 'native-a' });
   const snapshot = vi.fn(async () => ({ bytes: new Blob(['notes']), revision: '1', fingerprint: 'notes' }));
   const preview = vi.fn(async (_bytes: Blob) => ({ summary: 'Notes' }));
   const applyRestore = vi.fn(async () => undefined);
   TestBed.configureTestingModule({ providers: provideManualBackup({
-    namespace: 'notes', appName: 'Notes', nativeFiles,
+    namespace: 'notes', appName: 'Notes', nativeFiles, ...legacy,
     get requireEncryptedRestore() { return typeof strict === 'function' ? strict() : strict; },
     adapter: { snapshot, preview, applyRestore },
   }) });
@@ -71,6 +72,37 @@ it('rejects a permissive native review when policy tightens during final authori
   verified.resolve();
 
   await expect(pending).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(applyRestore).not.toHaveBeenCalled();
+  expect(manual.review()).toBeNull();
+});
+
+it.each([
+  { change: 'selection release', code: 'cancelled' },
+  { change: 'native grant revocation', code: 'permission' },
+])('blocks the legacy callback after $change during a native read', async ({ code }) => {
+  const legacyDecode = vi.fn(async () => new Blob(['decoded legacy notes']));
+  const { manual, preview, applyRestore } = setup({}, false, { legacyExtensions: ['cnbak'], legacyDecode });
+  await manual.whenAuthorizationReady();
+  bridge.pick.mockResolvedValueOnce({ id: 'legacy-selection', filename: 'notes.cnbak', size: 5 });
+  bridge.verifyAuthorization.mockResolvedValue(undefined);
+  const reading = deferred<void>();
+  const read = deferred<{ bytes: string }>();
+  bridge.readFileChunk.mockImplementationOnce(() => {
+    reading.resolve();
+    return read.promise;
+  });
+  const selection = await manual.pickNativeBackup();
+  if (!selection) throw new Error('Missing legacy selection');
+
+  const pending = manual.preview(selection);
+  await reading.promise;
+  if (code === 'cancelled') manual.releaseNativeSelection(selection);
+  else bridge.verifyAuthorization.mockRejectedValueOnce({ code: 'PERMISSION' });
+  read.resolve({ bytes: btoa('notes') });
+
+  await expect(pending).rejects.toMatchObject({ code });
+  expect(legacyDecode).not.toHaveBeenCalled();
+  expect(preview).not.toHaveBeenCalled();
   expect(applyRestore).not.toHaveBeenCalled();
   expect(manual.review()).toBeNull();
 });

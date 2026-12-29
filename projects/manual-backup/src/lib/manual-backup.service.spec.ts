@@ -67,6 +67,54 @@ it('enforces strict filename and authenticated-content policies without legacy f
   expect(current).toBe('verified fixture');
 });
 
+it('blocks the legacy decoder when encrypted-only policy is enabled during file inspection', async () => {
+  let strict = false;
+  const legacyDecode = vi.fn(async () => new Blob(['legacy notes']));
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Legacy fixture', namespace: 'notes', adapter, legacyExtensions: ['cnbak'], legacyDecode,
+    get requireEncryptedRestore() { return strict; },
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  const preview = vi.spyOn(adapter, 'preview');
+  const apply = vi.spyOn(adapter, 'applyRestore');
+  const file = new File(['plain legacy data'], 'archive.cnbak');
+  const header = file.slice(0, 4);
+  const headerBytes = await header.arrayBuffer();
+  const started = deferred<void>();
+  const inspected = deferred<ArrayBuffer>();
+  vi.spyOn(file, 'slice').mockReturnValueOnce(header);
+  vi.spyOn(header, 'arrayBuffer').mockImplementationOnce(() => {
+    started.resolve();
+    return inspected.promise;
+  });
+
+  const pending = manual.preview(file);
+  await started.promise;
+  strict = true;
+  inspected.resolve(headerBytes);
+
+  await expect(pending).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(legacyDecode).not.toHaveBeenCalled();
+  expect(preview).not.toHaveBeenCalled();
+  expect(apply).not.toHaveBeenCalled();
+  expect(manual.review()).toBeNull();
+});
+
+it('previews and restores configured legacy data while the policy remains permissive', async () => {
+  const legacyDecode = vi.fn(async () => new Blob(['decoded legacy notes']));
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Legacy fixture', namespace: 'notes', adapter, legacyExtensions: ['.cnbak'], legacyDecode,
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  const file = new File(['legacy data'], 'archive.CNBAK');
+
+  const review = await manual.preview(file, originalPassword);
+  expect(legacyDecode).toHaveBeenCalledExactlyOnceWith(file, originalPassword, expect.any(AbortSignal));
+  expect(review.summary).toBe('decoded legacy notes');
+  await manual.restore(review.id, 'replace', true);
+  expect(current).toBe('decoded legacy notes');
+});
+
 it('rejects a permissive review if the browser policy becomes strict before apply', async () => {
   let strict = false;
   TestBed.configureTestingModule({ providers: provideManualBackup({
