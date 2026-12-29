@@ -336,7 +336,9 @@ export class ManualBackupService {
   async observeBiometricAvailability(): Promise<void> {
     const access = this.nativeAccess();
     if (!access) return;
-    if (this.biometricObservation?.access === access) return this.biometricObservation.initial;
+    if (this.biometricObservation?.access === access) {
+      return this.biometricObservation.initial ?? this.sampleBiometrics(this.biometricObservation);
+    }
     const id = crypto.randomUUID();
     const listener = native.addListener('manualBiometricAvailability', event => {
       const observation = this.biometricObservation;
@@ -347,7 +349,7 @@ export class ManualBackupService {
     });
     const observation: BiometricObservation = { id, access, listener, request: 0, events: 0, sampled: false };
     this.biometricObservation = observation;
-    observation.initial = this.sampleBiometrics(observation);
+    observation.initial = this.sampleBiometrics(observation).finally(() => { observation.initial = undefined; });
     return observation.initial;
   }
 

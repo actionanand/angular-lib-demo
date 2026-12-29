@@ -73,6 +73,18 @@ for (const pkg of suite) {
   assert.equal(members.has('package/android/src/main/AndroidManifest.xml'), plugin, name + ': Android manifest');
   assert.equal([...members].some(member => /^package\/android\/src\/main\/java\/.*Plugin\.kt$/.test(member)),
     plugin, name + ': Android plugin source');
+  if (plugin) {
+    const gradle = extract(archive, 'package/android/build.gradle').toString('utf8');
+    assert.match(gradle, /\bio\.github\.actionanand\.ar:dropbox-sync:1\.6\.1['"]/u);
+    assert.match(gradle, /\bminSdk\s+26\b/u);
+    assert(members.has('package/android/consumer-rules.pro'), name + ': Android consumer rules');
+  }
+  const modules = [...members].filter(member => member.startsWith('package/fesm2022/') && member.endsWith('.mjs'));
+  assert(modules.length, name + ': missing ES modules');
+  if (pkg !== 'backup-core') {
+    assert(modules.some(member => extract(archive, member).toString('utf8').includes('ɵɵngDeclare')),
+      name + ': expected Angular partial declarations');
+  }
   const bytes = readFileSync(archive);
   hashes.push(`${createHash('sha256').update(bytes).digest('hex')}  ${basename(archive)}`);
   candidates.push({ name, pkg, sourceReadme, sri: `sha512-${createHash('sha512').update(bytes).digest('base64')}` });

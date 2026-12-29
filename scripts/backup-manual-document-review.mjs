@@ -259,6 +259,7 @@ try {
     await expectSuccess('commitManual');
     console.log('Manual native prompt verified success, dismissal, cancellation, revocation and duplicate submission');
     await expectSuccess('availability', true);
+    await expectSuccess('rejectUnverifiedDropboxProof');
     await prompt('Dropbox');
     await finger(2);
     assert.equal(await evaluate('window.biometricResult'), null, 'Unenrolled finger completed the Dropbox prompt');

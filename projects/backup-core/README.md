@@ -155,6 +155,14 @@ export const notesAdapter: BackupDataAdapter = {
 
 For a combined consumer, import `BackupDataAdapter` from `@ng-ar/backup-ui` instead, so the app needs only that direct suite dependency. Standalone manual consumers can import the type from `@ng-ar/manual-backup`; Dropbox consumers can use its `DropboxDataAdapter` alias. Do not expose merge unless your schema defines deterministic merge semantics.
 
+## Migrate from 22.3.2
+
+The 22.3.3 release keeps the existing codec and adapter contracts. Upgrade the
+engine or Backup UI package that owns this transitive dependency. Independent
+apps that import this package directly can pin `@ng-ar/backup-core@22.3.3`.
+Schema validation, business rules, authorization and transactional restore
+belong to the consuming application's adapter.
+
 ## Migrate from 22.3.1
 
 Keep existing imports and adapter contracts. Choose the restore requirement

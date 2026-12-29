@@ -281,6 +281,15 @@ before calling the host adapter. If the policy tightens during an asynchronous
 read or cloud check, a review prepared under the permissive policy is rejected.
 Reopen the backup to obtain a review under the current policy.
 
+## Migrate from 22.3.2
+
+Install 22.3.3 and run `npx cap sync android`. Keep Maven Central 1.6.1 and
+the existing host reset policy. The reset review now follows native operation
+completion as well as biometric preference changes. A busy check is temporary.
+The observation ends when the review closes or the verified session changes.
+Authentication still requires the native prompt and an exact reviewed listing
+with explicit destructive consent at confirmation.
+
 ## Migrate from 22.3.1
 
 Upgrade the Android host to Maven 1.6.1 and resynchronize Capacitor with

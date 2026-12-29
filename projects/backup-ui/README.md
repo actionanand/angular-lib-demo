@@ -359,6 +359,15 @@ Use the application's existing native authorization coordinator and biometric pr
 
 For the shared dataset transaction, the application owns consistent snapshots, schema and capacity checks, revision checks, receipt integrity and authorized atomic replacement/merge. Native workers can operate without a WebView, so protect the same backing store. Browser/legacy byte transport is limited to 64 MiB each; opt-in native files default to 256 MiB each and permit configuration up to 1 GiB. Adapters that materialize a Blob need their own memory budget.
 
+## Migrate from 22.3.2
+
+Upgrade the direct suite dependency to `@ng-ar/backup-ui@22.3.3` and run
+`npx cap sync android` if applicable. Keep the registered host, data adapter
+and matching Maven 1.6.1 configuration. Manual Backup and Dropbox describe a
+busy biometric check as temporary and update only the current dialog or
+review. Disabled and unavailable controls stay disabled. Encrypted-only
+restore remains opt-in and independent of compression and password protection.
+
 ## Migrate from 22.3.1
 
 Use 22.3.3 as the single direct Backup Suite dependency and keep existing

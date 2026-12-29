@@ -301,6 +301,15 @@ For protected hosts, set `initialHostAccess: false` and open it only after the
 independent native authorization boundary approves access.
 
 
+## Migrate from 22.3.2
+
+Install 22.3.3 and run `npx cap sync android`. Keep Maven Central 1.6.1 and
+your existing namespace and adapter. When a native credential operation is
+in progress, an open settings dialog shows that biometric verification is
+temporarily busy. The service refreshes after the operation settles and clears
+the observation when the dialog closes or authorization changes. A disabled
+preference or unavailable Android authenticator still disables the action.
+
 ## Migrate from 22.3.1
 
 Upgrade the matching suite packages, synchronize Capacitor and retain the

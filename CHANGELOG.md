@@ -1,5 +1,15 @@
 # Changelog
 
+## Backup & Restore suite 22.3.3
+
+- Refresh Manual Backup biometric eligibility when native credential work settles and discard stale responses after the observation or host authorization changes.
+- Update Dropbox biometric eligibility on native operation changes, scoped to the current reset review and session.
+- Keep all four suite packages aligned at 22.3.3 and both Android bridges on Maven Central 1.6.1. Preserve the 22.3.2 opt-in encrypted-only restore policy.
+
+## Backup & Restore suite 22.3.2
+
+- Add optional authenticated-only restore and Manual Backup filename extension filtering with Maven Central 1.6.1. Preserve permissive restore by default.
+
 ## Backup & Restore suite 22.3.1
 
 - Coordinate the four package versions and exact intra-suite dependencies at 22.3.1. Preserve the existing runtime API, zoneless compatibility, wire formats and Maven 1.6.0 Android dependency.

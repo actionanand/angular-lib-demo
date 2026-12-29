@@ -67,6 +67,19 @@ export function installBiometricFixture(app, sync) {
       if (await remoteFiles() !== count || sync.androidControls().resetPending) throw Error('Authentication initiated a cloud reset');
     },
     cancelDropbox() { dropboxRequest?.abort(); return true; },
+    async rejectUnverifiedDropboxProof() {
+      const files = await remote.action({ action: 'list' });
+      try {
+        await sync.androidAction('confirmReset', { ticket: review.ticket, consent: true,
+          biometricProof: crypto.randomUUID(), password: dropboxNext, confirmation: dropboxNext });
+        throw Error('Dropbox accepted an unverified biometric proof');
+      } catch (error) { if (error.code !== 'conflict') throw error; }
+      const after = await remote.action({ action: 'list' });
+      if (sync.androidControls().resetPending || JSON.stringify(files) !== JSON.stringify(after)) {
+        throw Error('Rejecting an unverified proof changed the reset state or listing');
+      }
+      return true;
+    },
     async commitDropbox(consent) {
       const result = await sync.androidAction('confirmReset', { ticket: review.ticket, biometricProof: proof,
         password: dropboxNext, confirmation: dropboxNext, consent });

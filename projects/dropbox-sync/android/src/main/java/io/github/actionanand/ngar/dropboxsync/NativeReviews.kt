@@ -292,15 +292,16 @@ internal class NativeReviews {
                 var last = status
                 combine(policy.enabled, sync.state, sync.operationState, sync.passwordResetPending) { enabled, _, _, _ -> enabled }
                     .collect { enabled ->
-                    if (stillCurrent()) {
-                        if (!enabled) proofs.remove(namespace)?.grant?.close()
-                        val updated = if (sync.passwordResetPending.value) "HIDDEN" else sync.biometricResetAvailability(activity, policy).name
-                        if (updated != last) {
-                            last = updated
-                            publish(observation, updated)
+                        if (stillCurrent()) {
+                            if (!enabled) proofs.remove(namespace)?.grant?.close()
+                            val updated = if (sync.passwordResetPending.value) BiometricResetAvailability.HIDDEN
+                                else sync.biometricResetAvailability(activity, policy)
+                            if (updated.name != last) {
+                                last = updated.name
+                                publish(observation, last)
+                            }
                         }
                     }
-                }
             }
             observers[namespace] = Observer(review.id, observation, job)
             return call.resolve(JSObject().put("status", status))

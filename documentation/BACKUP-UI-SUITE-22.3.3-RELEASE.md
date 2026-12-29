@@ -1,0 +1,69 @@
+# Backup UI Suite 22.3.3 release candidate
+
+## Review in WSL2
+
+From the repository root, use the pinned Linux Node version. For an existing
+local feature branch, use `git switch fix/backup-suite-22-3-3` and fast-forward
+it with `git merge --ff-only origin/fix/backup-suite-22-3-3`.
+
+```sh
+git fetch origin main fix/backup-suite-22-3-3
+git switch --track origin/fix/backup-suite-22-3-3
+git status --short --branch
+git diff --check origin/main...HEAD
+node -p process.platform
+npm ci
+npx playwright install chromium
+npm run validate
+npm audit --omit=dev
+npm run pack:libs -- backup-core dropbox-sync manual-backup backup-ui
+(cd dist && sha256sum -c ../documentation/BACKUP-UI-SUITE-22.3.3-SHA256SUMS)
+node scripts/verify-backup-readmes.mjs dist
+npm run test:backup-packed -- dist
+```
+
+The release job compares the root `package/README.md` byte for byte with the
+source, checks package metadata and native assets, and checks the committed
+SHA-256 manifest. Independently rebuild the tarballs and compare hashes before
+review. The combined consumer installs all four archives through one direct
+suite dependency.
+
+## Proposed publication after explicit approval
+
+Use direct publication of the reviewed tarballs. Check the configured account,
+the archive hashes and HTTP 404 for all four exact versions before the first
+publish. If any command fails, stop and reconcile the registry state before
+continuing. The order is Backup Core, Dropbox Sync, Manual Backup and Backup UI.
+
+```sh
+(
+  set -eu
+  registry=https://registry.npmjs.org
+  release_dir=dist/backup-suite-22.3.3/packages
+  npm whoami --registry="$registry"
+  (cd "$release_dir" && sha256sum -c SHA256SUMS)
+  for package in backup-core dropbox-sync manual-backup backup-ui; do
+    code=$(curl -sS -o /dev/null -w '%{http_code}' "$registry/@ng-ar%2f$package/22.3.3")
+    test "$code" = 404
+  done
+  for package in backup-core dropbox-sync manual-backup backup-ui; do
+    npm publish "$release_dir/ng-ar-$package-22.3.3.tgz" --access public --tag angular-22 --registry="$registry"
+  done
+  for package in backup-core dropbox-sync manual-backup backup-ui; do
+    npm dist-tag add "@ng-ar/$package@22.3.3" latest --registry="$registry"
+  done
+)
+```
+
+After publication, compare the public tarball bytes and integrity with the
+committed manifest. Verify the full npm package metadata and inspect the four
+npm website README tabs separately. `npm view` version metadata alone cannot
+confirm README rendering. If the exact archive contains the README and the
+registry metadata or website omits it, preserve the evidence and contact
+[npm Support](https://www.npmjs.com/support). See the
+[22.3.1 release audit](BACKUP-UI-SUITE-22.3.1-RELEASE.md) for the earlier
+staged-publishing issue.
+
+```sh
+node scripts/verify-backup-readmes.mjs dist/backup-suite-22.3.3/packages --registry
+```
