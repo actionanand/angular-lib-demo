@@ -44,16 +44,20 @@ metadata. Verify the website, the full packument and the archive independently.
 ## Proposed publication after approval
 
 Check version availability and authenticate with an authorized release
-account. Publish the four reviewed tarballs in dependency order.
+account. Publish the four reviewed tarballs in dependency order. The shell
+exits at the first failed check or publish, leaving later packages unpublished.
 
 ```sh
-registry=https://registry.npmjs.org/
-release_dir=/path/to/reviewed/archives
-npm whoami --registry="$registry"
-(cd "$release_dir" && sha256sum -c SHA256SUMS)
-for pkg in backup-core dropbox-sync manual-backup backup-ui; do
-  npm publish "$release_dir/ng-ar-$pkg-22.3.2.tgz" --access public --tag latest --registry="$registry"
-done
+(
+  set -eu
+  registry=https://registry.npmjs.org/
+  release_dir=/path/to/reviewed/archives
+  npm whoami --registry="$registry"
+  (cd "$release_dir" && sha256sum -c SHA256SUMS)
+  for pkg in backup-core dropbox-sync manual-backup backup-ui; do
+    npm publish "$release_dir/ng-ar-$pkg-22.3.2.tgz" --access public --tag latest --registry="$registry"
+  done
+)
 ```
 
 Use direct approved publication to preserve the packed files. Stop if a

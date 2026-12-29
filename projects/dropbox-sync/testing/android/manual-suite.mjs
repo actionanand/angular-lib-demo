@@ -59,6 +59,20 @@ export async function exerciseManualSuite(app) {
     const biometric = await bridge.biometricAvailability({ namespace,
       authorization: (await bridge.bindAuthorization({ namespace })).authorization });
     if (biometric.status !== 'DISABLED') throw Error('Disabled manual biometric preference was not honored');
+    const filenameOptions = { namespace, authorization: (await bridge.bindAuthorization({ namespace })).authorization,
+      maximumBytes: 8192, maxDecodedBackupBytes: 8192, filename: 'synthetic.cnbak', restoreExtensions: ['ards'] };
+    const rejectFilename = async prepare => {
+      try { await prepare(); }
+      catch (error) { if (error.code === 'CONFIGURATION') return; throw error; }
+      throw Error('Native preparation accepted a filename excluded by its restore allowlist');
+    };
+    await rejectFilename(() => bridge.prepare({ ...filenameOptions, bytes: btoa('notes') }));
+    const stagedNameProbe = await bridge.beginFile({ ...filenameOptions, restore: false, size: 5 });
+    try {
+      await bridge.appendFile({ ...filenameOptions, id: stagedNameProbe.id, requestId: 'manual-name-probe',
+        offset: 0, bytes: btoa('notes') });
+      await rejectFilename(() => bridge.prepareFile({ ...filenameOptions, id: stagedNameProbe.id, requestId: 'manual-name-probe' }));
+    } finally { await bridge.release({ ...filenameOptions, id: stagedNameProbe.id }); }
     const prepared = await service.prepare();
     const { bytes } = await fixture.preparedBytes({ id: prepared.id });
     const stored = new File([Uint8Array.from(atob(bytes), char => char.charCodeAt(0))], 'manual-fixture.ards');

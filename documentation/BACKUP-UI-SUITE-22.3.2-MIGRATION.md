@@ -50,8 +50,13 @@ native generation and set Angular host access to false. The example's
 For manual-only UI, omit `dropbox`. For custom Dropbox or manual UI use the
 engine README's provider and render an explicit preview before confirmation.
 
-`restoreExtensions` controls selection hints and validates filename metadata.
-An allowed filename still has to pass content validation. A native Dropbox
+`restoreExtensions` controls selection hints and validates filename metadata
+on preparation, picker saves and import. A default output uses `ards` when
+it is allowed and the first configured extension otherwise. Choose a matching
+extension or custom filename if you override the default. An allowed filename
+still has to pass content validation. If the host tightens restore policy
+during an asynchronous preview or apply, the engine requires current
+authenticated-review provenance before giving data to the host adapter. A native Dropbox
 policy mismatch or stale bridge reports `configuration`. Plaintext in a
 strict restore reports `invalid-backup`. Unsupported versions and failed
 password or integrity checks use the existing typed errors.

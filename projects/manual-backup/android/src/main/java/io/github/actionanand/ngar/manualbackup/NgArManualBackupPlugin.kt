@@ -76,7 +76,7 @@ class NgArManualBackupPlugin : Plugin() {
     private data class Authorization(val namespace: String, val generation: String, val native: BackupAuthorization?,
         val requireEncryptedRestore: Boolean)
     private data class Prepared(val namespace: String, val authorization: String, val filename: String,
-        val file: File? = null, val handle: PreparedManualBackup? = null,
+        val restoreExtensions: Set<String>?, val file: File? = null, val handle: PreparedManualBackup? = null,
         var shareCopy: File? = null, var sharing: Boolean = false) {
         val size: Long get() = handle?.sizeBytes ?: requireNotNull(file).length()
         fun <T> withInput(read: (InputStream) -> T): T = if (handle == null) {
@@ -281,9 +281,8 @@ class NgArManualBackupPlugin : Plugin() {
     fun prepare(call: PluginCall) = guarded(call) { namespace ->
         requirePrivateBridge()
         val authorization = authorizeRequest(call, namespace)
-        val filename = call.getString("filename") ?: fail("CONFLICT")
-        if (filename.length !in 1..180 || filename.any { it == '/' || it == '\\' || it.isISOControl() } ||
-            filename.all { it == '.' }) fail("CONFLICT")
+        val extensions = restoreExtensions(call)
+        val filename = backupFilename(call, extensions)
         val input = readBridgeBytes(call, "maxDecodedBackupBytes")
         val encoded = try {
             authorizeRequest(call, namespace)
@@ -303,7 +302,7 @@ class NgArManualBackupPlugin : Plugin() {
                 File(owner, filename).also { it.writeBytes(encoded) }
             }
             authorizeRequest(call, namespace)
-            prepared[id] = Prepared(namespace, authorization, filename, file)
+            prepared[id] = Prepared(namespace, authorization, filename, extensions, file)
             staging = null
             call.resolve(JSObject().put("id", id).put("size", file.length()))
         } finally {
@@ -378,16 +377,15 @@ class NgArManualBackupPlugin : Plugin() {
     fun prepareFile(call: PluginCall) = guarded(call) { namespace ->
         requirePrivateBridge()
         val token = authorizeRequest(call, namespace)
-        val filename = call.getString("filename")?.takeIf {
-            it.length in 1..180 && it.none { char -> char == '/' || char == '\\' || char.isISOControl() } && it.any { char -> char != '.' }
-        } ?: fail("CONFLICT")
+        val extensions = restoreExtensions(call)
+        val filename = backupFilename(call, extensions)
         val id = UUID.randomUUID().toString()
         useSource(call, namespace) { source ->
             if (source.selected) fail("CONFLICT")
             val handle = manager(call, namespace, true).encodeFile(source.staged.verifiedSource(), source.owner.native).value()
             retainFile(call, namespace, handle) {
                 if (sources[call.getString("id")] !== source) fail("CANCELLED")
-                prepared[id] = Prepared(namespace, token, filename, handle = handle)
+                prepared[id] = Prepared(namespace, token, filename, extensions, handle = handle)
                 call.resolve(JSObject().put("id", id).put("size", handle.sizeBytes))
             }
         }
@@ -557,6 +555,17 @@ class NgArManualBackupPlugin : Plugin() {
         return extensions.toSet()
     }
 
+    private fun backupFilename(call: PluginCall, extensions: Set<String>?): String {
+        val name = call.getString("filename") ?: fail("CONFIGURATION")
+        if (!isSafeManualBackupFilename(name) ||
+            (extensions != null && !isAllowedRestoreFilename(name, extensions))) fail("CONFIGURATION")
+        return name
+    }
+
+    private fun documentDisplayName(uri: android.net.Uri): String? =
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+
     private fun validateRestoreName(call: PluginCall, name: String?) {
         val extensions = restoreExtensions(call) ?: return
         if (!isAllowedRestoreFilename(name, extensions)) fail("INVALID_FILENAME")
@@ -567,10 +576,7 @@ class NgArManualBackupPlugin : Plugin() {
         guardedDocument(request) { namespace ->
             if (result.resultCode != Activity.RESULT_OK) return@guardedDocument call.resolve(JSObject())
             val uri = result.data?.data ?: fail("STORAGE")
-            val displayName = withContext(Dispatchers.IO) {
-                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
-            }
+            val displayName = withContext(Dispatchers.IO) { documentDisplayName(uri) }
             if (!request.lifecycle.canDeliver) return@guardedDocument
             authorizeRequest(call, namespace)
             validateRestoreName(call, displayName)
@@ -621,6 +627,12 @@ class NgArManualBackupPlugin : Plugin() {
             setSaveStage(request, "selected")
             val entry = preparedFile(call, namespace)
             try {
+                entry.restoreExtensions?.let { extensions ->
+                    val name = withContext(Dispatchers.IO) { documentDisplayName(uri) }
+                    if (!request.lifecycle.canDeliver) return@guardedDocument
+                    authorizeRequest(call, namespace)
+                    if (!isAllowedRestoreFilename(name, extensions)) fail("INVALID_FILENAME")
+                }
                 val committed = withContext(NonCancellable + Dispatchers.IO) {
                     if (!request.lifecycle.canDeliver) return@withContext false
                     entry.withInput { input ->

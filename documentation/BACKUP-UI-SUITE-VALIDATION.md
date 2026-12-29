@@ -29,6 +29,46 @@ coordinates use the submodule group. The Android integration verifies the
 actual Maven Central classpath artifacts. See the
 [Maven integration guide](BACKUP-UI-MAVEN-161-INTEGRATION.md) for binary hashes.
 
+## Targeted 22.3.2 hardening
+
+The follow-up starts from `ff802320dd214ffbc4be960d2952438f25c443de` and
+retains all four npm versions and the Central Maven 1.6.1 pins. In the original
+implementation, controlled delays in the local snapshot or remote account
+read let both engines use permissive data after strict policy was enabled.
+The four browser race cases failed before the fix. They now reject before
+`preview` or `applyRestore` and leave no review available for apply.
+
+The added cases also cover a Dropbox review dismissed during remote
+validation, policy changes during delayed native authorization or bridge
+privacy verification, default filename selection, incompatible overrides,
+and an incompatible browser save-picker rename. The Android fixture exercises
+rejection in both byte-array and file-backed native preparation. The
+DocumentsUI test supplies the same allowlist during preparation and selection.
+
+All 13 production library builds, the demo build and 194 Chromium tests in
+28 files passed locally. The production npm audit reported zero vulnerabilities.
+The six manual document lifecycle checks and the separate staging and
+workspace process-death checks passed. A stubbed npm command confirmed that
+the proposed release script preserves the dependency order and stops after a
+failed Dropbox publish without invoking the remaining package commands.
+
+Two independent archive builds matched the refreshed
+[SHA-256 manifest](BACKUP-UI-SUITE-22.3.2-SHA256SUMS). The archive check compared
+each root README with its source and verified the exports, Android sources,
+licenses and package metadata. Backup Core was byte-identical to the
+previous candidate.
+
+The exact archives passed the packed Angular 22.0.0 zoneless and 22.3.3
+Zone.js consumer runs, each with 11 axe scans and zero violations. The debug
+and R8 APKs resolved the verified Central Maven 1.6.1 binaries for both
+Capacitor bridges. API 35 passed both restore and WorkManager fixture variants
+and the real DocumentsUI save, extension-filtered selection, cancellation,
+read-back and staging cleanup. Its native file-backed benchmarks passed at
+64, 129 and 192 MiB in both compression modes. The 8 MiB legacy probe and the
+two packed WebView receipt smoke cases also passed. API 26 passed both headless
+variants. The cached API 26 image uses Chromium 69, so the existing WebView
+baseline check skipped it.
+
 ## Historical npm README investigation
 
 The integrity-checked public tarballs contain a substantial root README for

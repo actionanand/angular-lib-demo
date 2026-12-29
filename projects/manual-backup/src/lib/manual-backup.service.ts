@@ -97,6 +97,7 @@ interface NativeManualPlugin {
 
 interface FileSaveWindow extends Window {
   showSaveFilePicker?(options: { suggestedName: string }): Promise<{
+    readonly name: string;
     createWritable(): Promise<{ write(file: Blob): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>;
   }>;
 }
@@ -159,9 +160,10 @@ export class ManualBackupService {
   private readonly decodedLimit = this.limit(this.config.maxDecodedBackupBytes);
   private readonly nativeStoredLimit = this.fileLimit(this.config.nativeFiles?.maximumBytes);
   private readonly nativeDecodedLimit = this.fileLimit(this.config.nativeFiles?.maxDecodedBackupBytes);
-  private readonly extension = (this.config.extension ?? 'ards').replace(/^\./, '');
-  private readonly prefix = this.config.prefix ?? 'Backup';
   private readonly restoreExtensions = normalizeRestoreExtensions(this.config.restoreExtensions);
+  private readonly extension = (this.config.extension ??
+    (this.restoreExtensions?.includes('ards') ? 'ards' : this.restoreExtensions?.[0] ?? 'ards')).replace(/^\./, '');
+  private readonly prefix = this.config.prefix ?? 'Backup';
   readonly restoreFileAccept = this.restoreExtensions?.map(extension => '.' + extension).join(',') ?? '';
   private credential?: string;
   private preparation = 0;
@@ -381,16 +383,16 @@ export class ManualBackupService {
       if (this.platform === 'web' && this.passwordProtection && !this.credential) {
         throw new DropboxSyncError('password-required');
       }
+      const now = new Date();
+      const timestamp = now.toISOString().replace(/[:.]/g, '-');
+      const filename = this.config.filename?.(now) ?? `${this.prefix}-${timestamp}.${this.extension}`;
+      if (!isSafeBackupFilename(filename) || !this.allowsRestoreFilename(filename)) {
+        throw new DropboxSyncError('configuration');
+      }
       const snapshot = await this.config.adapter.snapshot(signal);
       signal.throwIfAborted();
       const fileBacked = !!access && !!this.config.nativeFiles;
       if (snapshot.bytes.size > (fileBacked ? this.nativeDecodedLimit : this.decodedLimit)) throw new DropboxSyncError('too-large');
-      const now = new Date();
-      const timestamp = now.toISOString().replace(/[:.]/g, '-');
-      const filename = this.config.filename?.(now) ?? `${this.prefix}-${timestamp}.${this.extension}`;
-      if (!filename || filename.length > 180 || /[\x00-\x1f\x7f/\\]/u.test(filename) || /^\.+$/.test(filename)) {
-        throw new DropboxSyncError('configuration');
-      }
       let id: string;
       let size: number;
       if (access) {
@@ -482,6 +484,7 @@ export class ManualBackupService {
           const handle = await browser.showSaveFilePicker({ suggestedName: file.name });
           this.assertAccess(generation);
           this.requirePrepared(id);
+          this.checkRestoreFilename(handle.name);
           const output = await handle.createWritable();
           try {
             this.assertAccess(generation);
@@ -586,6 +589,12 @@ export class ManualBackupService {
         }
         const requireEncrypted = this.config.requireEncryptedRestore === true || access?.requireEncryptedRestore === true;
         if (access && requireEncrypted && access.requireEncryptedRestore !== true) throw new DropboxSyncError('configuration');
+        const assertCurrentPreview = () => {
+          signal.throwIfAborted();
+          this.assertAccess(generation);
+          if (selection !== this.selectionGeneration) throw new DropboxSyncError('cancelled');
+          this.assertRestorePolicy(requireEncrypted);
+        };
         const ext = file.name.split('.').pop()?.toLowerCase();
         const legacy = !requireEncrypted && (this.config.legacyExtensions ?? [])
           .some(value => value.replace(/^\./, '').toLowerCase() === ext);
@@ -617,13 +626,12 @@ export class ManualBackupService {
         }
         if (!payload) throw new DropboxSyncError('invalid-backup');
         if (payload.size > (fileBacked ? this.nativeDecodedLimit : this.decodedLimit)) throw new DropboxSyncError('too-large');
-        signal.throwIfAborted();
+        assertCurrentPreview();
         const snapshot = await this.config.adapter.snapshot(signal);
+        assertCurrentPreview();
         const result = await this.config.adapter.preview(payload, signal);
         if (access) await this.nativeCall(() => native.verifyAuthorization(access));
-        this.assertAccess(generation);
-        signal.throwIfAborted();
-        if (selection !== this.selectionGeneration) throw new DropboxSyncError('cancelled');
+        assertCurrentPreview();
         const id = crypto.randomUUID();
         this.#reviewed = { id, bytes: payload, revision: snapshot.revision, generation, encryptedRestoreVerified: requireEncrypted };
         const review = { ...result, id, filename: file.name };
@@ -675,6 +683,7 @@ export class ManualBackupService {
         throw new DropboxSyncError('local-changed');
       }
       this.dismissRestore();
+      this.assertRestorePolicy(ticket.encryptedRestoreVerified);
       this.operationState.update(operation => operation ? { ...operation, canCancel: false } : null);
       let outcome: 'restored' | 'failed' = 'failed';
       try {
@@ -766,17 +775,22 @@ export class ManualBackupService {
     return new ManualBackupStorageError('storage');
   }
 
+  private assertRestorePolicy(encryptedRestoreVerified: boolean): void {
+    if (this.config.requireEncryptedRestore === true && !encryptedRestoreVerified) {
+      throw new DropboxSyncError('invalid-backup');
+    }
+  }
+
   private checkRestoreFilename(name: string | undefined): void {
-    if (!this.restoreExtensions) return;
-    if (!name || name.length > 180 || name.trim() !== name ||
-        /[\/\\\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(name)) {
-      throw new DropboxSyncError('invalid-backup');
-    }
+    if (!this.allowsRestoreFilename(name)) throw new DropboxSyncError('invalid-backup');
+  }
+
+  private allowsRestoreFilename(name: string | undefined): boolean {
+    if (!this.restoreExtensions) return true;
+    if (!name || !isSafeBackupFilename(name) || name.trim() !== name) return false;
     const dot = name.indexOf('.');
-    if (dot <= 0 || !name.slice(0, dot).trim() ||
-        !this.restoreExtensions.includes(name.slice(dot + 1).toLowerCase())) {
-      throw new DropboxSyncError('invalid-backup');
-    }
+    return dot > 0 && !!name.slice(0, dot).trim() &&
+      this.restoreExtensions.includes(name.slice(dot + 1).toLowerCase());
   }
 
   private nativeOptions(access: NativeAccess): NativeConfiguration {
@@ -857,6 +871,11 @@ export class ManualBackupService {
       }
     }
   }
+}
+
+function isSafeBackupFilename(name: string): boolean {
+  return !!name && name.length <= 180 &&
+    !/[\/\\\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(name) && !/^\.+$/.test(name);
 }
 
 function normalizeRestoreExtensions(extensions: readonly string[] | undefined): readonly string[] | undefined {

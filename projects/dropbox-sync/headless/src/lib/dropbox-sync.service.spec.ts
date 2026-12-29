@@ -5,6 +5,12 @@ import { DropboxSyncService, foregroundSlot, provideDropboxSync, provideNativeDr
 import { MockDropboxTransport } from './mock-transport';
 import { dropboxContentHash, encodeBackup } from './protocol';
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(complete => { resolve = complete; });
+  return { promise, resolve };
+}
+
 function setup(remote = new MockDropboxTransport(), protectedBackups = false, memoryJournal = false,
   compression: () => boolean | undefined = () => undefined, strict = () => false) {
   let revision = 1;
@@ -76,6 +82,61 @@ it('rejects plaintext at strict preview and apply boundaries and restores authen
   await service.restore('replace');
   expect(value()).toBe('historical fixture');
   expect(apply).toHaveBeenCalledTimes(1);
+});
+
+it('rejects a permissive preview when policy tightens during the local snapshot', async () => {
+  let strict = false;
+  const { service, remote, adapter } = setup(undefined, false, false, () => undefined, () => strict);
+  const signal = new AbortController().signal;
+  await service.connect();
+  const file = await remote.create('/test/Test.ards', new Blob(['plain fixture']), signal);
+  const preview = vi.spyOn(adapter, 'preview');
+  const snapshot = await adapter.snapshot(signal);
+  const started = deferred<void>();
+  const release = deferred<typeof snapshot>();
+  vi.spyOn(adapter, 'snapshot').mockImplementationOnce(() => {
+    started.resolve();
+    return release.promise;
+  });
+
+  const pending = service.previewRestore(file);
+  await started.promise;
+  strict = true;
+  release.resolve(snapshot);
+
+  await expect(pending).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(preview).not.toHaveBeenCalled();
+  expect(service.restoreReview()).toBeNull();
+});
+
+it.each([
+  { name: 'policy tightens', code: 'invalid-backup' },
+  { name: 'the review is dismissed', code: 'cancelled' },
+])('rejects a pending restore when $name during remote apply validation', async ({ code }) => {
+  let strict = false;
+  const { service, remote, adapter } = setup(undefined, false, false, () => undefined, () => strict);
+  const signal = new AbortController().signal;
+  await service.connect();
+  const file = await remote.create('/test/Test.ards', new Blob(['plain fixture']), signal);
+  await service.previewRestore(file);
+  const apply = vi.spyOn(adapter, 'applyRestore');
+  const account = await remote.account(signal);
+  const started = deferred<void>();
+  const release = deferred<typeof account>();
+  vi.spyOn(remote, 'account').mockImplementationOnce(() => {
+    started.resolve();
+    return release.promise;
+  });
+
+  const pending = service.restore('replace');
+  await started.promise;
+  if (code === 'invalid-backup') strict = true;
+  else service.dismissRestore();
+  release.resolve(account);
+
+  await expect(pending).rejects.toMatchObject({ code });
+  expect(apply).not.toHaveBeenCalled();
+  expect(service.restoreReview()).toBeNull();
 });
 
 it('writes compressed backups by default and preserves explicit opt-out without a duplicate sync', async () => {

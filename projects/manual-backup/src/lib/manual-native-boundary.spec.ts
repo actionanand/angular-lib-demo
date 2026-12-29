@@ -22,15 +22,18 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function setup(nativeFiles?: ManualBackupConfig['nativeFiles'], requireEncryptedRestore = false) {
+function setup(nativeFiles?: ManualBackupConfig['nativeFiles'], strict: boolean | (() => boolean) = false) {
   vi.clearAllMocks();
   bridge.bindAuthorization.mockResolvedValue({ authorization: 'native-a' });
   const snapshot = vi.fn(async () => ({ bytes: new Blob(['notes']), revision: '1', fingerprint: 'notes' }));
   const preview = vi.fn(async (_bytes: Blob) => ({ summary: 'Notes' }));
-  TestBed.configureTestingModule({ providers: provideManualBackup({ namespace: 'notes', appName: 'Notes', nativeFiles, requireEncryptedRestore, adapter: {
-    snapshot, preview, async applyRestore() {},
-  } }) });
-  return { manual: TestBed.inject(ManualBackupService), snapshot, preview };
+  const applyRestore = vi.fn(async () => undefined);
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    namespace: 'notes', appName: 'Notes', nativeFiles,
+    get requireEncryptedRestore() { return typeof strict === 'function' ? strict() : strict; },
+    adapter: { snapshot, preview, applyRestore },
+  }) });
+  return { manual: TestBed.inject(ManualBackupService), snapshot, preview, applyRestore };
 }
 
 it('fails closed when the native bridge cannot attest to the strict policy', async () => {
@@ -42,6 +45,34 @@ it('fails closed when the native bridge cannot attest to the strict policy', asy
   expect(bridge.decodeFile).not.toHaveBeenCalled();
   expect(snapshot).not.toHaveBeenCalled();
   expect(preview).not.toHaveBeenCalled();
+});
+
+it('rejects a permissive native review when policy tightens during final authorization verification', async () => {
+  let strict = false;
+  const { manual, applyRestore } = setup({}, () => strict);
+  await manual.whenAuthorizationReady();
+  bridge.pick.mockResolvedValue({ id: 'selection', filename: 'notes.ards', size: 5 });
+  bridge.decodeFile.mockResolvedValue({ id: 'decoded', size: 5 });
+  bridge.readFileChunk.mockResolvedValue({ bytes: btoa('notes') });
+  bridge.verifyAuthorization.mockResolvedValue(undefined);
+  const selection = await manual.pickNativeBackup();
+  if (!selection) throw new Error('Missing selection');
+  const review = await manual.preview(selection);
+  const started = deferred<void>();
+  const verified = deferred<void>();
+  bridge.verifyAuthorization.mockImplementationOnce(() => {
+    started.resolve();
+    return verified.promise;
+  });
+
+  const pending = manual.restore(review.id, 'replace', true);
+  await started.promise;
+  strict = true;
+  verified.resolve();
+
+  await expect(pending).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(applyRestore).not.toHaveBeenCalled();
+  expect(manual.review()).toBeNull();
 });
 
 it('keeps the submitting biometric proof alive when a duplicate reset is rejected', async () => {

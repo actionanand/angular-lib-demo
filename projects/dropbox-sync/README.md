@@ -276,6 +276,11 @@ The manual panel also accepts `--ng-ar-ds-hover` and `--ng-ar-ds-contrast` as fa
 
 Native iOS is unsupported. A native-only provider rejects unsupported runtimes before starting browser OAuth.
 
+A browser restore verifies the current policy and the exact review immediately
+before calling the host adapter. If the policy tightens during an asynchronous
+read or cloud check, a review prepared under the permissive policy is rejected.
+Reopen the backup to obtain a review under the current policy.
+
 ## Migrate from 22.3.1
 
 Upgrade the Android host to Maven 1.6.1 and resynchronize Capacitor with

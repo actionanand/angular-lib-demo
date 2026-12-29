@@ -3,6 +3,12 @@ import { BACKUP_DATASET_GATE, BackupDataAdapter, DropboxSyncError, encodeBackup,
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ManualBackupService, provideManualBackup } from './manual-backup.service';
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(complete => { resolve = complete; });
+  return { promise, resolve };
+}
+
 const originalPassword = 'River stone and pine';
 const newPassword = 'A distinct meadow phrase';
 let current: string;
@@ -72,6 +78,117 @@ it('rejects a permissive review if the browser policy becomes strict before appl
   strict = true;
   await expect(manual.restore(review.id, 'replace', true)).rejects.toMatchObject({ code: 'invalid-backup' });
   expect(apply).not.toHaveBeenCalled();
+});
+
+it('rejects a permissive preview when policy tightens during the local snapshot', async () => {
+  let strict = false;
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Strict fixture', namespace: 'notes', adapter, get requireEncryptedRestore() { return strict; },
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  const preview = vi.spyOn(adapter, 'preview');
+  const snapshot = await adapter.snapshot(new AbortController().signal);
+  const started = deferred<void>();
+  const release = deferred<typeof snapshot>();
+  vi.mocked(adapter.snapshot).mockImplementationOnce(() => {
+    started.resolve();
+    return release.promise;
+  });
+
+  const pending = manual.preview(new File(['plain fixture'], 'archive.ards'));
+  await started.promise;
+  strict = true;
+  release.resolve(snapshot);
+
+  await expect(pending).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(preview).not.toHaveBeenCalled();
+  expect(manual.review()).toBeNull();
+});
+
+it('rejects a permissive review when policy tightens during the final snapshot', async () => {
+  let strict = false;
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Strict fixture', namespace: 'notes', adapter, get requireEncryptedRestore() { return strict; },
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  const review = await manual.preview(new File(['plain fixture'], 'archive.ards'));
+  const apply = vi.spyOn(adapter, 'applyRestore');
+  const snapshot = await adapter.snapshot(new AbortController().signal);
+  const started = deferred<void>();
+  const release = deferred<typeof snapshot>();
+  vi.mocked(adapter.snapshot).mockImplementationOnce(() => {
+    started.resolve();
+    return release.promise;
+  });
+
+  const pending = manual.restore(review.id, 'replace', true);
+  await started.promise;
+  strict = true;
+  release.resolve(snapshot);
+
+  await expect(pending).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(apply).not.toHaveBeenCalled();
+  expect(manual.review()).toBeNull();
+});
+
+it('generates a restorable name using the first allowed extension when extension is omitted', async () => {
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Note backups', namespace: 'notes', adapter, passwordProtection: false, restoreExtensions: ['.BKCN', 'notes'],
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  const prepared = await manual.prepare();
+  expect(prepared.filename).toMatch(/^Backup-[^.]+\.bkcn$/);
+});
+
+it('retains the default extension when the allowlist includes it', async () => {
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Note backups', namespace: 'notes', adapter, passwordProtection: false, restoreExtensions: ['bkcn', 'ARDS'],
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  await expect(manual.prepare()).resolves.toMatchObject({ filename: expect.stringMatching(/\.ards$/) });
+});
+
+it.each([
+  { extension: 'ards' },
+  { filename: () => 'notes.cnbak' },
+  { filename: () => 'notes.bkcn.exe' },
+  { filename: () => '../notes.bkcn' },
+  { filename: () => ' notes.bkcn' },
+  { filename: () => 'notes\u202e.bkcn' },
+])('rejects filename settings that would produce a disallowed backup %#', async naming => {
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Note backups', namespace: 'notes', adapter, passwordProtection: false, restoreExtensions: ['bkcn'], ...naming,
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  await expect(manual.prepare()).rejects.toMatchObject({ code: 'configuration' });
+  expect(adapter.snapshot).not.toHaveBeenCalled();
+  expect(manual.prepared()).toBeNull();
+});
+
+it('writes to an allowed picker filename and rejects a disallowed rename before opening a stream', async () => {
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Note backups', namespace: 'notes', adapter, passwordProtection: false,
+    filename: () => 'notes.BKCN', restoreExtensions: ['bkcn'],
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  const prepared = await manual.prepare();
+  const createWritable = vi.fn(async () => ({
+    write: vi.fn(async (_file: File) => undefined), close: vi.fn(async () => undefined),
+  }));
+  const select = vi.fn().mockResolvedValueOnce({ name: 'renamed.cnbak', createWritable })
+    .mockResolvedValueOnce({ name: 'renamed.BKCN', createWritable });
+  const picker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
+  Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: select });
+  try {
+    await expect(manual.save(prepared.id)).rejects.toMatchObject({ code: 'invalid-backup' });
+    expect(createWritable).not.toHaveBeenCalled();
+    await expect(manual.save(prepared.id)).resolves.toBe('saved');
+    expect(createWritable).toHaveBeenCalledTimes(1);
+    expect(select).toHaveBeenLastCalledWith({ suggestedName: 'notes.BKCN' });
+  } finally {
+    if (picker) Object.defineProperty(window, 'showSaveFilePicker', picker);
+    else Reflect.deleteProperty(window, 'showSaveFilePicker');
+  }
 });
 
 it('uses one prepared file for repeated offline saves and reuses the session password', async () => {

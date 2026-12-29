@@ -40,11 +40,12 @@ beforeEach(() => {
   configureNativeFixture();
 });
 
-function configureNativeFixture() {
+function configureNativeFixture(strict = () => false) {
   TestBed.configureTestingModule({ providers: provideDropboxSync({
     appName: 'Native events', namespace: 'fixture', directory: '/test', prefix: 'Test',
     showAndroidRetentionSettings: true,
     passwordProtection: true,
+    get requireEncryptedRestore() { return strict(); },
     adapter: {
       async snapshot() { throw new Error('unused'); },
       async preview() { throw new Error('unused'); },
@@ -124,6 +125,30 @@ it('does not cancel a preview when reconnect already adopted the generation in a
   await expect(preview).resolves.toBeUndefined();
   expect(sync.restoreReview()?.summary).toBe('Restore after reconnect');
   expect(bridge.state).toHaveBeenCalledTimes(1);
+});
+
+it('stops a permissive native preview if policy tightens during bridge privacy verification', async () => {
+  let strict = false;
+  configureNativeFixture(() => strict);
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.refresh();
+  const started = deferred();
+  const release = deferred();
+  bridge.bridgePrivacy.mockImplementationOnce(async () => {
+    started.resolve();
+    await release.promise;
+    return { private: true };
+  });
+
+  const pending = sync.previewRestore(backup, 'fixture phrase');
+  await started.promise;
+  strict = true;
+  release.resolve();
+
+  await expect(pending).rejects.toMatchObject({ code: 'configuration' });
+  expect(bridge.command).not.toHaveBeenCalled();
+  expect(sync.restoreReview()).toBeNull();
 });
 
 it.each(['create', 'rotate', 'confirmReset', 'unlockHead'] as const)('stops %s at delayed privacy verification', async action => {

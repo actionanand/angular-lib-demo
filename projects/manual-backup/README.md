@@ -51,14 +51,14 @@ Use `notesAdapter` from the [host adapter example](https://github.com/actionanan
 | `namespace` | string | Yes | — | 1–64 letters, digits, underscores or hyphens | Stable dataset and credential scope |
 | `adapter` | `BackupDataAdapter` | Yes | — | Host adapter | Snapshot, validation and revision-guarded restore |
 | `prefix` | string | No | `Backup` | Letters, digits, underscores, hyphens | Filename prefix |
-| `extension` | string | No | `ards` | 1–16 letters/digits; optional leading dot is removed | Filename extension |
-| `filename` | `(date: Date) => string` | No | Prefix + ISO UTC timestamp (colons/dots replaced by hyphens) + extension | Nonempty, at most 180 characters; no slashes, control characters or dot-only filename | Override output naming |
+| `extension` | string | No | `ards` when allowed, otherwise first `restoreExtensions` entry | 1–16 letters/digits; optional leading dot is removed | Filename extension |
+| `filename` | `(date: Date) => string` | No | Prefix + ISO UTC timestamp (colons/dots replaced by hyphens) + extension | Nonempty, at most 180 characters, with no slashes, control or bidi formatting characters, or dot-only filename | Override output naming within the restore allowlist |
 | `passwordProtection`, `compressionEnabled` | boolean | No | `true`, `true` | `true`, `false` | Control future writes |
 | `passwordPolicy` | `BackupPasswordPolicy` | No | 12–1024 characters and weak-term checking | Length and optional character rules | Set password requirements |
 | `maximumBytes`, `maxDecodedBackupBytes` | positive integer | No | 64 MiB each | 1 byte through 64 MiB | Bound stored and decoded bytes in the browser and legacy Android transport |
 | `nativeFiles` | `{ maximumBytes?: number; maxDecodedBackupBytes?: number }` | No | Omitted | 256 MiB each when enabled, configurable through 1 GiB | Enable the Android file API with separate stored and decoded limits |
 | `requireEncryptedRestore` | boolean | No | `false` | Require authenticated ARDS v1–v3 | Browser, Android byte-array and Android file-backed restore |
-| `restoreExtensions` | readonly string[] | No | All filenames | Nonempty list of 1–16 alphanumeric extension names, case-insensitive, with an optional leading dot | Picker hint and independent filename check |
+| `restoreExtensions` | readonly string[] | No | All filenames | Nonempty list of 1–16 alphanumeric extension names, case-insensitive, with an optional leading dot | Picker hint and validation of generated, save-picker and restore filenames |
 | `legacyExtensions` | readonly string[] | No | Omitted | Case-insensitive extension names, optional leading dot | Recognize host legacy files |
 | `legacyDecode` | `(file: File, password: string \| undefined, signal: AbortSignal) => Promise<Blob \| undefined>` | No | Omitted | Return decoded payload or undefined to fall back to built-in decoder | Validate host legacy formats |
 | `saveEnabled`, `shareEnabled` | boolean | No | `true`, `true` | `true`, `false` | Enable supported save and share actions |
@@ -82,6 +82,18 @@ The optional extension list expects a name up to 180 characters with one
 dot and a listed extension. The browser exposes an input hint. Android
 offers MIME filtering where the provider supports it and validates the
 reported display name before staging. The engine checks content separately.
+
+With an allowlist, the default filename keeps the normal ARDS extension if
+the list accepts it. Otherwise it uses the first entry. An explicit extension
+or custom filename must produce an allowed name. Preparation rejects a
+mismatch before taking a snapshot. If a platform save picker returns an
+incompatible filename, the library rejects the save before writing backup
+data. Browser and Android use the same filename rules.
+
+If the restore policy tightens while data is being decoded, compared or
+approved, the library checks authenticated review provenance again just before
+calling the host preview or restore transaction. Open the file again to obtain
+a review under the current policy.
 
 ## Password policy
 

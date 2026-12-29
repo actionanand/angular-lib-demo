@@ -189,7 +189,10 @@ from `@ng-ar/dropbox-sync/headless`. See the
 Set `manual.requireEncryptedRestore` and `dropbox.requireEncryptedRestore`
 separately. Each defaults to `false` and is forwarded to its engine. Write
 protection and compression still control new backups independently.
-`manual.restoreExtensions` optionally filters filenames before decoding.
+`manual.restoreExtensions` optionally filters filenames before decoding and
+applies to generated and selected save filenames. When no explicit extension
+is configured, the default filename uses `ards` if it is allowed or the
+first allowed extension otherwise. Supply a matching name when overriding it.
 On Android, match the Angular Dropbox option in the registered Maven host.
 
 ## Common consumption patterns

@@ -360,7 +360,8 @@ try {
     const native = (method, options) => window.Capacitor.nativePromise('NgArManualBackup', method, options);
     const { authorization } = await native('bindAuthorization', { namespace });
     window.callManualTest = (method, options) => native(method, { namespace, authorization,
-      maximumBytes: 65536, maxDecodedBackupBytes: 65536, passwordProtection: false, compressionEnabled: false, ...options });
+      maximumBytes: 65536, maxDecodedBackupBytes: 65536, passwordProtection: false, compressionEnabled: false,
+      restoreExtensions: ['ards'], ...options });
     const contents = ${JSON.stringify(expected)};
     const source = await callManualTest('beginFile', { size: contents.length, restore: false });
     try {
