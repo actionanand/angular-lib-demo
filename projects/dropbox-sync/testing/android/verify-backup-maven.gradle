@@ -6,10 +6,10 @@ import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 tasks.register('verifyBackupMaven') {
     doLast {
         def mavenGroup = 'io.github.actionanand.ar'
-        def version = '1.6.0'
+        def version = '1.6.1'
         def expected = [
-            'dropbox-sync': 'edb770bb83f07617e7502425f8af413305f4991a925af27ba3c1d0cebb17f2f7',
-            'sync-core': '88d2884670f718c32980ff3548ab1a590a9eeb073ab549aabbb649f93612b67d',
+            'dropbox-sync': 'b26ea6ee9bef1bab1365c61ee3ea7ca4890815110318932117e1d2c1f200e653',
+            'sync-core': 'a36ec2e91659f847270d6f2e58f6fe31724fd9f8962dfc7cc2874d8860f13fa2',
             'sync-crypto': '3911dc784fb2b48b9fbc58464b11777eb2cb653b1d3cb7341afc357322065860'
         ]
         def targets = [

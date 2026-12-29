@@ -147,6 +147,7 @@ export class ManualBackupPanel {
       this.retireBrowserPicker();
       const input = this.host.ownerDocument.createElement('input');
       input.type = 'file';
+      input.accept = this.manual.restoreFileAccept;
       input.hidden = true;
       this.browserPicker = { input, owner: this.owner, generation: this.manual.accessGeneration() };
       input.onchange = () => this.select(input);

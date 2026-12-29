@@ -17,9 +17,9 @@ The libraries target Angular 22 from 22.0.0. The demo uses Angular 22’s defaul
 
 Thirteen libraries are maintained under the [`@ng-ar` npm scope](https://www.npmjs.com/org/ng-ar): four Backup UI Suite packages and nine UI/utility packages. Each has its own README with installation, dependencies and usage examples.
 
-### Backup UI Suite (22.3.1)
+### Backup UI Suite (22.3.2 candidate)
 
-All four packages are aligned at 22.3.1 for the documentation-only patch; the previous 22.3.0 archives remain published and verified. The Angular libraries support zoneless Angular 22; the Android bridges use AR Dropbox Sync 1.6.0 from Maven Central. The browser demos do not require Dropbox credentials.
+The four 22.3.2 candidates add opt-in authenticated-only restores. The Angular libraries support zoneless and Zone.js hosts. Both Capacitor Android bridges use published AR Dropbox Sync 1.6.1.
 
 | Package | Documentation | Purpose |
 | --- | --- | --- |
@@ -31,10 +31,10 @@ All four packages are aligned at 22.3.1 for the documentation-only patch; the pr
 For a combined consumer with its required Angular, Capacitor and Lucide peers already installed:
 
 ```sh
-npm install @ng-ar/backup-ui@22.3.1
+npm install @ng-ar/backup-ui@22.3.2
 ```
 
-The three engine packages are resolved transitively at the same version. See the [Backup UI README](projects/backup-ui/README.md) for peer versions, standalone imports and native plugin configuration, and the [Maven 1.6.0 integration guide](documentation/BACKUP-UI-MAVEN-160-INTEGRATION.md) for host authorization and file-backed adapters.
+The three engine packages are resolved transitively at the same version. See the [Backup UI README](projects/backup-ui/README.md) for peer versions, standalone imports and native plugin configuration, and the [Maven 1.6.1 integration guide](documentation/BACKUP-UI-MAVEN-161-INTEGRATION.md) for host authorization and file-backed adapters.
 
 **Live demos:** [Backup & Restore](https://actionanand.github.io/angular-lib-demo/backup-restore) · [Dropbox Sync](https://actionanand.github.io/angular-lib-demo/dropbox-sync)
 
@@ -142,7 +142,7 @@ node scripts/verify-backup-readmes.mjs dist --registry
 
 The packed-backup-suite CI job also checks all four exact README files and
 provides the `backup-suite-release-packages` artifact, containing the matching
-tarballs and SHA256SUMS. See the [22.3.1 release guide](documentation/BACKUP-UI-SUITE-22.3.1-RELEASE.md)
+tarballs and SHA256SUMS. See the [22.3.2 release guide](documentation/BACKUP-UI-SUITE-22.3.2-RELEASE.md)
 for publication and public README verification.
 
 Check all four npm Readme tabs after publication. If the archive is correct but the registry or npm website is missing its README, report the metadata/indexing discrepancy to [npm Support](https://www.npmjs.com/support). Do not unpublish an otherwise valid version or attempt to overwrite its immutable archive. Prefer a normal direct publish for a future coordinated patch when the account's publishing policy permits it; verify the public metadata and rendered page before marking the release complete.

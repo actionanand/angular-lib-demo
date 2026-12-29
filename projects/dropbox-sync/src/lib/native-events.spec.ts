@@ -1,24 +1,26 @@
 /// <reference types="node" />
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { Capacitor } from '@capacitor/core';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DropboxSyncService, provideDropboxSync } from '@ng-ar/dropbox-sync/headless';
 import { DropboxSyncPanel } from './settings-panel';
 
-const bridge = vi.hoisted(() => ({
+const bridge = {
   state: vi.fn(), cachedState: vi.fn(), command: vi.fn(), password: vi.fn(), bridgePrivacy: vi.fn(),
   addListener: vi.fn(), remove: vi.fn(), connect: vi.fn(), cancel: vi.fn(),
   disconnect: vi.fn(), schedule: vi.fn(),
   backup: vi.fn(), cancelReview: vi.fn(),
   operationAction: vi.fn(), notifications: vi.fn(),
   events: new Map<string, (event: unknown) => void>(),
-}));
-vi.mock('@capacitor/core', () => ({
-  registerPlugin: () => bridge,
-  Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true },
-}));
+};
+
+afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android');
+  vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
+  vi.spyOn(Capacitor, 'registerPlugin').mockReturnValue(bridge);
   bridge.events.clear();
   bridge.addListener.mockImplementation(async (name: string, listener: (event: unknown) => void) => {
     bridge.events.set(name, listener);

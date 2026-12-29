@@ -1,4 +1,4 @@
-import { PluginListenerHandle, registerPlugin } from '@capacitor/core';
+import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { BackupEntry, DropboxAccount, DropboxOperationState, DropboxSyncConfig, DropboxSyncError, SyncSchedule, SyncSnapshot } from './contracts';
 import { dropboxContentHash } from './protocol';
 import { NativeBackupOutcome, NativeBiometricAvailability, NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
@@ -62,6 +62,7 @@ interface AndroidDropboxPlugin {
     action: 'consumeRestore' }): Promise<NativeResults['restore'] | undefined>;
   notifications(options: { namespace: string; action: 'status' | 'request' | 'settings' }): Promise<NativeNotificationStatus>;
   bridgePrivacy(): Promise<{ private: boolean }>;
+  restorePolicy(options: { namespace: string; configuration: object }): Promise<{ requireEncryptedRestore: boolean }>;
   connect(options: { namespace: string }): Promise<void>;
   state(options: { namespace: string }): Promise<NativeState>;
   cachedState(options: { namespace: string; sessionId: string }): Promise<NativeState>;
@@ -77,16 +78,20 @@ interface AndroidDropboxPlugin {
     confirmation?: string; next?: string }): Promise<void>;
 }
 
-const plugin = registerPlugin<AndroidDropboxPlugin>('NgArDropboxSync');
+let plugin: AndroidDropboxPlugin | undefined;
 
 export class NativeDropboxSession {
   private readonly options: { namespace: string; configuration: object };
+  readonly requireEncryptedRestore: boolean;
 
-  constructor(config: DropboxSyncConfig) {
+  constructor(config: DropboxSyncConfig, private readonly bridge: AndroidDropboxPlugin =
+    plugin ??= Capacitor.registerPlugin<AndroidDropboxPlugin>('NgArDropboxSync')) {
+    this.requireEncryptedRestore = config.requireEncryptedRestore === true;
     this.options = { namespace: config.namespace, configuration: {
       appKey: config.appKey ?? '', enabled: config.enabled !== false, directory: config.directory,
       prefix: config.prefix, extension: config.extension ?? 'ards', maximumBytes: config.maximumBytes ?? null,
       passwordProtection: config.passwordProtection ?? false,
+      requireEncryptedRestore: this.requireEncryptedRestore,
       compressionEnabled: config.compressionEnabled ?? true,
       maxDecodedBackupBytes: config.maxDecodedBackupBytes ?? null,
       retentionCount: config.retentionCount ?? null,
@@ -94,47 +99,53 @@ export class NativeDropboxSession {
     } };
   }
 
+  async verifyRestorePolicy(): Promise<void> {
+    if (!this.requireEncryptedRestore) return;
+    const state = await this.call(() => this.bridge.restorePolicy(this.options));
+    if (state?.requireEncryptedRestore !== true) throw new DropboxSyncError('configuration');
+  }
+
   onAuthorization(listener: (error?: DropboxSyncError, sessionId?: string) => void): Promise<PluginListenerHandle> {
-    return plugin.addListener('authorization', event => {
+    return this.bridge.addListener('authorization', event => {
       if (event.namespace === this.options.namespace) listener(event.code ? this.translate(event.code) : undefined, event.sessionId);
     });
   }
 
   onProgress(listener: (sessionId: string, progress: TransferProgress | null) => void): Promise<PluginListenerHandle> {
-    return plugin.addListener('transferProgress', event => {
+    return this.bridge.addListener('transferProgress', event => {
       if (event.namespace === this.options.namespace) listener(event.sessionId, event.progress);
     });
   }
 
   onState(listener: (sessionId: string | null, state: NativeState) => void): Promise<PluginListenerHandle> {
-    return plugin.addListener('syncState', event => {
+    return this.bridge.addListener('syncState', event => {
       if (event.namespace === this.options.namespace) listener(event.sessionId, event.state);
     });
   }
 
   onOperation(listener: (event: NativeOperationEvent) => void): Promise<PluginListenerHandle> {
-    return plugin.addListener('operationState', event => {
+    return this.bridge.addListener('operationState', event => {
       if (event.namespace === this.options.namespace) listener(event);
     });
   }
 
   onBiometric(sessionId: string, listener: (status: NativeBiometricAvailability) => void): Promise<PluginListenerHandle> {
-    return plugin.addListener('dropboxBiometricAvailability', event => {
+    return this.bridge.addListener('dropboxBiometricAvailability', event => {
       if (event.namespace === this.options.namespace && event.sessionId === sessionId) listener(event.status);
     });
   }
 
   async operationAction(action: 'cancel' | 'minimize', sessionId: string, operationId: string,
     minimized?: boolean): Promise<boolean> {
-    return (await this.call(() => plugin.operationAction({ ...this.options, action, sessionId, operationId, minimized }))).accepted;
+    return (await this.call(() => this.bridge.operationAction({ ...this.options, action, sessionId, operationId, minimized }))).accepted;
   }
 
   consumeRestore(sessionId: string, operationId: string): Promise<NativeResults['restore'] | undefined> {
-    return this.call(() => plugin.operationAction({ ...this.options, action: 'consumeRestore', sessionId, operationId }));
+    return this.call(() => this.bridge.operationAction({ ...this.options, action: 'consumeRestore', sessionId, operationId }));
   }
 
   notifications(action: 'status' | 'request' | 'settings'): Promise<NativeNotificationStatus> {
-    return this.call(() => plugin.notifications({ ...this.options, action }));
+    return this.call(() => this.bridge.notifications({ ...this.options, action }));
   }
 
   async command<A extends keyof NativeRequests>(action: A, request: NativeRequests[A], sessionId: string,
@@ -145,31 +156,31 @@ export class NativeDropboxSession {
     }
     signal?.throwIfAborted();
     return this.dispatch(signal, submitted,
-      () => plugin.command<A>({ ...request, ...this.options, action, sessionId }));
+      () => this.bridge.command<A>({ ...request, ...this.options, action, sessionId }));
   }
 
   connect(signal: AbortSignal): Promise<void> {
-    return this.dispatch(signal, undefined, () => plugin.connect(this.options));
+    return this.dispatch(signal, undefined, () => this.bridge.connect(this.options));
   }
 
   state(): Promise<NativeState> {
-    return this.call(() => plugin.state(this.options));
+    return this.call(() => this.bridge.state(this.options));
   }
 
   cachedState(sessionId: string): Promise<NativeState> {
-    return this.call(() => plugin.cachedState({ ...this.options, sessionId }));
+    return this.call(() => this.bridge.cachedState({ ...this.options, sessionId }));
   }
 
   disconnect(sessionId: string | undefined, signal: AbortSignal, submitted: () => void): Promise<void> {
-    return this.dispatch(signal, submitted, () => plugin.disconnect({ ...this.options, sessionId }));
+    return this.dispatch(signal, submitted, () => this.bridge.disconnect({ ...this.options, sessionId }));
   }
 
   backup(force: boolean, sessionId: string, signal: AbortSignal, submitted: () => void): Promise<NativeBackupOutcome> {
-    return this.dispatch(signal, submitted, () => plugin.backup({ ...this.options, sessionId, force }));
+    return this.dispatch(signal, submitted, () => this.bridge.backup({ ...this.options, sessionId, force }));
   }
 
   schedule(schedule: SyncSchedule, sessionId: string | undefined, signal: AbortSignal, submitted: () => void): Promise<void> {
-    return this.dispatch(signal, submitted, () => plugin.schedule({ ...schedule, ...this.options, sessionId }));
+    return this.dispatch(signal, submitted, () => this.bridge.schedule({ ...schedule, ...this.options, sessionId }));
   }
 
   async password(sessionId: string, signal: AbortSignal, submitted: () => void, action: 'create' | 'unlock' | 'rotate',
@@ -177,7 +188,7 @@ export class NativeDropboxSession {
     signal.throwIfAborted();
     await this.requirePrivateBridge();
     return this.dispatch(signal, submitted,
-      () => plugin.password({ ...this.options, sessionId, action, password, confirmation, next }));
+      () => this.bridge.password({ ...this.options, sessionId, action, password, confirmation, next }));
   }
 
   async prepare(snapshot: SyncSnapshot, format: string, signal: AbortSignal, submitted: () => void): Promise<void> {
@@ -187,7 +198,7 @@ export class NativeDropboxSession {
     const bytes = snapshot.bytes;
     const contentHash = await dropboxContentHash(bytes, signal);
     signal.throwIfAborted();
-    const { id } = await this.call(() => plugin.beginSnapshot({
+    const { id } = await this.call(() => this.bridge.beginSnapshot({
       ...this.options, revision: snapshot.revision, format, length: bytes.size, contentHash,
     }));
     try {
@@ -196,17 +207,17 @@ export class NativeDropboxSession {
         signal.throwIfAborted();
         const chunk = new Uint8Array(await bytes.slice(offset, offset + chunkSize).arrayBuffer());
         const encoded = btoa(String.fromCharCode(...chunk));
-        await this.dispatch(signal, undefined, () => plugin.appendSnapshot({ ...this.options, id, offset, chunk: encoded }));
+        await this.dispatch(signal, undefined, () => this.bridge.appendSnapshot({ ...this.options, id, offset, chunk: encoded }));
       }
-      await this.dispatch(signal, submitted, () => plugin.finishSnapshot({ ...this.options, id }));
+      await this.dispatch(signal, submitted, () => this.bridge.finishSnapshot({ ...this.options, id }));
     } catch (error) {
-      await plugin.discardSnapshot({ ...this.options, id }).catch(() => undefined);
+      await this.bridge.discardSnapshot({ ...this.options, id }).catch(() => undefined);
       throw error;
     }
   }
 
   private async requirePrivateBridge(): Promise<void> {
-    const state = await this.call(() => plugin.bridgePrivacy());
+    const state = await this.call(() => this.bridge.bridgePrivacy());
     if (state.private !== true) throw new DropboxSyncError('configuration');
   }
 

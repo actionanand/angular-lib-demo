@@ -12,11 +12,14 @@ export async function exerciseManualSuite(app) {
   const imported = 'Synthetic browser note संस्कृतम्';
   let current = original;
   let revision = 0;
+  let hostReads = 0;
   const adapter = {
     async snapshot() {
+      hostReads++;
       return { bytes: new Blob([current]), revision: String(revision), fingerprint: current };
     },
     async preview(bytes) {
+      hostReads++;
       return { summary: await bytes.text(), canReplace: true, canMerge: false };
     },
     async applyRestore(bytes, mode, expected, signal) {
@@ -28,7 +31,7 @@ export async function exerciseManualSuite(app) {
     },
   };
   const providers = provideManualBackup({ appName: 'Synthetic', namespace: 'manual-fixture',
-    filename: () => 'manual-fixture.ards', adapter });
+    filename: () => 'manual-fixture.ards', requireEncryptedRestore: true, restoreExtensions: ['ards'], adapter });
   const injector = createEnvironmentInjector(providers, app.injector);
   const service = injector.get(ManualBackupService);
   try {
@@ -61,6 +64,16 @@ export async function exerciseManualSuite(app) {
     const stored = new File([Uint8Array.from(atob(bytes), char => char.charCodeAt(0))], 'manual-fixture.ards');
     if (await (await openBackup(stored, 8192, secret)).text() !== original) throw Error('Native-to-browser manual payload');
     const browserBackup = await encodeBackup(new Blob([imported]), 8192, 8192, secret, true);
+    const rejectPlaintext = async manual => {
+      const reads = hostReads;
+      try { await manual.preview(new File(['Synthetic plaintext'], 'plain.ards')); }
+      catch (error) {
+        if (error.code !== 'invalid-backup' || hostReads !== reads) throw error;
+        return;
+      }
+      throw Error('Strict native manual restore exposed plaintext');
+    };
+    await rejectPlaintext(service);
     const review = await service.preview(new File([browserBackup], 'browser.ards'));
     await service.restore(review.id, 'replace', true);
     if (current !== imported) throw Error('Browser-to-native manual transaction');
@@ -68,10 +81,12 @@ export async function exerciseManualSuite(app) {
     const historical = await service.preview(stored, secret);
     await service.restore(historical.id, 'replace', true);
     if (current !== original) throw Error('Native historical manual restore transaction');
-    const files = createEnvironmentInjector(provideManualBackup({ appName: 'Synthetic', namespace, adapter, nativeFiles: {} }), app.injector);
+    const files = createEnvironmentInjector(provideManualBackup({ appName: 'Synthetic', namespace, adapter,
+      nativeFiles: {}, requireEncryptedRestore: true, restoreExtensions: ['ards'] }), app.injector);
     try {
       const manual = files.get(ManualBackupService);
       await manual.whenAuthorizationReady();
+      await rejectPlaintext(manual);
       const output = await manual.prepare();
       if (output.size <= 0) throw Error('Missing verified file-backed output');
       manual.discardPrepared(output.id);

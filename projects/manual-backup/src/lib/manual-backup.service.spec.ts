@@ -26,6 +26,54 @@ beforeEach(() => {
   TestBed.configureTestingModule({ providers: provideManualBackup({ appName: 'Synthetic notes', namespace: 'notes', adapter }) });
 });
 
+it('enforces strict filename and authenticated-content policies without legacy fallback', async () => {
+  const legacyDecode = vi.fn(async () => new Blob(['legacy overwrite']));
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Strict fixture', namespace: 'notes', adapter, restoreExtensions: ['.BKCN'],
+    legacyExtensions: ['bkcn'], legacyDecode, requireEncryptedRestore: true, passwordProtection: false,
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  const preview = vi.spyOn(adapter, 'preview');
+  const plain = new Blob(['verified fixture']);
+  const compressed = await encodeBackup(plain, 8192, 8192, undefined, true);
+  const encrypted = await encodeBackup(plain, 8192, 8192, originalPassword, true);
+  const damaged = new Uint8Array(await encrypted.arrayBuffer());
+  damaged[damaged.length - 1] ^= 1;
+  const unsupported = new Uint8Array(await encrypted.arrayBuffer());
+  unsupported[8] = 99;
+  expect(manual.restoreFileAccept).toBe('.bkcn');
+  for (const [bytes, filename, code, password] of [
+    [encrypted, 'archive.cnbak', 'invalid-backup', undefined],
+    [plain, 'archive.bkcn', 'invalid-backup', undefined],
+    [compressed, 'archive.bkcn', 'invalid-backup', undefined],
+    [encrypted.slice(0, -1), 'archive.bkcn', 'invalid-backup', undefined],
+    [unsupported, 'archive.bkcn', 'unsupported-encryption', undefined],
+    [damaged, 'archive.bkcn', 'wrong-password', originalPassword],
+  ] as const) {
+    await expect(manual.preview(new File([bytes], filename), password)).rejects.toMatchObject({ code });
+  }
+  expect(adapter.snapshot).not.toHaveBeenCalled();
+  expect(preview).not.toHaveBeenCalled();
+  expect(legacyDecode).not.toHaveBeenCalled();
+  await expect(manual.prepare()).resolves.toMatchObject({ encrypted: false });
+  const review = await manual.preview(new File([encrypted], 'archive.BKCN'), originalPassword);
+  await manual.restore(review.id, 'replace', true);
+  expect(current).toBe('verified fixture');
+});
+
+it('rejects a permissive review if the browser policy becomes strict before apply', async () => {
+  let strict = false;
+  TestBed.configureTestingModule({ providers: provideManualBackup({
+    appName: 'Strict fixture', namespace: 'notes', adapter, get requireEncryptedRestore() { return strict; },
+  }) });
+  const manual = TestBed.inject(ManualBackupService);
+  const apply = vi.spyOn(adapter, 'applyRestore');
+  const review = await manual.preview(new File(['plain fixture'], 'archive.ards'));
+  strict = true;
+  await expect(manual.restore(review.id, 'replace', true)).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(apply).not.toHaveBeenCalled();
+});
+
 it('uses one prepared file for repeated offline saves and reuses the session password', async () => {
   const manual = TestBed.inject(ManualBackupService);
   await expect(manual.prepare()).rejects.toMatchObject({ code: 'password-required' });

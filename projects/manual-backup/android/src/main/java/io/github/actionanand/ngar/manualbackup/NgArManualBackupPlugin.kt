@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.webkit.MimeTypeMap
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,7 +73,8 @@ class ManualBackupFileProvider : FileProvider()
 
 @CapacitorPlugin(name = "NgArManualBackup")
 class NgArManualBackupPlugin : Plugin() {
-    private data class Authorization(val namespace: String, val generation: String, val native: BackupAuthorization?)
+    private data class Authorization(val namespace: String, val generation: String, val native: BackupAuthorization?,
+        val requireEncryptedRestore: Boolean)
     private data class Prepared(val namespace: String, val authorization: String, val filename: String,
         val file: File? = null, val handle: PreparedManualBackup? = null,
         var shareCopy: File? = null, var sharing: Boolean = false) {
@@ -124,8 +126,13 @@ class NgArManualBackupPlugin : Plugin() {
         val captured = host?.let { it.manualBackupAuthorization(namespace) ?: fail("PERMISSION") }
         captured?.requireCurrent()
         authorize(namespace, generation)
-        authorizations[id] = Authorization(namespace, generation, captured)
-        call.resolve(JSObject().put("authorization", id))
+        val strictRestore = when (val requested = call.data.opt("requireEncryptedRestore")) {
+            null -> false
+            is Boolean -> requested
+            else -> fail("CONFIGURATION")
+        }
+        authorizations[id] = Authorization(namespace, generation, captured, strictRestore)
+        call.resolve(JSObject().put("authorization", id).put("requireEncryptedRestore", strictRestore))
     }
 
     @PluginMethod
@@ -309,6 +316,7 @@ class NgArManualBackupPlugin : Plugin() {
     fun decode(call: PluginCall) = guarded(call) { namespace ->
         requirePrivateBridge()
         authorizeRequest(call, namespace)
+        validateRestoreName(call, call.getString("filename"))
         val stored = readBridgeBytes(call, "maximumBytes")
         val password = call.getString("password")?.toCharArray()
         val result = try {
@@ -334,6 +342,7 @@ class NgArManualBackupPlugin : Plugin() {
     @PluginMethod
     fun beginFile(call: PluginCall) = guarded(call) { namespace ->
         requirePrivateBridge()
+        if (call.getBoolean("restore") == true) validateRestoreName(call, call.getString("filename"))
         val token = authorizeRequest(call, namespace)
         val owner = captureAuthorization(call, namespace)
         val size = exactNumber(call, "size")
@@ -393,7 +402,9 @@ class NgArManualBackupPlugin : Plugin() {
         try {
             useSource(call, namespace) { source ->
                 if (!source.selected) fail("CONFLICT")
-                val handle = manager(call, namespace, true).decodeFileForRestore(source.staged.verifiedSource(), password, source.owner.native).value()
+                val file = source.staged.verifiedSource()
+                authorizeRequest(call, namespace)
+                val handle = manager(call, namespace, true).decodeFileForRestore(file, password, source.owner.native).value()
                 retainFile(call, namespace, handle) {
                     if (sources[call.getString("id")] !== source) fail("CANCELLED")
                     val id = UUID.randomUUID().toString()
@@ -489,7 +500,7 @@ class NgArManualBackupPlugin : Plugin() {
         }
     }
 
-    private suspend fun stageSelection(request: DocumentRequest, namespace: String, uri: android.net.Uri) {
+    private suspend fun stageSelection(request: DocumentRequest, namespace: String, uri: android.net.Uri, name: String) {
         val call = request.call
         val owner = captureAuthorization(call, namespace)
         val token = authorizeRequest(call, namespace)
@@ -500,7 +511,7 @@ class NgArManualBackupPlugin : Plugin() {
         val file = File.createTempFile("selection-", ".data", directory)
         var retained = false
         try {
-            val (size, name) = withContext(Dispatchers.IO) {
+            val size = withContext(Dispatchers.IO) {
                 val coroutine = currentCoroutineContext()
                 fun check() {
                     coroutine.ensureActive()
@@ -511,11 +522,7 @@ class NgArManualBackupPlugin : Plugin() {
                 val limit = limit(call, "maximumBytes", true)
                 val resolver = context.contentResolver
                 val input = resolver.openInputStream(uri) ?: fail("STORAGE")
-                val size = copyManualSelection(input, file, limit, ::check) { fail("TOO_LARGE") }
-                val name = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                check()
-                size to (name ?: "Backup")
+                copyManualSelection(input, file, limit, ::check) { fail("TOO_LARGE") }
             }
             if (!request.lifecycle.canDeliver) return
             authorizeRequest(call, namespace)
@@ -530,10 +537,29 @@ class NgArManualBackupPlugin : Plugin() {
     @PluginMethod
     fun pick(call: PluginCall) = guarded(call) {
         requirePrivateBridge()
+        val extensions = restoreExtensions(call)
         beginDocumentRequest(call, authorizeRequest(call, it), Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
+            // A custom extension may arrive as any application MIME type.
+            val otherTypes = extensions.orEmpty().mapNotNull(MimeTypeMap.getSingleton()::getMimeTypeFromExtension)
+                .filterNot { mime -> mime.startsWith("application/") }.distinct()
+            type = if (extensions != null && otherTypes.isEmpty()) "application/*" else "*/*"
+            if (otherTypes.isNotEmpty()) {
+                putExtra(Intent.EXTRA_MIME_TYPES, (listOf("application/*") + otherTypes).toTypedArray())
+            }
         }, saving = false)
+    }
+
+    private fun restoreExtensions(call: PluginCall): Set<String>? {
+        val values = call.getArray("restoreExtensions") ?: return null
+        val extensions = (0 until values.length()).map { values.optString(it).lowercase(java.util.Locale.ROOT) }
+        if (extensions.isEmpty() || extensions.any { !it.matches(Regex("[a-z0-9]{1,16}")) }) fail("CONFIGURATION")
+        return extensions.toSet()
+    }
+
+    private fun validateRestoreName(call: PluginCall, name: String?) {
+        val extensions = restoreExtensions(call) ?: return
+        if (!isAllowedRestoreFilename(name, extensions)) fail("INVALID_FILENAME")
     }
 
     private fun picked(request: DocumentRequest, result: ActivityResult) {
@@ -541,8 +567,16 @@ class NgArManualBackupPlugin : Plugin() {
         guardedDocument(request) { namespace ->
             if (result.resultCode != Activity.RESULT_OK) return@guardedDocument call.resolve(JSObject())
             val uri = result.data?.data ?: fail("STORAGE")
+            val displayName = withContext(Dispatchers.IO) {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }
+            if (!request.lifecycle.canDeliver) return@guardedDocument
+            authorizeRequest(call, namespace)
+            validateRestoreName(call, displayName)
+            val name = displayName ?: "Backup"
             if (call.getBoolean("fileBacked") == true) {
-                return@guardedDocument stageSelection(request, namespace, uri)
+                return@guardedDocument stageSelection(request, namespace, uri, name)
             }
             val limit = limit(call, "maximumBytes")
             val response = withContext(Dispatchers.IO) {
@@ -557,10 +591,7 @@ class NgArManualBackupPlugin : Plugin() {
                 val bytes = request.lifecycle.read(input, limit, ::checkRead) { fail("TOO_LARGE") }
                 try {
                     checkRead()
-                    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                    checkRead()
-                    JSObject().put("bytes", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("filename", name ?: "Backup")
+                    JSObject().put("bytes", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("filename", name)
                 } finally { bytes.fill(0) }
             }
             if (!request.lifecycle.canDeliver) return@guardedDocument
@@ -801,7 +832,7 @@ class NgArManualBackupPlugin : Plugin() {
             weakPasswordTerms = policy.optJSONArray("weakTerms")?.let { terms ->
                 (0 until terms.length()).map(terms::getString).toSet()
             }.orEmpty(),
-        ))
+        ).withEncryptedRestoreRequired(captureAuthorization(call, namespace).requireEncryptedRestore))
     }
 
     private fun limit(call: PluginCall, name: String, fileBacked: Boolean = false): Long = call.data.optLong(name, MAX_BYTES)

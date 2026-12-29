@@ -1,5 +1,8 @@
 # Backup and Restore suite
 
+The [synthetic demo routes](../projects/ngx-testing-app/src/app/pages/library-demos/backup-suite-demo.ts)
+include a combined encrypted-restore example at `/backup-restore/encrypted`.
+
 ## Package boundaries
 
 `@ng-ar/backup-core` owns the existing browser wire codec, compression, password
@@ -12,7 +15,7 @@ adapter. The public `DropboxSyncPanel` remains available from this package for
 
 `@ng-ar/manual-backup` owns offline credential state, exact preparation and
 restore tickets, and save and share services. It uses backup-core on web and
-the Maven 1.6.0 manual password manager on Android. Its Android document
+the Maven 1.6.1 manual password manager on Android. Its Android document
 bridge handles manual files and has no cloud scheduler or account handling.
 
 `@ng-ar/backup-ui` composes the public engines. The combined provider passes a
@@ -26,9 +29,35 @@ backup-ui ──► dropbox-sync ──► backup-core
           └─► manual-backup ─► backup-core
 ```
 
+## Choose a consumer configuration
+
+| Use case | Direct suite dependency | Provider or entry point |
+| --- | --- | --- |
+| Ready-made manual-only UI | `ng-ar/backup-ui` | `provideBackup` with `dropbox` omitted |
+| Standalone Dropbox UI | `ng-ar/dropbox-sync` | `provideDropboxSync` and `DropboxSyncPanel` |
+| Combined UI | `ng-ar/backup-ui` | `provideBackup` with both engines |
+| Manual custom UI | `ng-ar/manual-backup` | `provideManualBackup` and `ManualBackupService` |
+| Dropbox custom UI | `ng-ar/dropbox-sync` | `ng-ar/dropbox-sync/headless` |
+| Shared codec and contracts | `ng-ar/backup-core` | Browser codec and shared adapter types |
+
+The package READMEs list non-suite peers separately. Angular panels render
+in the Capacitor WebView. Jetpack Compose is a separate native interface and
+its Maven module is optional for native UI projects. Browser scheduling depends
+on page lifecycle. Android automatic scheduling uses native WorkManager.
+
+## Restore policy
+
+Each enabled engine defaults to permissive restore. Set
+`requireEncryptedRestore` on the engine to require authentication before
+preview and apply. Android compares the registered Dropbox host's policy
+with the provider. The manual bridge fixes the policy at authorization
+binding. Strict mode requires a new preview for reviews prepared under
+permissive policy. Upload verification and approved password-reset recovery
+retain their separate responsibilities.
+
 ## Install and migrate
 
-1. Install `@ng-ar/backup-ui@22.3.1`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively at 22.3.1.
+1. Install `@ng-ar/backup-ui@22.3.2`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively at 22.3.2.
 2. Register `provideBackup({ appName, adapter, namespace })`. Add `dropbox` to enable cloud sync, or set `manual: false` to run cloud-only.
 3. Import `BackupRestorePanel` in a standalone component and render `<ng-ar-backup-restore />`. Pass `language`, `fallbackLanguage`, `themeMode` or translation overrides when the host provides these preferences.
 
@@ -104,7 +133,7 @@ Use Capacitor 8, API 26 or later and a WebView supported by Angular 22. Configur
 `loggingBehavior: 'none'`. If the two bridges are transitive, include their npm
 names alongside the other native plugins in the host's `includePlugins` list
 and run `npx cap sync android`. Both libraries resolve the same Maven artifact,
-`io.github.actionanand.ar:dropbox-sync:1.6.0`. Manual-only apps need no Dropbox app
+`io.github.actionanand.ar:dropbox-sync:1.6.1`. Manual-only apps need no Dropbox app
 key, notification permission or scheduler. For a manual-only host, include
 `@ng-ar/manual-backup` and omit the Dropbox bridge from the native allowlist.
 
@@ -180,7 +209,7 @@ manual reset keeps its existing password rules and consent. Dropbox ties the
 grant to the verified account and exact file review and still requires explicit
 destructive confirmation. The documented password recovery routes remain available.
 
-See the [Maven 1.6.0 integration guide](BACKUP-UI-MAVEN-160-INTEGRATION.md).
+See the [Maven 1.6.1 integration guide](BACKUP-UI-MAVEN-161-INTEGRATION.md).
 Native save reports `waiting`, `selected`, `writing`, then `committed`, `failed`
 or `cancelled`. Cancellation targets the original request and only succeeds
 before write dispatch. A `saved` result follows successful closure of the
@@ -249,8 +278,8 @@ node scripts/backup-ui-browser-review.mjs dist/ngx-testing-app/browser /path/to/
 ```
 
 After independent approval, the publication order is `@ng-ar/backup-core`
-22.3.1, `@ng-ar/manual-backup` 22.3.1 and `@ng-ar/dropbox-sync` 22.3.1 in either
-order, then `@ng-ar/backup-ui` 22.3.1. Use `angular-22` and `latest` as the future
+22.3.2, `@ng-ar/manual-backup` 22.3.2 and `@ng-ar/dropbox-sync` 22.3.2 in either
+order, then `@ng-ar/backup-ui` 22.3.2. Use `angular-22` and `latest` as the future
 distribution tags. Authorized live Dropbox validation in an isolated test
 account and backup directory remains a release gate.
 

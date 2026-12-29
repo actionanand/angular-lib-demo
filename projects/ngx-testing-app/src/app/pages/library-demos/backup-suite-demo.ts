@@ -43,6 +43,7 @@ const DEMO_DATASET = new InjectionToken<ReturnType<typeof syntheticDataset>>('Sy
       <a routerLink="/backup-restore" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}">Combined</a>
       <a routerLink="/backup-restore/manual" routerLinkActive="active">Manual only</a>
       <a routerLink="/backup-restore/dropbox" routerLinkActive="active">Dropbox only</a>
+      <a routerLink="/backup-restore/encrypted" routerLinkActive="active">Encrypted restores</a>
     </nav>
     <div class="preferences">
       <label>Language <select #lang (change)="language.set(lang.value)"><option value="en">English</option>
@@ -88,16 +89,18 @@ export class BackupSuiteDemo {
   }
 }
 
-function demo(path: string, mode: 'combined' | 'manual' | 'dropbox'): Routes[number] {
+function demo(path: string, mode: 'combined' | 'manual' | 'dropbox', requireEncryptedRestore = false): Routes[number] {
   const dataset = syntheticDataset();
   const transport = mode === 'manual' ? undefined : new MockDropboxTransport();
   return { path, component: BackupSuiteDemo, providers: [
     { provide: DEMO_DATASET, useValue: dataset },
     ...provideBackup({ appName: 'Demo notes', adapter: dataset.adapter, prefix: 'notes',
-      manual: mode === 'dropbox' ? false : undefined,
-      dropbox: transport ? { namespace: 'notes-demo', directory: '/notes-demo', prefix: 'notes' } : undefined,
+      manual: mode === 'dropbox' ? false : { requireEncryptedRestore },
+      dropbox: transport ? {
+        namespace: 'notes-demo', directory: '/notes-demo', prefix: 'notes', requireEncryptedRestore,
+      } : undefined,
     }, transport),
   ] };
 }
 
-export const backupSuiteRoutes: Routes = [demo('manual', 'manual'), demo('dropbox', 'dropbox'), demo('', 'combined')];
+export const backupSuiteRoutes: Routes = [demo('manual', 'manual'), demo('dropbox', 'dropbox'), demo('encrypted', 'combined', true), demo('', 'combined')];

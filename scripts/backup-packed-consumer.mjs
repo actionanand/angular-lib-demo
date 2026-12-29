@@ -52,11 +52,47 @@ const registry = createServer((request, response) => {
 await new Promise(resolveListen => registry.listen(0, '127.0.0.1', resolveListen));
 const origin = `http://127.0.0.1:${registry.address().port}`;
 const root = mkdtempSync(join(tmpdir(), 'ng-ar-backup-consumer-'));
-const run = async (command, args) => {
-  const { stdout, stderr } = await promisify(execFile)(command, args, { cwd: root });
+const run = async (command, args, cwd = root) => {
+  const { stdout, stderr } = await promisify(execFile)(command, args, { cwd });
   if (stdout) process.stdout.write(stdout);
   if (stderr) process.stderr.write(stderr);
 };
+
+async function verifyStandalone(name, imports, expectedSuite, plugin) {
+  const consumer = join(root, name);
+  mkdirSync(consumer);
+  copyFileSync(join(root, '.npmrc'), join(consumer, '.npmrc'));
+  writeFileSync(join(consumer, 'package.json'), JSON.stringify({
+    name: 'packed-' + name, private: true, type: 'module',
+    dependencies: {
+      ['@ng-ar/' + name]: version,
+      '@angular/core': angular, '@angular/common': angular, '@angular/compiler': angular,
+      '@capacitor/core': '8.7.1', '@lucide/angular': '1.91.0', rxjs: '7.8.2', tslib: '2.9.1',
+      ...(plugin && process.env.BACKUP_CAPACITOR_SYNC === '1'
+        ? { '@capacitor/cli': '8.7.1', '@capacitor/android': '8.7.1' } : {}),
+    },
+  }));
+  await run(process.execPath, [npm, 'install', '--no-audit', '--no-fund'], consumer);
+  const installed = JSON.parse(readFileSync(join(consumer, 'package-lock.json'), 'utf8')).packages;
+  const actual = Object.entries(installed).filter(([path]) => path.includes('node_modules/@ng-ar/'));
+  assert.deepEqual(actual.map(([path]) => path).sort(), expectedSuite.map(pkg => 'node_modules/@ng-ar/' + pkg).sort());
+  for (const [, manifest] of actual) assert.equal(manifest.version, version);
+  await run(process.execPath, ['--input-type=module', '-e', imports], consumer);
+
+  if (plugin && process.env.BACKUP_CAPACITOR_SYNC === '1') {
+    mkdirSync(join(consumer, 'www'));
+    writeFileSync(join(consumer, 'www/index.html'), '<!doctype html><title>Standalone Android fixture</title>');
+    writeFileSync(join(consumer, 'capacitor.config.json'), JSON.stringify({
+      appId: 'io.ngar.' + name.replaceAll('-', ''), appName: 'Standalone Backup Fixture', webDir: 'www',
+    }));
+    const cli = join(consumer, 'node_modules/@capacitor/cli/bin/capacitor');
+    await run(process.execPath, [cli, 'add', 'android'], consumer);
+    await run(process.execPath, [cli, 'sync', 'android'], consumer);
+    const plugins = JSON.parse(readFileSync(join(consumer, 'android/app/src/main/assets/capacitor.plugins.json'), 'utf8'));
+    assert.deepEqual(plugins.filter(entry => entry.pkg.startsWith('@ng-ar/')).map(entry => entry.pkg), [plugin]);
+  }
+  console.log('Standalone packed ' + name + ' imports and dependency tree passed');
+}
 
 try {
   writeFileSync(join(root, '.npmrc'), `@ng-ar:registry=${origin}\n`);
@@ -90,6 +126,24 @@ try {
     assert.equal(DropboxSyncPanel, originalPanel);
   `;
   await run(process.execPath, ['--input-type=module', '-e', check]);
+  await verifyStandalone('backup-core', [
+    "import '@angular/compiler';", "import assert from 'node:assert/strict';",
+    "import { encodeBackup, openBackup } from '@ng-ar/backup-core';",
+    "assert.equal(typeof encodeBackup, 'function'); assert.equal(typeof openBackup, 'function');",
+  ].join('\n'), ['backup-core']);
+  await verifyStandalone('manual-backup', [
+    "import '@angular/compiler';", "import assert from 'node:assert/strict';",
+    "import { ManualBackupService, provideManualBackup } from '@ng-ar/manual-backup';",
+    "assert(ManualBackupService && provideManualBackup);",
+  ].join('\n'), ['backup-core', 'manual-backup'], '@ng-ar/manual-backup');
+  await verifyStandalone('dropbox-sync', [
+    "import '@angular/compiler';", "import assert from 'node:assert/strict';",
+    "import { DropboxSyncPanel, DropboxSyncService } from '@ng-ar/dropbox-sync';",
+    "import * as headless from '@ng-ar/dropbox-sync/headless';",
+    "assert(DropboxSyncPanel && headless.provideDropboxSync);",
+    "assert.equal(DropboxSyncService, headless.DropboxSyncService);",
+    "assert(!('DropboxSyncPanel' in headless));",
+  ].join('\n'), ['backup-core', 'dropbox-sync'], '@ng-ar/dropbox-sync');
   if (axe && screenshots) {
     copyFileSync(new URL('../projects/ngx-testing-app/src/app/pages/library-demos/backup-suite-demo.ts', import.meta.url),
       join(root, 'backup-suite-demo.ts'));

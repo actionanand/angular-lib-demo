@@ -34,6 +34,17 @@ for (const pkg of suite) {
   assert.equal(sourceManifest.version, version);
   assert(sourceReadme.length > 1000, `${name}: source README is unexpectedly short`);
   const archive = join(directory, `ng-ar-${pkg}-${version}.tgz`);
+  const members = new Set(execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n'));
+  for (const member of ['package/LICENSE', 'package/README.md', 'package/package.json']) {
+    assert(members.has(member), name + ': missing ' + member);
+  }
+  const unwanted = /(?:^|\/)(?:\.env(?:\.[^/]+)?|\.npmrc|[^/]+\.(?:spec\.[jt]s|jks|keystore|pem|p12))$/i;
+  const unwantedDirectory = /(?:^|\/)(?:node_modules|testing|__tests__)(?:\/|$)/i;
+  for (const member of members) {
+    assert(member.startsWith('package/') && !member.split('/').includes('..') && !unwanted.test(member)
+      && !unwantedDirectory.test(member),
+      name + ': unexpected archive member ' + member);
+  }
   const packedReadme = extract(archive, 'package/README.md');
   assert(packedReadme.equals(sourceReadme), `${name}: packed README differs from source`);
   const manifest = JSON.parse(extract(archive, 'package/package.json').toString('utf8'));
@@ -47,10 +58,25 @@ for (const pkg of suite) {
   for (const dependency of pinned) assert.equal(manifest.dependencies[dependency], version);
   assert(!manifest.dependencies?.['zone.js'] && !manifest.peerDependencies?.['zone.js'],
     `${name}: Zone.js must not be a dependency`);
+  const expectedExports = ['.', './package.json', ...(pkg === 'dropbox-sync' ? ['./headless'] : [])];
+  assert.deepEqual(Object.keys(manifest.exports).sort(), expectedExports.sort(), name + ': public export keys');
+  function verifyExport(value) {
+    if (typeof value === 'string') {
+      assert(value.startsWith('./') && members.has('package/' + value.slice(2)), name + ': missing export ' + value);
+      return;
+    }
+    for (const condition of Object.values(value)) verifyExport(condition);
+  }
+  verifyExport(manifest.exports);
+  const plugin = pkg === 'manual-backup' || pkg === 'dropbox-sync';
+  assert.equal(members.has('package/android/build.gradle'), plugin, name + ': Android Gradle script');
+  assert.equal(members.has('package/android/src/main/AndroidManifest.xml'), plugin, name + ': Android manifest');
+  assert.equal([...members].some(member => /^package\/android\/src\/main\/java\/.*Plugin\.kt$/.test(member)),
+    plugin, name + ': Android plugin source');
   const bytes = readFileSync(archive);
   hashes.push(`${createHash('sha256').update(bytes).digest('hex')}  ${basename(archive)}`);
   candidates.push({ name, pkg, sourceReadme, sri: `sha512-${createHash('sha512').update(bytes).digest('base64')}` });
-  console.error(`${name}@${version}: exact README (${sourceReadme.length} bytes), manifest and suite pins verified`);
+  console.error(`${name}@${version}: exact README (${sourceReadme.length} bytes), exports, Android assets and suite pins verified`);
 }
 if (registry) {
   const normalize = text => text.replace(/\r\n/g, '\n');

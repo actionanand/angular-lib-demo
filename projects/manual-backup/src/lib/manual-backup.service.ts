@@ -12,6 +12,10 @@ export interface ManualBackupConfig {
   readonly adapter: BackupDataAdapter;
   readonly prefix?: string;
   readonly extension?: string;
+  /** Restrict restore to the listed filename extensions, case-insensitively. */
+  readonly restoreExtensions?: readonly string[];
+  /** Require authenticated ARDS backups on restore, independent of the write policy. */
+  readonly requireEncryptedRestore?: boolean;
   readonly legacyExtensions?: readonly string[];
   readonly legacyDecode?: (file: File, password: string | undefined, signal: AbortSignal) => Promise<Blob | undefined>;
   readonly filename?: (date: Date) => string;
@@ -39,7 +43,7 @@ export interface PreparedManualBackup {
 export type ManualDelivery = 'saved' | 'download-started' | 'share-opened' | 'cancelled';
 export type ManualSaveStage = 'waiting' | 'selected' | 'writing' | 'committed' | 'failed' | 'cancelled';
 type SaveProgress = { readonly requestId: string; readonly stage: ManualSaveStage };
-type NativeAccess = { namespace: string; authorization: string };
+type NativeAccess = { namespace: string; authorization: string; requireEncryptedRestore?: boolean };
 type NativeFileReference = { id: string; size: number };
 export interface NativeManualSelection {
   readonly name: string;
@@ -58,10 +62,12 @@ interface NativeConfiguration extends NativeAccess {
   compressionEnabled: boolean;
   passwordProtection: boolean;
   passwordPolicy: BackupPasswordPolicy;
+  restoreExtensions?: readonly string[];
 }
 
 interface NativeManualPlugin {
-  bindAuthorization(options: { namespace: string }): Promise<{ authorization: string }>;
+  bindAuthorization(options: { namespace: string; requireEncryptedRestore?: boolean }):
+    Promise<{ authorization: string; requireEncryptedRestore?: boolean }>;
   revokeAuthorization(options: NativeAccess): Promise<void>;
   verifyAuthorization(options: NativeAccess): Promise<void>;
   addListener(event: 'saveProgress', listener: (progress: SaveProgress) => void): Promise<PluginListenerHandle>;
@@ -74,10 +80,10 @@ interface NativeManualPlugin {
   authenticateBiometricReset(options: NativeConfiguration & { requestId: string; title: string; cancel: string }): Promise<{ id: string }>;
   releaseBiometricProof(options: NativeAccess & { id: string }): Promise<void>;
   prepare(options: NativeConfiguration & { bytes: string; filename: string }): Promise<{ id: string; size: number }>;
-  decode(options: NativeConfiguration & { bytes: string; password?: string }): Promise<{ bytes: string }>;
+  decode(options: NativeConfiguration & { bytes: string; password?: string; filename?: string }): Promise<{ bytes: string }>;
   pick(options: NativeConfiguration & { requestId: string; fileBacked?: boolean }):
     Promise<{ bytes?: string; filename?: string; id?: string; size?: number }>;
-  beginFile(options: NativeConfiguration & { size: number; restore: boolean }): Promise<{ id: string }>;
+  beginFile(options: NativeConfiguration & { size: number; restore: boolean; filename?: string }): Promise<{ id: string }>;
   appendFile(options: NativeAccess & { id: string; requestId: string; offset: number; bytes: string }): Promise<void>;
   prepareFile(options: NativeConfiguration & { id: string; requestId: string; filename: string }): Promise<NativeFileReference>;
   decodeFile(options: NativeConfiguration & { id: string; requestId: string; password?: string }): Promise<NativeFileReference>;
@@ -117,7 +123,7 @@ export class ManualBackupService {
   private readonly generation = signal(0);
   private readonly nativeAccess = signal<NativeAccess | null>(null);
   private readonly bindingState = signal(false);
-  private readonly bindingFailure = signal<'failed' | 'denied'>('failed');
+  private readonly bindingFailure = signal<'failed' | 'denied' | 'configuration'>('failed');
   private readonly saveProgressState = signal<SaveProgress | null>(null);
   private readonly transferProgressState = signal<{ bytes: number; total: number } | null>(null);
   readonly transferProgress = this.transferProgressState.asReadonly();
@@ -144,7 +150,7 @@ export class ManualBackupService {
     if (!this.supportsNativeAuthorization()) return 'unsupported';
     if (this.nativeAccess()) return 'ready';
     if (this.bindingState()) return 'checking';
-    return this.bindingFailure();
+    return this.bindingFailure() === 'denied' ? 'denied' : 'failed';
   });
   readonly authorizationReady = computed(() => this.authorizationStatus() === 'ready');
   readonly passwordProtection = this.config.passwordProtection ?? true;
@@ -155,6 +161,8 @@ export class ManualBackupService {
   private readonly nativeDecodedLimit = this.fileLimit(this.config.nativeFiles?.maxDecodedBackupBytes);
   private readonly extension = (this.config.extension ?? 'ards').replace(/^\./, '');
   private readonly prefix = this.config.prefix ?? 'Backup';
+  private readonly restoreExtensions = normalizeRestoreExtensions(this.config.restoreExtensions);
+  readonly restoreFileAccept = this.restoreExtensions?.map(extension => '.' + extension).join(',') ?? '';
   private credential?: string;
   private preparation = 0;
   private preparedGeneration?: number;
@@ -166,7 +174,7 @@ export class ManualBackupService {
   private preparedFile?: File;
   private readonly nativeSelections = new WeakMap<NativeManualSelection, NativeAccess & NativeFileReference>();
   private selectedFile?: { file: File | NativeManualSelection; generation: number };
-  private reviewed?: { id: string; bytes: Blob; revision: string; generation: number };
+  #reviewed?: { id: string; bytes: Blob; revision: string; generation: number; encryptedRestoreVerified: boolean };
 
   constructor() {
     if (!/^[\w-]{1,64}$/.test(this.config.namespace) || !/^[\w-]+$/.test(this.prefix) || !/^[a-z0-9]{1,16}$/i.test(this.extension)) {
@@ -225,7 +233,7 @@ export class ManualBackupService {
     const generation = this.generation();
     await this.binding;
     this.assertAccess(generation);
-    if (!this.authorizationReady()) throw new DropboxSyncError('permission');
+    if (!this.authorizationReady()) this.requireNativeAccess();
   }
 
   /** Explicitly retry a failed binding without changing host access or starting sensitive work. */
@@ -258,12 +266,20 @@ export class ManualBackupService {
       await previous;
       if (!current()) return;
       try {
-        const { authorization } = await this.nativeCall(() => native.bindAuthorization({ namespace }));
-        const access = { namespace, authorization };
-        if (current()) this.nativeAccess.set(access);
-        else await native.revokeAuthorization(access).catch(() => undefined);
+        const requireEncrypted = this.config.requireEncryptedRestore === true;
+        const binding = await this.nativeCall(() => native.bindAuthorization(
+          requireEncrypted ? { namespace, requireEncryptedRestore: true } : { namespace }));
+        const access: NativeAccess = { namespace, authorization: binding.authorization,
+          ...(binding.requireEncryptedRestore === true ? { requireEncryptedRestore: true } : {}) };
+        if (!current() || (this.config.requireEncryptedRestore === true && binding.requireEncryptedRestore !== true)) {
+          await native.revokeAuthorization(access).catch(() => undefined);
+          if (current()) throw new DropboxSyncError('configuration');
+        } else this.nativeAccess.set(access);
       } catch (error) {
-        if (current()) this.bindingFailure.set(error instanceof DropboxSyncError && error.code === 'permission' ? 'denied' : 'failed');
+        if (current()) {
+          const code = error instanceof DropboxSyncError ? error.code : undefined;
+          this.bindingFailure.set(code === 'permission' ? 'denied' : code === 'configuration' ? 'configuration' : 'failed');
+        }
       }
     })().finally(() => {
       if (this.bindingGeneration === generation) {
@@ -520,7 +536,9 @@ export class ManualBackupService {
       const picked = await this.nativeCall(() => native.pick({ ...this.nativeOptions(access), requestId }));
       signal.throwIfAborted();
       this.assertAccess(generation);
-      return picked.bytes === undefined ? undefined : new File([fromBase64(picked.bytes)], picked.filename ?? 'Backup');
+      if (picked.bytes === undefined) return undefined;
+      this.checkRestoreFilename(picked.filename);
+      return new File([fromBase64(picked.bytes)], picked.filename ?? 'Backup');
     });
   }
 
@@ -535,6 +553,7 @@ export class ManualBackupService {
       try {
         signal.throwIfAborted();
         this.assertAccess(generation);
+        this.checkRestoreFilename(result.filename);
         const selection = Object.freeze({ name: result.filename ?? 'Backup', size });
         this.nativeSelections.set(selection, { ...access, id, size });
         return selection;
@@ -560,23 +579,26 @@ export class ManualBackupService {
       const nativeSelection = this.nativeSelections.get(file);
       const fileBacked = !!access && !!this.config.nativeFiles;
       try {
+        this.checkRestoreFilename(file.name);
         if (file.size > (fileBacked ? this.nativeStoredLimit : this.storedLimit)) throw new DropboxSyncError('too-large');
         if (!('slice' in file) && (!nativeSelection || !access || nativeSelection.authorization !== access.authorization)) {
           throw new DropboxSyncError('permission');
         }
-        const snapshot = await this.config.adapter.snapshot(signal);
+        const requireEncrypted = this.config.requireEncryptedRestore === true || access?.requireEncryptedRestore === true;
+        if (access && requireEncrypted && access.requireEncryptedRestore !== true) throw new DropboxSyncError('configuration');
         const ext = file.name.split('.').pop()?.toLowerCase();
-        const legacy = (this.config.legacyExtensions ?? []).some(value => value.replace(/^\./, '').toLowerCase() === ext);
+        const legacy = !requireEncrypted && (this.config.legacyExtensions ?? [])
+          .some(value => value.replace(/^\./, '').toLowerCase() === ext);
         let legacyFile = 'slice' in file ? file : undefined;
         if (!legacyFile && legacy && this.config.legacyDecode && nativeSelection) {
           legacyFile = new File([await this.readNativeFile(nativeSelection, nativeSelection, signal, true)], file.name);
         }
-        const protectedFile = legacyFile ? await isProtectedBackup(legacyFile) : true;
+        const protectedFile = legacyFile && (!access || legacy) ? await isProtectedBackup(legacyFile) : false;
         let payload = !protectedFile && legacy && legacyFile ? await this.config.legacyDecode?.(legacyFile, password, signal) : undefined;
         if (!payload) {
           if (access && fileBacked) {
             const options = this.nativeFileOptions(access);
-            const source = nativeSelection?.id ?? (legacyFile && await this.stageNativeFile(options, requestId, legacyFile, true, signal));
+            const source = nativeSelection?.id ?? (legacyFile && await this.stageNativeFile(options, requestId, legacyFile, true, signal, file.name));
             if (!source) throw new DropboxSyncError('invalid-backup');
             try {
               signal.throwIfAborted();
@@ -587,22 +609,23 @@ export class ManualBackupService {
           } else if (access && legacyFile) {
             const bytes = await toBase64(legacyFile);
             signal.throwIfAborted();
-            const result = await this.nativeCall(() => native.decode({ ...this.nativeOptions(access), bytes, password }));
+            const result = await this.nativeCall(() => native.decode({ ...this.nativeOptions(access), bytes, password, filename: file.name }));
             payload = new Blob([fromBase64(result.bytes)]);
           } else if (legacyFile) {
-            payload = await openBackup(legacyFile, this.storedLimit, password ?? (protectedFile ? this.credential : undefined), false, signal, this.decodedLimit);
+            payload = await openBackup(legacyFile, this.storedLimit, password ?? (protectedFile ? this.credential : undefined), requireEncrypted, signal, this.decodedLimit);
           }
         }
         if (!payload) throw new DropboxSyncError('invalid-backup');
         if (payload.size > (fileBacked ? this.nativeDecodedLimit : this.decodedLimit)) throw new DropboxSyncError('too-large');
         signal.throwIfAborted();
+        const snapshot = await this.config.adapter.snapshot(signal);
         const result = await this.config.adapter.preview(payload, signal);
         if (access) await this.nativeCall(() => native.verifyAuthorization(access));
         this.assertAccess(generation);
         signal.throwIfAborted();
         if (selection !== this.selectionGeneration) throw new DropboxSyncError('cancelled');
         const id = crypto.randomUUID();
-        this.reviewed = { id, bytes: payload, revision: snapshot.revision, generation };
+        this.#reviewed = { id, bytes: payload, revision: snapshot.revision, generation, encryptedRestoreVerified: requireEncrypted };
         const review = { ...result, id, filename: file.name };
         this.reviewState.set(review);
         return review;
@@ -622,27 +645,31 @@ export class ManualBackupService {
   }
 
   dismissRestore(id?: string): void {
-    if (id !== undefined && this.reviewed?.id !== id) return;
+    if (id !== undefined && this.#reviewed?.id !== id) return;
     this.selectionGeneration++;
     if (this.selectedFile) this.releaseNativeSelection(this.selectedFile.file);
     this.selectedFile = undefined;
-    this.reviewed = undefined;
+    this.#reviewed = undefined;
     this.reviewState.set(null);
   }
 
   restore(id: string, mode: 'replace' | 'merge', consent: true): Promise<void> {
     return this.run('restore', async (signal, generation, operationId, access) => {
       const review = this.review();
-      const ticket = this.reviewed;
+      const ticket = this.#reviewed;
       if (consent !== true || (mode !== 'replace' && mode !== 'merge') || !review || ticket?.id !== id || ticket.generation !== generation ||
           (mode === 'replace' ? review.canReplace === false : review.canMerge !== true)) {
         throw new DropboxSyncError('conflict');
+      }
+      if (this.config.requireEncryptedRestore === true && !ticket.encryptedRestoreVerified) {
+        this.dismissRestore();
+        throw new DropboxSyncError('invalid-backup');
       }
       const current = await this.config.adapter.snapshot(signal);
       if (access) await this.nativeCall(() => native.verifyAuthorization(access));
       this.assertAccess(generation);
       signal.throwIfAborted();
-      if (this.reviewed !== ticket) throw new DropboxSyncError('cancelled');
+      if (this.#reviewed !== ticket) throw new DropboxSyncError('cancelled');
       if (current.revision !== ticket.revision) {
         this.dismissRestore();
         throw new DropboxSyncError('local-changed');
@@ -702,7 +729,7 @@ export class ManualBackupService {
 
   private requireNativeAccess(): NativeAccess {
     const access = this.nativeAccess();
-    if (!access) throw new DropboxSyncError('permission');
+    if (!access) throw new DropboxSyncError(this.bindingFailure() === 'configuration' ? 'configuration' : 'permission');
     return access;
   }
 
@@ -739,9 +766,23 @@ export class ManualBackupService {
     return new ManualBackupStorageError('storage');
   }
 
+  private checkRestoreFilename(name: string | undefined): void {
+    if (!this.restoreExtensions) return;
+    if (!name || name.length > 180 || name.trim() !== name ||
+        /[\/\\\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(name)) {
+      throw new DropboxSyncError('invalid-backup');
+    }
+    const dot = name.indexOf('.');
+    if (dot <= 0 || !name.slice(0, dot).trim() ||
+        !this.restoreExtensions.includes(name.slice(dot + 1).toLowerCase())) {
+      throw new DropboxSyncError('invalid-backup');
+    }
+  }
+
   private nativeOptions(access: NativeAccess): NativeConfiguration {
     return { ...access, maximumBytes: this.storedLimit, maxDecodedBackupBytes: this.decodedLimit,
-      compressionEnabled: this.compressionEnabled, passwordProtection: this.passwordProtection, passwordPolicy: this.config.passwordPolicy ?? {} };
+      compressionEnabled: this.compressionEnabled, passwordProtection: this.passwordProtection, passwordPolicy: this.config.passwordPolicy ?? {},
+      ...(this.restoreExtensions ? { restoreExtensions: this.restoreExtensions } : {}) };
   }
 
   private nativeFileOptions(access: NativeAccess): NativeConfiguration {
@@ -753,9 +794,9 @@ export class ManualBackupService {
   }
 
   private async stageNativeFile(options: NativeConfiguration, requestId: string, blob: Blob, restore: boolean,
-    signal: AbortSignal): Promise<string> {
+    signal: AbortSignal, filename?: string): Promise<string> {
     signal.throwIfAborted();
-    const { id } = await this.nativeCall(() => native.beginFile({ ...options, size: blob.size, restore }));
+    const { id } = await this.nativeCall(() => native.beginFile({ ...options, size: blob.size, restore, filename }));
     try {
       if (blob.size) this.transferProgressState.set({ bytes: 0, total: blob.size });
       for (let offset = 0; offset < blob.size; offset += nativeChunkBytes) {
@@ -806,6 +847,8 @@ export class ManualBackupService {
         case 'PASSWORD_POLICY': case 'CONFIRMATION_MISMATCH': throw new DropboxSyncError('password-policy');
         case 'TOO_LARGE': throw new DropboxSyncError('too-large');
         case 'INVALID_BACKUP': throw new DropboxSyncError('invalid-backup');
+        case 'INVALID_FILENAME': throw new DropboxSyncError('invalid-backup');
+        case 'CONFIGURATION': throw new DropboxSyncError('configuration');
         case 'UNSUPPORTED_ENCRYPTION': case 'UNSUPPORTED_FORMAT': throw new DropboxSyncError('unsupported-encryption');
         case 'PERMISSION': case 'RESET_CONFIRMATION_REQUIRED': throw new DropboxSyncError('permission');
         case 'BUSY': throw new DropboxSyncError('busy');
@@ -814,6 +857,18 @@ export class ManualBackupService {
       }
     }
   }
+}
+
+function normalizeRestoreExtensions(extensions: readonly string[] | undefined): readonly string[] | undefined {
+  if (extensions === undefined) return undefined;
+  if (!Array.isArray(extensions) || extensions.some(extension => typeof extension !== 'string')) {
+    throw new DropboxSyncError('configuration');
+  }
+  const normalized = extensions.map(extension => extension.replace(/^\./, '').toLowerCase());
+  if (!normalized.length || normalized.some(extension => !/^[a-z0-9]{1,16}$/.test(extension))) {
+    throw new DropboxSyncError('configuration');
+  }
+  return Array.from(new Set(normalized));
 }
 
 async function toBase64(blob: Blob): Promise<string> {

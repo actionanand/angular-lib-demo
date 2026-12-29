@@ -2,7 +2,7 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-ui/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.1:** Documentation and publication correction; the runtime APIs, backup formats and Android Maven 1.6.0 integration are unchanged from 22.3.0.
+**22.3.2 candidate** contributes opt-in encrypted-only restore while retaining the existing backup formats and default restore behavior.
 
 Standalone Backup & Restore panels for Angular 22 and Capacitor Android. The
 suite combines offline file backup with the existing Dropbox panel. Each part
@@ -11,11 +11,11 @@ can also be used independently.
 ## Installation
 
 ```sh
-npm install @ng-ar/backup-ui@22.3.1 @capacitor/core@^8 @lucide/angular@^1.91.0
+npm install @ng-ar/backup-ui@22.3.2 @capacitor/core@^8 @lucide/angular@^1.91.0
 ```
 
 Angular core and common `^22.0.0` are peers. The Manual Backup, Dropbox Sync and
-Backup Core 22.3.1 packages install transitively. Use the Angular app's normal zoneless or
+Backup Core 22.3.2 packages install transitively. Use the Angular app's normal zoneless or
 Zone.js configuration. Zone.js is not a package dependency and the production demo is zoneless.
 
 | Dependency | Supported version | How installed |
@@ -25,10 +25,10 @@ Zone.js configuration. Zone.js is not a package dependency and the production de
 | `@capacitor/android`, `@capacitor/cli` | Matching Capacitor 8.x | Install for native Android only |
 | `tslib` | `^2.3.0` | Automatic dependency |
 | `@lucide/angular` | `^1.91.0` | Required peer for icons |
-| `@ng-ar/backup-core`, `@ng-ar/dropbox-sync`, `@ng-ar/manual-backup` | `22.3.1` | Automatically installed, exact matching versions |
-| AR Dropbox Sync Maven | `1.6.0` | Automatically resolved by both Android plugins from Maven Central |
+| `@ng-ar/backup-core`, `@ng-ar/dropbox-sync`, `@ng-ar/manual-backup` | `22.3.2` | Automatically installed, exact matching versions |
+| AR Dropbox Sync Maven | `1.6.1` | Automatically resolved by both Android plugins from Maven Central |
 
-If the Angular app already provides its peers, `npm install @ng-ar/backup-ui@22.3.1` is enough. For normal combined use, do not declare the three engine packages separately. Add a direct engine dependency only when your app directly uses its standalone APIs.
+If the Angular app already provides its peers, `npm install @ng-ar/backup-ui@22.3.2` is enough. For normal combined use, do not declare the three engine packages separately. Add a direct engine dependency only when your app directly uses its standalone APIs.
 
 ## Quick start
 
@@ -170,7 +170,7 @@ On Android, use API 26 or later with an Angular-supported WebView and Capacitor
 `includePlugins` allowlist alongside your other plugins if the packages only
 appear transitively. Keep `loggingBehavior: 'none'` and run `npx cap sync android`.
 Dropbox requires its native dataset adapter for operations that run without a
-WebView. The native engines use Maven 1.6.0. Native iOS is unsupported.
+WebView. The native engines use Maven 1.6.1. Native iOS is unsupported.
 [Capacitor configuration](https://capacitorjs.com/docs/v8/config)
 
 Browser and legacy manual transport cap stored and decoded bytes at 64 MiB.
@@ -183,6 +183,14 @@ Existing imports of `DropboxSyncPanel` from `@ng-ar/dropbox-sync` continue to
 work. For headless cloud use, import `DropboxSyncService` and its providers
 from `@ng-ar/dropbox-sync/headless`. See the
 [backup suite guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE.md).
+
+## Encrypted-only restore
+
+Set `manual.requireEncryptedRestore` and `dropbox.requireEncryptedRestore`
+separately. Each defaults to `false` and is forwarded to its engine. Write
+protection and compression still control new backups independently.
+`manual.restoreExtensions` optionally filters filenames before decoding.
+On Android, match the Angular Dropbox option in the registered Maven host.
 
 ## Common consumption patterns
 
@@ -205,14 +213,14 @@ bootstrapApplication(App, {
   providers: provideBackup({
     appName: 'Notes', namespace: 'notes', adapter: notesAdapter,
     manual: {
-      passwordProtection: true, compressionEnabled: true,
+      passwordProtection: true, compressionEnabled: true, requireEncryptedRestore: true,
       nativeFiles: { maximumBytes: 256 * 1024 ** 2, maxDecodedBackupBytes: 256 * 1024 ** 2 },
       passwordPolicy: { minimumLength: 12, maximumLength: 64, requireNumber: true },
     },
     dropbox: {
       appKey: 'YOUR_PUBLIC_APP_KEY', directory: '/notes-backups',
       redirectUri: 'https://example.org/settings',
-      passwordProtection: true, compressionEnabled: true,
+      passwordProtection: true, compressionEnabled: true, requireEncryptedRestore: true,
       initialSchedule: { frequency: 'manual', time: '03:00', weekday: 7, network: 'connected' },
     },
   }),
@@ -342,16 +350,22 @@ const config: CapacitorConfig = {
 export default config;
 ```
 
-Adjust application id, webDir and existing plugin entries for the host. For manual-only omit the Dropbox entry. Run `npx cap sync android`. Both bridges use Maven Central 1.6.0; do not add conflicting Maven/JitPack variants. See the native host registration examples in the engine READMEs and the integration guide. Cloud-only apps that need a native adapter without an Angular snapshot can use the separate `provideNativeDropboxSync` provider.
+Adjust application id, webDir and existing plugin entries for the host. For manual-only omit the Dropbox entry. Run `npx cap sync android`. Both bridges use Maven Central 1.6.1; do not add conflicting Maven/JitPack variants. See the native host registration examples in the engine READMEs and the integration guide. Cloud-only apps that need a native adapter without an Angular snapshot can use the separate `provideNativeDropboxSync` provider.
 
 Use the application's existing native authorization coordinator and biometric preference. Manual and cloud credentials are separate. Biometric reset is hidden on web and unconfigured hosts; unavailable or disabled states disable the action. Only the real Android prompt can issue a native grant; it is expiring, single use, and tied to the correct scope. An authenticated Dropbox reset still needs a review and explicit destructive confirmation; it does not need the forgotten password. Native host revocation must happen before Angular access is retired. Avoid a JS-provided authentication flag.
 
 For the shared dataset transaction, the application owns consistent snapshots, schema and capacity checks, revision checks, receipt integrity and authorized atomic replacement/merge. Native workers can operate without a WebView, so protect the same backing store. Browser/legacy byte transport is limited to 64 MiB each; opt-in native files default to 256 MiB each and permit configuration up to 1 GiB. Adapters that materialize a Blob need their own memory budget.
 
+## Migrate from 22.3.1
+
+Use 22.3.2 as the single direct Backup Suite dependency and keep existing
+host adapters. Synchronize Capacitor after rebuilding the Android host with
+the matching restore policy. [Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.2-MIGRATION.md)
+
 ## Migration and troubleshooting
 
 - Existing Dropbox-only applications may keep their current engine, provider, namespace and backup naming, or migrate to the combined provider without duplicating the service.
-- Install all exact 22.3.1 suite dependencies through Backup UI. Run `npm ls @ng-ar/backup-core @ng-ar/backup-ui @ng-ar/manual-backup @ng-ar/dropbox-sync` to check one matching version of each.
+- Install all exact 22.3.2 suite dependencies through Backup UI. Run `npm ls @ng-ar/backup-core @ng-ar/backup-ui @ng-ar/manual-backup @ng-ar/dropbox-sync` to check one matching version of each.
 - Keep the prior manual legacy decoder if your host format differs from raw/ARGZ/ARDS. Verify a real old backup before removing the old import path.
 - If a panel is absent, verify the engine was enabled in `provideBackup`. If it is locked, verify the native authorization boundary and `initialHostAccess`.
 - If native operations fail, check plugin sync, supported WebView, host registration and the Maven/Kotlin toolchain. Android-only capabilities are unavailable on web/native iOS. Browser background tasks require a live page.
@@ -360,6 +374,6 @@ For the shared dataset transaction, the application owns consistent snapshots, s
 ## Further reading
 
 - [Backup Suite guide and adapter example](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE.md)
-- [Maven 1.6.0 host integration, biometric policy and CardNest migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-MAVEN-160-INTEGRATION.md)
-- [Native library](https://github.com/actionanand/ar-dropbox-sync/tree/1.6.0)
+- [Maven 1.6.1 host integration, biometric policy and CardNest migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-MAVEN-161-INTEGRATION.md)
+- [Native library](https://github.com/actionanand/ar-dropbox-sync/tree/1.6.1)
 - [Live Angular demo](https://actionanand.github.io/angular-lib-demo/)

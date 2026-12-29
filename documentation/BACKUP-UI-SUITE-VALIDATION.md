@@ -1,4 +1,55 @@
-# Backup UI suite 22.3.0 validation
+# Backup UI Suite 22.3.2 validation
+
+The source branch is `feature/backup-suite-maven-1-6-1`. Its reviewed
+starting point is remote `main` at `d06f3b456f411d1f05b7bcc49cd300b7f566dd3c`.
+All four suite packages are version 22.3.2. Both Android bridges use
+`io.github.actionanand.ar:dropbox-sync:1.6.1`.
+
+| Verified check | Result |
+| --- | --- |
+| WSL2 Angular workspace | All 13 library production builds, the demo production build and 178 Chromium tests in 28 files passed |
+| Angular policy regressions | 93 Dropbox tests and 21 Manual Backup tests passed. The coverage includes authenticated restores, historical passwords, strict rejection before adapter access, old or mismatched native policy and stale review ownership |
+| Production npm audit | Zero vulnerabilities |
+| Published Maven artifacts | Four binaries, four source JARs, four POMs and four Gradle metadata files downloaded from each provider |
+| Kotlin policy compatibility | The same synthetic config client compiled and ran against the Central and JitPack binaries. All published Kotlin sources matched across providers |
+| CardNest reference | Remote feature head `8f2e24d6b3aaa7b0cda963104831619c58d0898b` confirmed. The suite fixture uses synthetic data |
+
+Maven Central and JitPack publish byte-identical Dropbox and Compose AARs.
+Their core and crypto JAR checksums differ. Their POMs use the respective
+provider coordinates and pin suite dependencies to 1.6.1. JitPack's Gradle
+metadata uses the repository-level component identity while its dependency
+coordinates use the submodule group. The Android integration verifies the
+actual Maven Central classpath artifacts. See the
+[Maven integration guide](BACKUP-UI-MAVEN-161-INTEGRATION.md) for binary hashes.
+
+## Historical npm README investigation
+
+The integrity-checked public tarballs contain a substantial root README for
+each of the eight historical package/version pairs.
+
+| Package | Archived 22.3.0 README bytes | Archived 22.3.1 README bytes |
+| --- | ---: | ---: |
+| Backup Core | 10,396 | 10,747 |
+| Dropbox Sync | 24,466 | 24,816 |
+| Manual Backup | 15,752 | 17,996 |
+| Backup UI | 21,951 | 22,300 |
+
+At candidate review the full npm registry metadata returned
+`readmeFilename: README.md` and a byte-for-byte match with each 22.3.1
+archive. All four version histories still show `0.0.0-stage`. The version
+objects themselves omit README content. The earlier release audit saw
+missing package-level README metadata even though the archived README was
+present. These observations establish the distinction between stored archive
+content and publication metadata. Registry evidence alone cannot determine
+the cause of historical website rendering failures. The
+[22.3.2 release checklist](BACKUP-UI-SUITE-22.3.2-RELEASE.md) requires
+post-publication tarball, metadata and public rendering checks.
+
+## Runtime candidate evidence
+
+<!-- 22.3.2 runtime evidence -->
+
+## Archived 22.3.0 validation
 
 > **npm README refresh:** The four package READMEs have been expanded without changing package versions or runtime code. The release archives were repacked in WSL2, their embedded READMEs and SHA-256 checksums verified, and the updated manifest committed as `1d7ad4ebe2fd8d66fda29fa8915c9c236547f665`. The historical runtime validation and APK results below refer to the previously verified candidate from `b52c2def7bd182777e931b242c53df02b8a2ceec`; package documentation changed, not the runtime implementation. Physical-device and live-service gates remain open.
 

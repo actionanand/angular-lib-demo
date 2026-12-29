@@ -44,6 +44,7 @@ interface ReviewedRestore {
   readonly revision: string;
   readonly review: RestoreReview;
   readonly listing: string;
+  readonly encryptedRestoreVerified: boolean;
 }
 
 export class DropboxSyncService {
@@ -134,7 +135,7 @@ export class DropboxSyncService {
   private nativeOperationEvents = 0;
   private nativeRestore?: { ticket: string; accountId: string };
   private reviewOwner?: AbortSignal;
-  private reviewed?: ReviewedRestore;
+  #reviewed?: ReviewedRestore;
   private keepReview?: { file: BackupEntry; accountId: string; listing: string; revision: string };
   private lastUpload?: { fingerprint?: string; id: string; revision: string; listing: string };
   private foregroundTimer?: number;
@@ -229,8 +230,9 @@ export class DropboxSyncService {
 
   private android(): Promise<NativeDropboxSession> {
     if (!Capacitor.isPluginAvailable('NgArDropboxSync')) throw new DropboxSyncError('configuration');
-    return this.native ??= import('./native-transport').then(async ({ NativeDropboxSession }) => {
+    this.native ??= import('./native-transport').then(async ({ NativeDropboxSession }) => {
       const native = new NativeDropboxSession(this.config);
+      await native.verifyRestorePolicy();
       const authorization = await native.onAuthorization((error, sessionId) => {
         if (this.destroyed || !this.hostAccess()) return;
         // A direct reconnect response can already have adopted the generation reported by the observer.
@@ -276,6 +278,12 @@ export class DropboxSyncService {
     }).catch(error => {
       this.native = undefined;
       throw error;
+    });
+    return this.native.then(native => {
+      if (native.requireEncryptedRestore !== (this.config.requireEncryptedRestore === true)) {
+        throw new DropboxSyncError('configuration');
+      }
+      return native;
     });
   }
 
@@ -655,6 +663,7 @@ export class DropboxSyncService {
       if (latest && !force && previous?.fingerprint === snapshot.fingerprint) return;
       const previousBytes = latest ? await this.verifiedDownload(remote, latest, signal) : undefined;
       const protectedHead = previousBytes && await isProtectedBackup(previousBytes);
+      // Receipt comparison is an upload check. It never supplies a restore review or host payload.
       const verifiedPlaintext = previousBytes
         ? await openBackup(previousBytes, this.maximumBytes, password, false, signal, this.decodedLimit) : undefined;
       if (!force && !reviewed && !rotation && verifiedPlaintext
@@ -756,12 +765,14 @@ export class DropboxSyncService {
       const verified = listing.find(candidate => candidate.id === file.id
         && candidate.revision === file.revision && candidate.contentHash === file.contentHash);
       if (!verified || (current && listing[0] !== verified)) throw new DropboxSyncError('conflict');
-      const snapshot = await this.config.adapter.snapshot(signal);
       const stored = await this.verifiedDownload(remote, verified, signal);
       const saved = this.browserCredential();
+      const requireEncrypted = this.config.requireEncryptedRestore === true;
       const bytes = await openBackup(stored, this.maximumBytes,
         password ?? (saved?.accountId === account.id ? saved.password : undefined),
-        false, signal, this.decodedLimit);
+        requireEncrypted, signal, this.decodedLimit);
+      signal.throwIfAborted();
+      const snapshot = await this.config.adapter.snapshot(signal);
       const review = await this.config.adapter.preview(bytes, signal);
       signal.throwIfAborted();
       const remember = current && password && await isProtectedBackup(stored);
@@ -772,8 +783,8 @@ export class DropboxSyncService {
         }
       }
       signal.throwIfAborted();
-      this.reviewed = { file: verified, bytes, accountId: account.id, revision: snapshot.revision, review,
-        listing: this.listIdentity(listing) };
+      this.#reviewed = { file: verified, bytes, accountId: account.id, revision: snapshot.revision, review,
+        listing: this.listIdentity(listing), encryptedRestoreVerified: requireEncrypted };
       this.reviewOwner = owner;
       this.reviewState.set(review);
       this.reviewFileState.set(verified);
@@ -797,13 +808,16 @@ export class DropboxSyncService {
           }));
         return;
       }
-      const ticket = this.reviewed;
+      const ticket = this.#reviewed;
       const session = this.session();
       this.dismissRestore();
       if (!ticket || ticket.accountId !== this.requireAccount().id
           || (mode === 'merge' && !ticket.review.canMerge)
           || (mode === 'replace' && ticket.review.canReplace === false)) {
         throw new DropboxSyncError('conflict');
+      }
+      if (this.config.requireEncryptedRestore === true && !ticket.encryptedRestoreVerified) {
+        throw new DropboxSyncError('invalid-backup');
       }
       const journal = this.document.defaultView?.navigator.locks ? await this.openJournal(ticket.accountId) : undefined;
       const apply = async () => {
@@ -847,7 +861,7 @@ export class DropboxSyncService {
     this.nativeRestore = undefined;
     if (native) void this.native?.then(session => session.command('dismiss', { ticket: native.ticket }, native.accountId))
       .catch(() => undefined);
-    this.reviewed = undefined;
+    this.#reviewed = undefined;
     this.keepReview = undefined;
     this.reviewState.set(null);
     this.reviewFileState.set(null);

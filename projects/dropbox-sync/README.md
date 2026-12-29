@@ -2,14 +2,14 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/dropbox-sync/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/dropbox-sync)
 
-**22.3.1:** Documentation and publication correction; the runtime APIs, backup formats and Android Maven 1.6.0 integration are unchanged from 22.3.0.
+**22.3.2 candidate** contributes opt-in encrypted-only restore while retaining the existing backup formats and default restore behavior.
 
 Dropbox backup and transactional restore for standalone Angular 22 apps. The reusable panel works in supported browsers and Capacitor Android.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/dropbox-sync@22.3.1 @lucide/angular@^1.91.0 @capacitor/core@^8
+npm install @ng-ar/dropbox-sync@22.3.2 @lucide/angular@^1.91.0 @capacitor/core@^8
 ```
 
 | Dependency | Version | Installation |
@@ -18,9 +18,9 @@ npm install @ng-ar/dropbox-sync@22.3.1 @lucide/angular@^1.91.0 @capacitor/core@^
 | `@lucide/angular` | `^1.91.0` | Required peer for panel icons |
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `tslib` | `^2.3.0` | Installed transitively |
-| `@ng-ar/backup-core` | `22.3.1` | Shared backup codec, installed transitively |
+| `@ng-ar/backup-core` | `22.3.2` | Shared backup codec, installed transitively |
 | `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match your Capacitor version |
-| `io.github.actionanand.ar:dropbox-sync` | `1.6.0` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.0) |
+| `io.github.actionanand.ar:dropbox-sync` | `1.6.1` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.1) |
 
 Zone.js is not required. Both zoneless and Zone.js hosts are compatible. The native Android bridge uses Maven Central; no separate manual installation of the AAR is required. The host must supply its own compatible Capacitor and Android configuration.
 
@@ -67,7 +67,7 @@ Register these providers at bootstrap or on the route and import `DropboxSyncPan
 
 Initialize the Maven facade and native adapter in `Application.onCreate`. Register them through `DropboxSyncApplication` or a `DropboxSyncHost` that delegates to `DropboxSyncRegistry`. Match the App Key, namespace, directory, prefix, extension, protection, compression and configured limits on both sides. Set the Android callback placeholder to `db-<app-key>` and Capacitor `loggingBehavior` to `none`. Run `npx cap sync android`.
 
-Android requires API 26 or newer and an Angular-supported WebView. The reference build uses compile SDK 36, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20 and JVM bytecode 17. The plugin also supports the AGP 8 Kotlin-plugin setup when the host supplies a compatible `org.jetbrains.kotlin.android` plugin. Validate your R8 build with a toolchain that reads Kotlin 2.4 metadata. [Native installation](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/INSTALLATION.md)
+Android requires API 26 or newer and an Angular-supported WebView. The reference build uses compile SDK 36, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20 and JVM bytecode 17. The plugin also supports the AGP 8 Kotlin-plugin setup when the host supplies a compatible `org.jetbrains.kotlin.android` plugin. Validate your R8 build with a toolchain that reads Kotlin 2.4 metadata. [Native installation](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.1/documentation/INSTALLATION.md)
 
 ## Configuration
 
@@ -87,6 +87,7 @@ Android requires API 26 or newer and an Angular-supported WebView. The reference
 | `extension` | string | No | `ards` | Letters and digits |
 | `enabled` | boolean | No | `true` | Enables Dropbox cloud operations |
 | `passwordProtection` | boolean | No | `false` | Require the backup password workflow. Use `true` for sensitive data |
+| `requireEncryptedRestore` | boolean | No | `false` | Require authenticated ARDS v1–v3 before preview and apply |
 | `passwordPolicy` | `BackupPasswordPolicy` | No | Below | Browser creation policy. Native uses the host policy |
 | `compressionEnabled` | boolean | No | `true` | Compress new backups before optional encryption. Explicit `false` preserves uncompressed writes |
 | `maximumBytes` | positive safe integer | No | Browser 64 MiB, native no configured cap | Browser 1–67,108,864 bytes; native host limits |
@@ -99,14 +100,37 @@ Android requires API 26 or newer and an Angular-supported WebView. The reference
 | `theme` | `SyncTheme` | No | `host` | `host`, `system`, `light`, `dark` |
 | `hostTheme` | `() => 'system' \| 'light' \| 'dark'` | No | System theme | Host theme resolver used in `host` mode |
 
-Compression reduces stored size. Password protection enables encryption. Stored bytes include the backup framing and optional encryption. Decoded bytes are the application payload after opening the backup. The browser caps each at 64 MiB and JavaScript-to-native snapshot staging has a separate 64 MiB ceiling. Larger Android datasets require a native `FileBackupDataAdapter` and suitable Maven limits. Maven's default for decoded compressed files is the smaller of 1 GiB and the effective stored cap. Native byte-array adapters also have a 64 MiB ceiling. [Storage and file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/FILE-BACKUPS.md)
+Compression reduces stored size. Password protection enables encryption. Stored bytes include the backup framing and optional encryption. Decoded bytes are the application payload after opening the backup. The browser caps each at 64 MiB and JavaScript-to-native snapshot staging has a separate 64 MiB ceiling. Larger Android datasets require a native `FileBackupDataAdapter` and suitable Maven limits. Maven's default for decoded compressed files is the smaller of 1 GiB and the effective stored cap. Native byte-array adapters also have a 64 MiB ceiling. [Storage and file adapters](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.1/documentation/FILE-BACKUPS.md)
 
 To offer Android biometric reset, implement `DropboxBiometricResetHost` on the
 existing application and supply the dataset's current `BackupAuthorization`
 and an optional `BiometricResetPolicy`. Forward the app's existing preference
 through `updateEnabled()`. The native prompt binds its grant to the verified
 account and review. The existing new-password/confirmation dialog, file review and explicit destructive
-confirmation remain required; the forgotten old password itself is not required for an authorized recovery reset. A valid native grant is single-use and expires; an unverified JavaScript flag cannot authorize a reset. [Native biometric reset](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/BIOMETRIC-RESET.md)
+confirmation remain required; the forgotten old password itself is not required for an authorized recovery reset. A valid native grant is single-use and expires; an unverified JavaScript flag cannot authorize a reset. [Native biometric reset](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.1/documentation/BIOMETRIC-RESET.md)
+
+Strict restore applies to standalone and native-only providers. Raw and
+unencrypted ARGZ input return `invalid-backup`. Supported encrypted archives
+still accept their original passwords. Changing from permissive to strict
+requires a new preview before applying. Both the registered Maven configuration
+and Angular provider must use the same policy. A mismatch or older bridge
+returns `configuration`.
+
+```kotlin
+val strictConfig = existingDropboxConfig.withEncryptedRestoreRequired(true)
+```
+
+```ts
+provideNativeDropboxSync({
+  nativeOnly: true, appName: 'Notes', namespace: 'notes',
+  directory: '/notes-backups', prefix: 'Notes', extension: 'ards',
+  passwordProtection: true, requireEncryptedRestore: true, compressionEnabled: true,
+});
+```
+
+Supply the matching public App Key to both sides for a live account. With
+`provideDropboxSync`, supply the browser adapter and use the same policy
+fields. Write protection and compression are independent of restore policy.
 
 For unlimited retention, omit `retentionCount` in Angular and set `retentionCount = null` in Maven. When the host permits preference edits, an empty retention field requests unlimited retention within the host policy.
 
@@ -252,16 +276,23 @@ The manual panel also accepts `--ng-ar-ds-hover` and `--ng-ar-ds-contrast` as fa
 
 Native iOS is unsupported. A native-only provider rejects unsupported runtimes before starting browser OAuth.
 
+## Migrate from 22.3.1
+
+Upgrade the Android host to Maven 1.6.1 and resynchronize Capacitor with
+22.3.2. Keep the adapter, namespace, account settings and existing imports.
+Use matching Angular and Maven booleans when opting into strict restore.
+[Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.2-MIGRATION.md)
+
 ## Upgrade from 22.1.0
 
-Keep the existing adapter, namespace, backup naming and restore guards. Compression now defaults to `true`. Set it to `false` on both sides to keep the previous write format. Raw, ARGZ and ARDS v1–v3 remain readable. Run `npx cap sync android` and use a host toolchain that supports Maven 1.6.0. Hosts can adopt native file adapters and optional notification management independently.
+Keep the existing adapter, namespace, backup naming and restore guards. Compression now defaults to `true`. Set it to `false` on both sides to keep the previous write format. Raw, ARGZ and ARDS v1–v3 remain readable. Run `npx cap sync android` and use a host toolchain that supports Maven 1.6.1. Hosts can adopt native file adapters and optional notification management independently.
 
 ## Troubleshooting and technical documentation
 
 - If Android connection remains unverified, check the callback scheme, host registration and current network. The panel loads history after verification.
 - If the panel cannot restore, verify the adapter's preview permissions, transaction guard and native host policy.
 - For browser deployment, verify HTTPS, Web Locks, redirect configuration and the scopes on the Dropbox registration.
-- See the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/dc679841ddb7f1ea7ae8d7c495f2e7543c31073e/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md), [native operation lifecycle](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/BACKGROUND-OPERATIONS.md) and [manual-backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.0/documentation/MANUAL-BACKUPS.md).
+- See the [integration guide](https://github.com/actionanand/angular-lib-demo/blob/dc679841ddb7f1ea7ae8d7c495f2e7543c31073e/documentation/DROPBOX-SYNC-BACKGROUND-TRANSFERS.md), [native operation lifecycle](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.1/documentation/BACKGROUND-OPERATIONS.md) and [manual-backup API](https://github.com/actionanand/ar-dropbox-sync/blob/1.6.1/documentation/MANUAL-BACKUPS.md).
 
 ## Complete adapter and headless usage
 
@@ -325,6 +356,6 @@ For protected hosts start closed by providing the shared `INITIAL_BACKUP_HOST_AC
 
 ### Migration and operational troubleshooting
 
-For apps upgrading from 22.0.x or later, keep namespace, remote folder, prefix, extension, data adapter/revision guard and app registration. Upgrade the native host to Maven 1.6.0 and sync Capacitor. Review the compression default (true) and preserve existing credential/protection and retention choices. For large receipt data, use the native file adapter for Dropbox; manual file transfer is separately opt-in in Manual Backup. The 64 MiB browser/legacy limit is a ceiling, not a guaranteed allocation on low-memory devices.
+For apps upgrading from 22.0.x or later, keep namespace, remote folder, prefix, extension, data adapter/revision guard and app registration. Upgrade the native host to Maven 1.6.1 and sync Capacitor. Review the compression default (true) and preserve existing credential/protection and retention choices. For large receipt data, use the native file adapter for Dropbox; manual file transfer is separately opt-in in Manual Backup. The 64 MiB browser/legacy limit is a ceiling, not a guaranteed allocation on low-memory devices.
 
-When a peer dependency warning appears, match the versions in the installation table; do not install Zone.js to resolve a missing peer. A protected app must restore authorization only after its native host approves access. For expired/revoked biometric proof start a new prompt and review; never retry a destructive action using stale consent. See the [combined Backup UI guide](https://www.npmjs.com/package/@ng-ar/backup-ui) and [Maven 1.6.0 host integration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-MAVEN-160-INTEGRATION.md).
+When a peer dependency warning appears, match the versions in the installation table; do not install Zone.js to resolve a missing peer. A protected app must restore authorization only after its native host approves access. For expired/revoked biometric proof start a new prompt and review; never retry a destructive action using stale consent. See the [combined Backup UI guide](https://www.npmjs.com/package/@ng-ar/backup-ui) and [Maven 1.6.1 host integration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-MAVEN-161-INTEGRATION.md).

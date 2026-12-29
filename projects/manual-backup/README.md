@@ -2,7 +2,7 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/manual-backup/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.1:** Documentation and publication correction; the runtime APIs, backup formats and Android Maven 1.6.0 integration are unchanged from 22.3.0.
+**22.3.2 candidate** contributes opt-in encrypted-only restore while retaining the existing backup formats and default restore behavior.
 
 Headless offline backup and restore for Angular 22 browsers and Capacitor Android.
 The library prepares one file for repeated save or share attempts and uses a
@@ -12,10 +12,10 @@ account or App Key.
 ## Installation
 
 ```sh
-npm install @ng-ar/manual-backup@22.3.1 @capacitor/core@^8
+npm install @ng-ar/manual-backup@22.3.2 @capacitor/core@^8
 ```
 
-Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.1` installs as a
+Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.2` installs as a
 dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 
 | Dependency | Supported version | How installed |
@@ -24,8 +24,8 @@ dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `@capacitor/android`, `@capacitor/cli` | Matching Capacitor 8.x | Install for native Android only |
 | `tslib` | `^2.3.0` | Automatic dependency |
-| `@ng-ar/backup-core` | `22.3.1` | Automatic dependency |
-| AR Dropbox Sync Maven | `1.6.0` | Automatically resolved by the Android plugin from Maven Central |
+| `@ng-ar/backup-core` | `22.3.2` | Automatic dependency |
+| AR Dropbox Sync Maven | `1.6.1` | Automatically resolved by the Android plugin from Maven Central |
 | Zone.js | — | Not required; zoneless and Zone.js host apps supported |
 
 No Dropbox App Key or Lucide dependency is required by the headless Manual Backup package. For the optional ready-made UI, install Backup UI with its documented peers.
@@ -57,10 +57,31 @@ Use `notesAdapter` from the [host adapter example](https://github.com/actionanan
 | `passwordPolicy` | `BackupPasswordPolicy` | No | 12–1024 characters and weak-term checking | Length and optional character rules | Set password requirements |
 | `maximumBytes`, `maxDecodedBackupBytes` | positive integer | No | 64 MiB each | 1 byte through 64 MiB | Bound stored and decoded bytes in the browser and legacy Android transport |
 | `nativeFiles` | `{ maximumBytes?: number; maxDecodedBackupBytes?: number }` | No | Omitted | 256 MiB each when enabled, configurable through 1 GiB | Enable the Android file API with separate stored and decoded limits |
+| `requireEncryptedRestore` | boolean | No | `false` | Require authenticated ARDS v1–v3 | Browser, Android byte-array and Android file-backed restore |
+| `restoreExtensions` | readonly string[] | No | All filenames | Nonempty list of 1–16 alphanumeric extension names, case-insensitive, with an optional leading dot | Picker hint and independent filename check |
 | `legacyExtensions` | readonly string[] | No | Omitted | Case-insensitive extension names, optional leading dot | Recognize host legacy files |
 | `legacyDecode` | `(file: File, password: string \| undefined, signal: AbortSignal) => Promise<Blob \| undefined>` | No | Omitted | Return decoded payload or undefined to fall back to built-in decoder | Validate host legacy formats |
 | `saveEnabled`, `shareEnabled` | boolean | No | `true`, `true` | `true`, `false` | Enable supported save and share actions |
 | `datasetBusy` | `() => boolean` | No | Omitted | Host callback | Coordinate ownership with another backup engine |
+
+Strict restore returns `invalid-backup` for raw and unencrypted ARGZ
+files. Supported encrypted archives accept their original passwords.
+Strict restore skips the legacy decoder. With the default permissive policy,
+raw, ARGZ and configured legacy restores remain available.
+
+```ts
+provideManualBackup({
+  appName: 'Private notes', namespace: 'private-notes', adapter: notesAdapter,
+  extension: 'notes', restoreExtensions: ['notes'],
+  passwordProtection: true, requireEncryptedRestore: true, compressionEnabled: true,
+  nativeFiles: {},
+});
+```
+
+The optional extension list expects a name up to 180 characters with one
+dot and a listed extension. The browser exposes an input hint. Android
+offers MIME filtering where the provider supports it and validates the
+reported display name before staging. The engine checks content separately.
 
 ## Password policy
 
@@ -86,12 +107,17 @@ used only for the selected file via `retryPreview(password)`. Password reset
 affects future writes. Browser passwords stay in the service session.
 
 Android requires API 26, a supported WebView, Capacitor 8 and the published
-`io.github.actionanand.ar:dropbox-sync:1.6.0`. Implement `CoordinatedManualBackupHost`
+`io.github.actionanand.ar:dropbox-sync:1.6.1`. Implement `CoordinatedManualBackupHost`
 to supply the original token from one `BackupAuthorizationCoordinator` per dataset.
 Revoke it at the native host lock or dataset replacement boundary. Applications
 using `ManualBackupHost` alone retain generation checks and legacy credential
 commit behavior. Set Capacitor `loggingBehavior` to `none` and run
-`npx cap sync android`. The plugin uses the Maven Keystore-backed manual vault,
+`npx cap sync android`. The bridge fixes the restore policy at authorization binding and constructs
+the Maven password manager with that policy. An older bridge that cannot
+confirm strict enforcement reports `configuration`. Synchronize Capacitor
+with the matching npm package before enabling strict mode.
+
+The plugin uses the Maven Keystore-backed manual vault,
 Android document intents and a private file provider. Native iOS is unsupported. Use a compatible Kotlin toolchain (the reference build uses Kotlin 2.4.20, AGP 9.3.1, Gradle 9.5.0 and compile SDK 36; the native library requires Kotlin 2.4 metadata support). Check a minified R8 build with the actual host toolchain.
 
 ```kt
@@ -210,7 +236,7 @@ For a manual-only ready-made panel, install the combined UI (no direct engine
 dependencies are needed unless you use their standalone APIs):
 
 ```sh
-npm install @ng-ar/backup-ui@22.3.1 @capacitor/core@^8 @lucide/angular@^1.91.0
+npm install @ng-ar/backup-ui@22.3.2 @capacitor/core@^8 @lucide/angular@^1.91.0
 ```
 
 ```ts
@@ -261,6 +287,13 @@ For protected hosts, set `initialHostAccess: false` and open it only after the
 independent native authorization boundary approves access.
 
 
+## Migrate from 22.3.1
+
+Upgrade the matching suite packages, synchronize Capacitor and retain the
+same namespace and host authorization provider. For strict mode, review
+required archives under the new policy and keep their original passwords
+available. [Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.2-MIGRATION.md)
+
 ## Troubleshooting
 
 - `password-required` or `wrong-password`: configure a password for future backups or retry the selected historical file; never overwrite the original credential for a one-off retry.
@@ -273,6 +306,6 @@ independent native authorization boundary approves access.
 ## Further reading
 
 - [Backup Suite guide and adapter example](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE.md)
-- [Maven 1.6.0 host integration, biometric policy and CardNest migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-MAVEN-160-INTEGRATION.md)
-- [Native library](https://github.com/actionanand/ar-dropbox-sync/tree/1.6.0)
+- [Maven 1.6.1 host integration, biometric policy and CardNest migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-MAVEN-161-INTEGRATION.md)
+- [Native library](https://github.com/actionanand/ar-dropbox-sync/tree/1.6.1)
 - [Live Angular demo](https://actionanand.github.io/angular-lib-demo/)

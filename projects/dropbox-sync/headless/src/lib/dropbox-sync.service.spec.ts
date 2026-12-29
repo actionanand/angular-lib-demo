@@ -3,10 +3,10 @@ import { vi } from 'vitest';
 import { BackupEntry, DropboxDataAdapter, DropboxSyncError } from './contracts';
 import { DropboxSyncService, foregroundSlot, provideDropboxSync, provideNativeDropboxSync } from './dropbox-sync.service';
 import { MockDropboxTransport } from './mock-transport';
-import { dropboxContentHash } from './protocol';
+import { dropboxContentHash, encodeBackup } from './protocol';
 
 function setup(remote = new MockDropboxTransport(), protectedBackups = false, memoryJournal = false,
-  compression: () => boolean | undefined = () => undefined) {
+  compression: () => boolean | undefined = () => undefined, strict = () => false) {
   let revision = 1;
   let value = 'first';
   const change = (text: string) => { value = text; revision++; };
@@ -24,8 +24,9 @@ function setup(remote = new MockDropboxTransport(), protectedBackups = false, me
   TestBed.configureTestingModule({ providers: provideDropboxSync({
     appName: 'Backup regression', namespace: 'test', directory: '/test', prefix: 'Test',
     adapter, passwordProtection: protectedBackups, get compressionEnabled() { return compression(); },
+    get requireEncryptedRestore() { return strict(); },
   }, remote, { memoryJournal }) });
-  return { service: TestBed.inject(DropboxSyncService), remote, change, value: () => value };
+  return { service: TestBed.inject(DropboxSyncService), remote, adapter, change, value: () => value };
 }
 
 it('rejects native-only configuration before initiating browser authorization', async () => {
@@ -39,6 +40,42 @@ it('rejects native-only configuration before initiating browser authorization', 
     await expect(sync.connect()).rejects.toMatchObject({ code: 'unsupported-platform' });
     expect(open).not.toHaveBeenCalled();
   } finally { open.mockRestore(); }
+});
+
+it('rejects plaintext at strict preview and apply boundaries and restores authenticated history', async () => {
+  let strict = false;
+  const { service, remote, adapter, value } = setup(undefined, false, false, () => undefined, () => strict);
+  const snapshot = vi.spyOn(adapter, 'snapshot');
+  const preview = vi.spyOn(adapter, 'preview');
+  const apply = vi.spyOn(adapter, 'applyRestore');
+  const signal = new AbortController().signal;
+  const plain = new Blob(['historical fixture']);
+  await service.connect();
+  const raw = await remote.create('/test/Test.ards', plain, signal);
+  await service.previewRestore(raw, undefined, true);
+  strict = true;
+  await expect(service.restore('replace')).rejects.toMatchObject({ code: 'invalid-backup' });
+  expect(apply).not.toHaveBeenCalled();
+  snapshot.mockClear();
+  preview.mockClear();
+  const compressed = await encodeBackup(plain, 8192, 8192, undefined, true);
+  await remote.create('/test/Test-1-10000000-0000-4000-8000-000000000000.ards', compressed, signal);
+  await service.refresh();
+  for (const file of service.history()) {
+    await expect(service.previewRestore(file)).rejects.toMatchObject({ code: 'invalid-backup' });
+  }
+  expect(snapshot).not.toHaveBeenCalled();
+  expect(preview).not.toHaveBeenCalled();
+  const password = 'Synthetic backup history phrase';
+  const stored = await encodeBackup(plain, 8192, 8192, password, true);
+  await remote.create('/test/Test-2-20000000-0000-4000-8000-000000000000.ards', stored, signal);
+  await service.refresh();
+  const head = service.history().find(file => file.path.includes('Test-2-'))!;
+  await expect(service.previewRestore(head)).rejects.toMatchObject({ code: 'password-required' });
+  await service.previewRestore(head, password);
+  await service.restore('replace');
+  expect(value()).toBe('historical fixture');
+  expect(apply).toHaveBeenCalledTimes(1);
 });
 
 it('writes compressed backups by default and preserves explicit opt-out without a duplicate sync', async () => {

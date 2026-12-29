@@ -9,7 +9,7 @@ const app = 'io.ngar.dropboxfixture';
 const name = 'ngar-maven160-fixture.ards';
 const xmlPath = '/sdcard/ngar-maven160-window.xml';
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 20_000 }).trim();
-const expected = 'synthetic Maven 1.6.0 file';
+const expected = 'synthetic Maven 1.6.1 file';
 const webviewBenchmark = process.argv[3];
 assert([undefined, '--receipt-smoke', '--large-receipts', '--biometrics'].includes(webviewBenchmark));
 

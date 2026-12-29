@@ -124,6 +124,11 @@ internal class PersistentFixture(context: Context) {
 
     fun files(): List<BackupFile> = entries(database.readableDatabase).map { it.file }
 
+    fun removeFixtureFile(id: String) {
+        check(database.writableDatabase.delete("remote", "id = ?", arrayOf(id)) == 1)
+    }
+
+
     fun read(file: BackupFile, limit: Long): ByteArray {
         val entry = entries(database.readableDatabase).singleOrNull { it.file == file }
             ?: throw SyncException(SyncError.REMOTE_CHANGED)
@@ -252,7 +257,7 @@ internal class PersistentFixture(context: Context) {
     val sync: DropboxSync<*> = DropboxSync.initialize(context, DropboxSyncConfig(
         appName = "Fixture", storageNamespace = "persistent", managedDirectory = "/persistent",
         backupFilePrefix = "Fixture", backupFileExtension = "ards", passwordProtectionEnabled = true,
-        compressionEnabled = true, maxDecodedBackupBytes = 512L * 1024,
+        compressionEnabled = true, requireEncryptedRestore = true, maxDecodedBackupBytes = 512L * 1024,
         retentionScope = RetentionScope.MANAGED_DIRECTORY
     ), adapter, demonstrationRemote = remote)
 }
@@ -314,6 +319,7 @@ class FixtureControls : Plugin() {
                 "historyStats" -> JSObject().put("listings", application.historyRemote.listings.get())
                     .put("uploads", application.historyRemote.uploads.get())
                 "remoteEdit" -> JSObject().also { fixture.remoteEdit(requireNotNull(call.getString("id"))) }
+                "removeFixtureFile" -> JSObject().also { fixture.removeFixtureFile(requireNotNull(call.getString("id"))) }
                 "list" -> JSObject().put("files", JSArray(fixture.files().map(::fileJson)))
                 "read" -> {
                     val file = fixture.files().single { it.id == call.getString("id") && it.revision == call.getString("revision") }

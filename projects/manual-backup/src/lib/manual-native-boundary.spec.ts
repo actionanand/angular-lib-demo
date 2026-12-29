@@ -22,16 +22,27 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function setup(nativeFiles?: ManualBackupConfig['nativeFiles']) {
+function setup(nativeFiles?: ManualBackupConfig['nativeFiles'], requireEncryptedRestore = false) {
   vi.clearAllMocks();
   bridge.bindAuthorization.mockResolvedValue({ authorization: 'native-a' });
   const snapshot = vi.fn(async () => ({ bytes: new Blob(['notes']), revision: '1', fingerprint: 'notes' }));
   const preview = vi.fn(async (_bytes: Blob) => ({ summary: 'Notes' }));
-  TestBed.configureTestingModule({ providers: provideManualBackup({ namespace: 'notes', appName: 'Notes', nativeFiles, adapter: {
+  TestBed.configureTestingModule({ providers: provideManualBackup({ namespace: 'notes', appName: 'Notes', nativeFiles, requireEncryptedRestore, adapter: {
     snapshot, preview, async applyRestore() {},
   } }) });
   return { manual: TestBed.inject(ManualBackupService), snapshot, preview };
 }
+
+it('fails closed when the native bridge cannot attest to the strict policy', async () => {
+  const { manual, snapshot, preview } = setup({}, true);
+  await expect(manual.whenAuthorizationReady()).rejects.toMatchObject({ code: 'configuration' });
+  await expect(manual.preview(new File(['fixture'], 'archive.ards'))).rejects.toMatchObject({ code: 'configuration' });
+  expect(bridge.bindAuthorization).toHaveBeenCalledWith({ namespace: 'notes', requireEncryptedRestore: true });
+  expect(bridge.revokeAuthorization).toHaveBeenCalledWith({ namespace: 'notes', authorization: 'native-a' });
+  expect(bridge.decodeFile).not.toHaveBeenCalled();
+  expect(snapshot).not.toHaveBeenCalled();
+  expect(preview).not.toHaveBeenCalled();
+});
 
 it('keeps the submitting biometric proof alive when a duplicate reset is rejected', async () => {
   const { manual } = setup();

@@ -12,6 +12,7 @@ on:
       - upgrade/angular-21
       - upgrade/angular-22
       - feature/dropbox-sync
+      - feature/backup-suite-maven-1-6-1
   pull_request:
     branches:
       - main-github

@@ -93,10 +93,10 @@ export async function openBackup(blob: Blob, limit: number, password?: string,
   if ((version !== 1 && version !== 2 && version !== 3) || fields.getUint32(9) !== cost) {
     throw new DropboxSyncError('unsupported-encryption');
   }
-  if (!password) throw new DropboxSyncError('password-required');
   if (version === 1) {
     if (blob.size < 57) throw new DropboxSyncError('invalid-backup');
     if (blob.size - 57 > decodedLimit) throw new DropboxSyncError('too-large');
+    if (!password) throw new DropboxSyncError('password-required');
     const header = probe.slice(0, 41);
     const key = await derive(password, header.slice(13, 29));
     signal?.throwIfAborted();
@@ -113,6 +113,7 @@ export async function openBackup(blob: Blob, limit: number, password?: string,
   const length = Number(size);
   const records = Math.ceil(length / recordSize);
   if (records > 0xffffffff || blob.size !== storedSize(length)) throw new DropboxSyncError('invalid-backup');
+  if (!password) throw new DropboxSyncError('password-required');
   const key = await recordKey(password, probe);
   const nonce = recordNonce(probe);
   const chunks: Uint8Array<ArrayBuffer>[] = [];

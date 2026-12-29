@@ -15,7 +15,7 @@ const recovered = 'Apricot river afternoon';
 const config = {
   appName: 'Fixture', namespace: 'persistent', directory: '/persistent', prefix: 'Fixture',
   passwordProtection: true, retentionScope: 'managed-directory',
-  compressionEnabled: true, maxDecodedBackupBytes: 512 * 1024,
+  compressionEnabled: true, requireEncryptedRestore: true, maxDecodedBackupBytes: 512 * 1024,
 };
 let tracingReset = false;
 let onRestoreDispatched;
@@ -82,6 +82,9 @@ async function negativeChecks() {
   check((await native.bridgePrivacy()).private, 'Privacy configuration');
   await rejects(() => native.state({ ...scope, configuration: { ...scope.configuration, passwordProtection: true } }),
     'SETUP_REQUIRED');
+  await rejects(() => native.restorePolicy({ ...scope, configuration: {
+    ...scope.configuration, requireEncryptedRestore: true,
+  } }), 'SETUP_REQUIRED');
   let history;
   const listener = await native.addListener('syncState', event => {
     if (event.namespace === scope.namespace) history = event.state;
@@ -256,6 +259,18 @@ async function firstProcess(app, sync) {
   output.textContent = 'Check native discovery eligibility';
   check(!(await sync.androidAction('discoverOffer', {})), 'Synchronized native dataset offered automatic restore');
   const [original] = sync.history();
+  const priorNotes = JSON.stringify((await fixture('local')).notes);
+  const plaintext = await fixture('create', { path: '/persistent/Fixture.ards',
+    bytes: btoa(JSON.stringify({ schema: 1, notes: ['Synthetic plaintext'] })) });
+  try {
+    await sync.refresh();
+    await rejects(() => sync.previewRestore(plaintext), 'invalid-backup');
+    check(sync.restoreReview() === null && JSON.stringify((await fixture('local')).notes) === priorNotes,
+      'Strict native Dropbox restore exposed plaintext');
+  } finally {
+    await fixture('removeFixtureFile', { id: plaintext.id });
+    await sync.refresh();
+  }
   output.textContent = 'Discard preview before the operation ID arrives';
   const departed = new AbortController();
   onPreviewDispatched = () => departed.abort();

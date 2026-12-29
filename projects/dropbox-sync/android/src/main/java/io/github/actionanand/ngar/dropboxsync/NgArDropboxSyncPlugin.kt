@@ -132,6 +132,11 @@ class NgArDropboxSyncPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun restorePolicy(call: PluginCall) = withSync(call) { sync, _ ->
+        call.resolve(JSObject().put("requireEncryptedRestore", sync.config.requireEncryptedRestore))
+    }
+
+    @PluginMethod
     fun connect(call: PluginCall) = withSync(call) { sync, namespace ->
         val current = activity ?: return@withSync call.reject("Android Activity unavailable", "SETUP_REQUIRED")
         authorizationLock.withLock {
@@ -549,6 +554,7 @@ class NgArDropboxSyncPlugin : Plugin() {
                     requested.optString("prefix") != config.backupFilePrefix ||
                     requested.optString("extension") != config.backupFileExtension ||
                     requested.optBoolean("passwordProtection") != config.passwordProtectionEnabled ||
+                    (requested.opt("requireEncryptedRestore") ?: false) != config.requireEncryptedRestore ||
                     requested.optBoolean("compressionEnabled") != config.compressionEnabled ||
                     (if (requested.isNull("maxDecodedBackupBytes")) null else requested.optLong("maxDecodedBackupBytes", -1L))
                         != config.maxDecodedBackupBytes ||

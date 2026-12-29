@@ -21,6 +21,8 @@ export interface DropboxSyncConfig {
   readonly redirectUri?: string;
   readonly enabled?: boolean;
   readonly passwordProtection?: boolean;
+  /** Require authenticated ARDS restores, independently of the write policy. Defaults to false. */
+  readonly requireEncryptedRestore?: boolean;
   readonly passwordPolicy?: BackupPasswordPolicy;
   readonly maximumBytes?: number;
   /** Enables ARGZ or encrypted ARDS v3 for new backups. Defaults to true. */
