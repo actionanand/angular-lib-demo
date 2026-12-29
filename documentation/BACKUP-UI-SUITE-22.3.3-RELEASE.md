@@ -25,7 +25,7 @@ tracked file modes used by hosted CI.
 
 ```sh
 (
-  set -eu
+  set -euo pipefail
   repo=$(pwd)
   stage=$(mktemp -d /tmp/ng-ar-22.3.3.XXXXXXXX)
   trap 'rm -r -- "$stage"' EXIT
@@ -59,7 +59,7 @@ continuing. The order is Backup Core, Dropbox Sync, Manual Backup and Backup UI.
 
 ```sh
 (
-  set -eu
+  set -euo pipefail
   registry=https://registry.npmjs.org
   release_dir=dist/backup-suite-22.3.3/packages
   npm whoami --registry="$registry"
@@ -70,6 +70,13 @@ continuing. The order is Backup Core, Dropbox Sync, Manual Backup and Backup UI.
   done
   for package in backup-core dropbox-sync manual-backup backup-ui; do
     npm publish "$release_dir/ng-ar-$package-22.3.3.tgz" --access public --tag angular-22 --registry="$registry"
+  done
+  for package in backup-core dropbox-sync manual-backup backup-ui; do
+    archive="ng-ar-$package-22.3.3.tgz"
+    expected=$(sha256sum < "$release_dir/$archive")
+    published_url=$(npm view "@ng-ar/$package@22.3.3" dist.tarball --registry="$registry")
+    actual=$(curl -fsSL "$published_url" | sha256sum)
+    test "$expected" = "$actual"
   done
   for package in backup-core dropbox-sync manual-backup backup-ui; do
     npm dist-tag add "@ng-ar/$package@22.3.3" latest --registry="$registry"

@@ -1,5 +1,12 @@
 # Backup Suite with published Maven 1.6.1
 
+The 22.3.3 Angular patch keeps the same Maven dependency and host
+registration. Manual Backup observes credential completion, and Dropbox
+observes current native operation state, so a busy check can clear while the
+same dialog remains open. Continue to forward the application's native
+biometric preference and revoke authorization at the host lifecycle boundary.
+[22.3.3 migration guide](BACKUP-UI-SUITE-22.3.3-MIGRATION.md)
+
 Both Capacitor Android bridges resolve
 `io.github.actionanand.ar:dropbox-sync:1.6.1` from Maven Central. The
 native engine brings `sync-core` and `sync-crypto` at the same version.

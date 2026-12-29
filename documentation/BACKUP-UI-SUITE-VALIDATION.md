@@ -1,4 +1,155 @@
-# Backup UI Suite 22.3.2 validation
+# Backup UI Suite validation
+
+## 22.3.3 biometric availability follow-up
+
+The patch branch `fix/backup-suite-22-3-3` started at verified remote `main`
+`43d1e5e7cb55c48929155b31767a54d234712559`. The
+[file diff](https://github.com/actionanand/angular-lib-demo/compare/43d1e5e7cb55c48929155b31767a54d234712559...fix/backup-suite-22-3-3)
+includes the Manual Backup service, panel and native bridge, the Dropbox
+headless service and reset observation bridge, fixture tests, package
+manifests, archive checks and release documentation. App-specific migration,
+database and credential responsibilities remain with the consumer.
+
+### Root cause and deterministic check
+
+The Manual Backup settings dialog starts a native password-state read and a
+biometric availability query independently. Maven 1.6.1 reads the saved
+credential inside its mutex. A concurrent availability sample correctly sees
+the mutex locked and returns `BUSY`. Neither a credential read completing nor
+the mutex unlocking changes the biometric preference, so the old observer
+received no event and the dialog stayed disabled. The deferred Chromium
+regression held the read, returned `BUSY`, then released the read. It failed
+on the original service with `BUSY` still visible.
+
+The service now samples after pending credential work settles. An observation
+and its replies carry a native authorization token, namespace and observation
+ID. Response ordering separately fences an older query or a reply that was
+overtaken by a native availability event. Closing or leaving settings retires
+the observer. Host revocation and destruction retire listeners and cancel work
+under the original authorization. No polling is used. Both panels label
+`BUSY` as temporary and keep disabled and unavailable states disabled.
+
+Dropbox had a related preference-only observer. The native observer now
+resamples from the existing Maven state, operation and reset signals. It
+publishes only changes for the current verified session and exact reset
+review. Aborting the review removes the UI listener and stops that native
+observer. The prompt and every credential mutation still use published
+Maven 1.6.1 and its native authorization, expiry and consent rules.
+[Published 1.6.1 sources](https://repo.maven.apache.org/maven2/io/github/actionanand/ar/dropbox-sync/1.6.1/dropbox-sync-1.6.1-sources.jar)
+
+### Packages and publication
+
+The four archives are in `dist/backup-suite-22.3.3/packages` and use the
+exact pins in the [committed manifest](BACKUP-UI-SUITE-22.3.3-SHA256SUMS).
+Angular 22.0.0 generated the partial declarations for the Angular libraries.
+The root lockfile has no workspace suite entries. Its Angular, Capacitor and
+other locked dependencies are unchanged. Independent consumer lockfiles
+contain one instance of each exact 22.3.3 package.
+
+All four candidate versions returned HTTP 404 on the public registry. Each
+archive's root README matched its source bytes. Root README sizes were 11,796
+bytes for Backup Core, 23,780 for Backup UI, 27,031 for Dropbox Sync and 21,332
+for Manual Backup. The archive check validated names, exports, declarations,
+pins, native manifests, Maven 1.6.1 and the Android 26 minimum.
+
+The initial hosted package check rejected the hashes from `/mnt/c` builds.
+The Windows-mounted checkout supplied executable permission on documentation,
+licenses and native source files. Comparing the packages found identical
+per-file content and differences in mode on 2 Backup Core, 2 Backup UI,
+11 Dropbox Sync and 13 Manual Backup entries. A fresh Git export on the WSL
+Linux filesystem restored the tracked permissions and matched all four npm
+SHA-1 values reported by the initial Ubuntu job. The committed SHA-256
+manifest now records the Linux archives. No npm publication was performed.
+The [hosted rebuild](https://github.com/actionanand/angular-lib-demo/actions/runs/52577236854)
+passed the committed SHA-256 check. All four downloaded hosted archives matched
+the independent Linux export byte for byte.
+The [release guide](BACKUP-UI-SUITE-22.3.3-RELEASE.md) describes direct
+publication, downloading exact published tarballs and verifying README
+metadata and website rendering after approval.
+
+Both bridge manifests use Maven Central 1.6.1. The published Central and
+JitPack Android AARs matched
+`b26ea6ee9bef1bab1365c61ee3ea7ca4890815110318932117e1d2c1f200e653`.
+The Central `sync-core` and `sync-crypto` JARs matched the existing fixture
+identity checks. The bridges resolve original Central archives in Gradle.
+[Maven Central 1.6.1](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.1)
+
+### Hosted and local validation
+
+The [extended candidate workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/52575989792)
+uses `56651af7dd8d21f4ec76101d1fe5add68bbb98ee` for its mandatory Android tests,
+enrolled biometric tests and strict packed WebView round trips. The checksum
+follow-up `ff88bf5a0a4b67d024e3b9526b740b63f985605b` changes the manifest,
+archive verification diagnostics and release instructions. The product sources
+used to build the archives and native fixture are identical in both commits.
+The [standard candidate workflow](https://github.com/actionanand/angular-lib-demo/actions/runs/52577236854)
+passed both Android trials, the JVM document checks and the packed consumer
+and release archive checks.
+
+| Check | Result |
+| --- | --- |
+| Angular production validation | WSL2 passed all 206 Chromium tests, all 13 library production builds and the production demo. The hosted build ran 205 tests before the direct button-state test was added. The new test observes the actual settings button enabling on `AVAILABLE`, disabling on `DISABLED` and `UNAVAILABLE`, and hiding on `HIDDEN`. |
+| Packed independent consumers | Passed Angular 22.0.0 zoneless and Angular 22.3.3 with Zone.js against the canonical archives. The checks include separate headless installs, Manual-only, Dropbox-only and combined UI. The combined app has only Backup UI as a direct suite dependency. The minimum-version run also syncs both packed Capacitor plugins. |
+| Accessibility | The packed Chromium review passed 22 scans with zero axe findings. The 11 states in each configuration cover desktop and mobile, light and dark, English, Tamil and Sanskrit, password entry, restore review and host theming. |
+| Production npm audit | Passed with 0 vulnerabilities. |
+| Native document and workspace lifecycle | Both hosted runs passed six deterministic document cases, file staging, cross-process workspace ownership and process-death recovery. |
+| Android build, lint and Maven identity | The packed fixture compiled the debug and optimized R8 release APKs. `:app:lintDebug` and release vital lint completed. The SARIF reporter logged a quick-fix generation warning for generated Capacitor Gradle files. Gradle verified the AAR and its two companion JARs on both app runtime classpaths and the AAR on each bridge's compile classpath. |
+| API 35 packed WebView | Both extended hosted trials passed the synthetic debug and minified scenarios, including Dropbox sync and restore, interrupted password reset recovery and WorkManager. Trial 1 also passed the file-backed document review for save, read-back, cancellation and staging. |
+| API 35 compatibility and smoke | Passed the native file-backed benchmark through 192 MiB, the separate legacy byte-array compatibility path and both 1 MiB strict WebView receipt variants. The latter matched the complete payload and all eight receipt hashes and returned private staging to zero. |
+| API 26 | Debug and minified headless probes passed with 135,307,605 stored bytes each. WebView smoke was skipped because the hosted system image reported no installed or active WebView provider. No suitable local API 26 device or emulator was available to repeat that browser test. |
+| Enrolled native biometric reset | Passed with actual Android prompts for Manual Backup and Dropbox. Both Maven grants were rejected at 62,000 ms with credentials and data preserved. Fresh authentication succeeded in both scopes. The fixture also covered disabled policy, missing enrollment, an unregistered fingerprint, dismissal, cancellation, authorization revocation, credential isolation, duplicate submission, explicit Dropbox consent and replay rejection. |
+| Unverified Dropbox proof | Passed through the packed bridge. A proof value outside the native authorization flow was rejected while the reset review remained usable and the synthetic listing and recovery journal remained intact. |
+| Strict packed Capacitor WebView round trips | Passed all six combinations of 64, 129 and 192 MiB with compression on and off. Every restore matched the full payload and all eight position-specific JPEG SHA-256 values. Private staging returned to zero after each case. |
+| Separate near-64 MiB legacy heap stress | Skipped. The standard legacy byte-array compatibility test passed with 8,332,193 original bytes. |
+
+The [extended Android job](https://github.com/actionanand/angular-lib-demo/actions/runs/52575989792/job/162694065893)
+completed successfully. Its workflow retains the original failed package hash
+check, which the canonical hosted rebuild passed. An earlier hosted attempt
+also caught a test helper using `Promise.withResolvers`, outside the workspace
+test compilation target. The helper now uses `Promise`, and the Chromium test
+passed. The local pre-fix run also picked up stale compiled Backup Core output
+for a file-validation case. The clean build and complete regression run passed
+that case.
+
+| Strict payload | Compression | Encrypted bytes | Prepare ms | Restore ms |
+| --- | --- | ---: | ---: | ---: |
+| 64 MiB | On | 38,710,744 | 11,702 | 23,096 |
+| 64 MiB | Off | 67,109,949 | 10,373 | 22,187 |
+| 129 MiB | On | 78,106,951 | 18,092 | 42,651 |
+| 129 MiB | Off | 135,268,429 | 16,208 | 41,929 |
+| 192 MiB | On | 116,081,468 | 24,063 | 61,638 |
+| 192 MiB | Off | 201,329,725 | 21,185 | 61,471 |
+
+Local review evidence is under `dist/backup-suite-22.3.3/evidence`. It
+includes the failing `race-before.log`, the passing `angular.log`, both
+canonical packed consumer logs, Gradle and WebView traces, accessibility
+screenshots and the original archive-mode comparison. The hosted APK is in
+`evidence/hosted/optional-backup-benchmark-apk/app-debug.apk` relative to the
+release directory. Its SHA-256 is
+`bb1b3728935b083b1a7d6bdc0713696257e998dcd2c0661907a7fa78a19746de`.
+The complete payload and receipt digests are in
+`evidence/hosted/optional-backup-benchmark-traces/api35-webview-receipt-benchmark.json`.
+
+| Local disk sample | Windows C: free bytes |
+| --- | ---: |
+| Before validation | 180,042,162,176 |
+| During the Chromium and packed checks | 179,098,738,688 |
+| After cleanup and saving hosted evidence | 179,083,419,648 |
+
+Final free space was 958,742,528 bytes below the initial system-wide sample.
+The retained release archives and evidence occupy 23,832,933 bytes. WSL's
+Linux filesystem reported 975,541,899,264 bytes available at the final check.
+The temporary Linux export and consumer workspaces were cleaned. Android
+builds and emulators used hosted runners with one active matrix trial per
+workflow. No new local SDK, AVD or Gradle workspace was needed.
+
+The remaining physical release gates are an authorized isolated Dropbox
+account, real document providers and a physical biometric device. Use the
+[existing isolated validation procedure](BACKUP-UI-MAVEN-161-INTEGRATION.md)
+with synthetic data and a dedicated registration. The APK from the hosted
+benchmark job is an isolated test fixture. It targets no production data.
+
+## Prior 22.3.2 validation
 
 The source branch is `feature/backup-suite-maven-1-6-1`. Its reviewed
 starting point is remote `main` at `d06f3b456f411d1f05b7bcc49cd300b7f566dd3c`.
