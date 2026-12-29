@@ -2,14 +2,14 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-core/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.2 candidate** contributes opt-in encrypted-only restore while retaining the existing backup formats and default restore behavior.
+**22.3.3 candidate** refreshes native biometric availability after credential work. Encrypted-only restore remains an independent opt-in.
 
 Shared backup contracts, password policy, browser compression and encrypted backup codec for Angular 22. This is a **headless** package: it has no visual components, Dropbox OAuth, scheduler, Android plugin or file picker.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/backup-core@22.3.2
+npm install @ng-ar/backup-core@22.3.3
 ```
 
 | Dependency | Version | Installation |
@@ -18,7 +18,7 @@ npm install @ng-ar/backup-core@22.3.2
 | `tslib` | `^2.3.0` | Automatic |
 | Zone.js | — | Not required |
 
-Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.2`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
+Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.3`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
 
 ## Browser codec quick start
 
@@ -159,7 +159,7 @@ For a combined consumer, import `BackupDataAdapter` from `@ng-ar/backup-ui` inst
 
 Keep existing imports and adapter contracts. Choose the restore requirement
 explicitly when calling `openBackup` for a strict dataset and resolve Backup
-Core transitively at 22.3.2 when using an engine.
+Core transitively at 22.3.3 when using an engine.
 
 ## Errors, safety and further reading
 

@@ -249,6 +249,7 @@
               (click)="authenticateReset()">{{ text('biometricReset') }}</button>
             @if (resetBiometricAvailability() === 'DISABLED') { <p>{{ text('biometricDisabled') }}</p> }
             @else if (resetBiometricProof()) { <p role="status">{{ text('biometricVerified') }}</p> }
+            @else if (resetBiometricAvailability() === 'BUSY') { <p role="status">{{ text('biometricBusy') }}</p> }
             @else if (resetBiometricAvailability() !== 'AVAILABLE') { <p>{{ text('biometricUnavailable') }}</p> }
           }
         }

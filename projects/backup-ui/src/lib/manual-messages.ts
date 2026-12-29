@@ -20,6 +20,7 @@ export const manualMessages = {
   biometricReset: ['Reset with biometrics', 'உயிரளவியல் மூலம் மீட்டமை', 'जैवमित्या पुनः स्थापय'],
   biometricDisabled: ['Biometrics are disabled in the app.', 'செயலியில் உயிரளவியல் முடக்கப்பட்டுள்ளது.', 'अनुप्रयोगे जैवमितिः निष्क्रिया।'],
   biometricUnavailable: ['Biometric verification is unavailable.', 'உயிரளவியல் சரிபார்ப்பு கிடைக்கவில்லை.', 'जैवमितिसत्यापनं नोपलभ्यते।'],
+  biometricBusy: ['Biometric verification is temporarily busy.', 'உயிரளவியல் சரிபார்ப்பு தற்காலிகமாகப் பயன்பாட்டில் உள்ளது.', 'जैवमितिसत्यापनं तात्कालिकं व्यस्तम्।'],
   historical: ['Enter the file’s original password', 'கோப்பின் அசல் கடவுச்சொல்லை உள்ளிடவும்', 'सञ्चिकायाः मूलगुप्तपदं लिख'],
   resetNote: ['Reset affects future backups. Existing files still require their original passwords.', 'மீட்டமைப்பு புதிய காப்புப்பிரதிகளை மட்டுமே பாதிக்கும். பழைய கோப்புகளுக்கு அசல் கடவுச்சொல் தேவை.', 'पुनःस्थापना भाविसञ्चयान् एव प्रभावयति। पूर्वसञ्चिकासु मूलगुप्तपदम् आवश्यकं भवति।'],
   resetConsent: ['I understand that existing files keep their original password', 'பழைய கோப்புகள் அசல் கடவுச்சொல்லையே வைத்திருக்கும் என்பதைப் புரிந்துகொள்கிறேன்', 'पूर्वसञ्चिकाः मूलगुप्तपदेन एव सुरक्षिताः इति अवगच्छामि'],

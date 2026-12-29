@@ -51,7 +51,7 @@ interface AndroidDropboxPlugin {
   }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'operationState', listener: (event: NativeOperationEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: 'dropboxBiometricAvailability', listener: (event: {
-    namespace: string; sessionId: string; status: NativeBiometricAvailability;
+    namespace: string; sessionId: string; observationId: string; status: NativeBiometricAvailability;
   }) => void): Promise<PluginListenerHandle>;
   command<A extends keyof NativeRequests>(options: NativeRequests[A] & {
     namespace: string; configuration: object; action: A; sessionId: string;
@@ -129,9 +129,9 @@ export class NativeDropboxSession {
     });
   }
 
-  onBiometric(sessionId: string, listener: (status: NativeBiometricAvailability) => void): Promise<PluginListenerHandle> {
+  onBiometric(sessionId: string, observationId: string, listener: (status: NativeBiometricAvailability) => void): Promise<PluginListenerHandle> {
     return this.bridge.addListener('dropboxBiometricAvailability', event => {
-      if (event.namespace === this.options.namespace && event.sessionId === sessionId) listener(event.status);
+      if (event.namespace === this.options.namespace && event.sessionId === sessionId && event.observationId === observationId) listener(event.status);
     });
   }
 

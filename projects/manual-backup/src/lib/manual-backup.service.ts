@@ -55,6 +55,15 @@ export class ManualBackupStorageError extends Error {
 export type ManualPasswordState = 'not-configured' | 'configured' | 'unavailable';
 export type ManualBiometricAvailability = 'HIDDEN' | 'DISABLED' | 'UNAVAILABLE' | 'BUSY' | 'AVAILABLE';
 export type ManualRestoreReview = RestoreReview & { readonly id: string; readonly filename: string };
+interface BiometricObservation {
+  readonly id: string;
+  readonly access: NativeAccess;
+  readonly listener: Promise<PluginListenerHandle>;
+  initial?: Promise<void>;
+  request: number;
+  events: number;
+  sampled: boolean;
+}
 
 interface NativeConfiguration extends NativeAccess {
   maximumBytes: number;
@@ -71,12 +80,14 @@ interface NativeManualPlugin {
   revokeAuthorization(options: NativeAccess): Promise<void>;
   verifyAuthorization(options: NativeAccess): Promise<void>;
   addListener(event: 'saveProgress', listener: (progress: SaveProgress) => void): Promise<PluginListenerHandle>;
-  addListener(event: 'manualBiometricAvailability', listener: (event: NativeAccess & { status: ManualBiometricAvailability }) => void):
+  addListener(event: 'manualBiometricAvailability', listener: (event: NativeAccess & {
+    observationId: string; status: ManualBiometricAvailability }) => void):
     Promise<PluginListenerHandle>;
   passwordState(options: NativeConfiguration): Promise<{ state: ManualPasswordState }>;
   password(options: NativeConfiguration & { action: 'create' | 'change' | 'reset'; password: string;
     confirmation: string; current?: string; consent?: true; biometricProof?: string }): Promise<void>;
-  biometricAvailability(options: NativeConfiguration): Promise<{ status: ManualBiometricAvailability }>;
+  biometricAvailability(options: NativeConfiguration & { observationId: string }): Promise<{ status: ManualBiometricAvailability }>;
+  stopBiometricAvailability(options: NativeAccess & { observationId: string }): Promise<void>;
   authenticateBiometricReset(options: NativeConfiguration & { requestId: string; title: string; cancel: string }): Promise<{ id: string }>;
   releaseBiometricProof(options: NativeAccess & { id: string }): Promise<void>;
   prepare(options: NativeConfiguration & { bytes: string; filename: string }): Promise<{ id: string; size: number }>;
@@ -132,7 +143,7 @@ export class ManualBackupService {
   private readonly passwordState = signal<ManualPasswordState>('not-configured');
   private readonly biometricState = signal<ManualBiometricAvailability>('HIDDEN');
   readonly biometricAvailability = this.biometricState.asReadonly();
-  private biometricListener?: Promise<PluginListenerHandle>;
+  private biometricObservation?: BiometricObservation;
   private pendingBiometric?: NativeAccess & { id: string };
   readonly prepared = this.preparedState.asReadonly();
   readonly review = this.reviewState.asReadonly();
@@ -295,11 +306,14 @@ export class ManualBackupService {
   async refreshPasswordState(): Promise<ManualPasswordState> {
     this.assertAccess();
     const generation = this.generation();
-    const state = this.platform === 'android' ? (await this.nativeCall(() => native.passwordState(this.nativeOptions(this.requireNativeAccess())))).state
-      : this.credential ? 'configured' : 'not-configured';
-    this.assertAccess(generation);
-    this.passwordState.set(state);
-    return state;
+    const access = this.platform === 'android' ? this.requireNativeAccess() : undefined;
+    try {
+      const state = access ? (await this.nativeCall(() => native.passwordState(this.nativeOptions(access)))).state
+        : this.credential ? 'configured' : 'not-configured';
+      this.assertAccess(generation);
+      this.passwordState.set(state);
+      return state;
+    } finally { if (access) this.refreshObservedBiometrics(access); }
   }
 
   validatePassword(password: string) {
@@ -322,27 +336,51 @@ export class ManualBackupService {
   async observeBiometricAvailability(): Promise<void> {
     const access = this.nativeAccess();
     if (!access) return;
-    if (!this.biometricListener) {
-      this.biometricListener = native.addListener('manualBiometricAvailability', event => {
-        if (this.biometricListener && this.nativeAccess() === access && event.authorization === access.authorization &&
-            event.namespace === access.namespace) this.biometricState.set(event.status);
-      });
-    }
-    const listener = this.biometricListener;
+    if (this.biometricObservation?.access === access) return this.biometricObservation.initial;
+    const id = crypto.randomUUID();
+    const listener = native.addListener('manualBiometricAvailability', event => {
+      const observation = this.biometricObservation;
+      if (observation?.id !== id || event.observationId !== id || this.nativeAccess() !== access ||
+          event.authorization !== access.authorization || event.namespace !== access.namespace) return;
+      observation.events++;
+      this.biometricState.set(event.status);
+    });
+    const observation: BiometricObservation = { id, access, listener, request: 0, events: 0, sampled: false };
+    this.biometricObservation = observation;
+    observation.initial = this.sampleBiometrics(observation);
+    return observation.initial;
+  }
+
+  private refreshObservedBiometrics(access: NativeAccess): void {
+    const observation = this.biometricObservation;
+    if (observation?.access === access && observation.sampled) void this.sampleBiometrics(observation);
+  }
+
+  private async sampleBiometrics(observation: BiometricObservation): Promise<void> {
+    const { access, id } = observation;
+    const request = ++observation.request;
+    const current = () => this.biometricObservation === observation && this.nativeAccess() === access && observation.request === request;
     try {
-      await listener;
-      if (this.biometricListener !== listener || this.nativeAccess() !== access) return;
-      const { status } = await native.biometricAvailability(this.nativeOptions(access));
-      if (this.biometricListener === listener && this.nativeAccess() === access) this.biometricState.set(status);
+      await observation.listener;
+      if (!current()) return;
+      observation.sampled = true;
+      const events = observation.events;
+      const { status } = await native.biometricAvailability({ ...this.nativeOptions(access), observationId: id });
+      if (current() && observation.events === events) this.biometricState.set(status);
     } catch {
-      if (this.biometricListener === listener) this.stopBiometricAvailability();
+      if (current()) this.stopBiometricAvailability();
     }
   }
 
   stopBiometricAvailability(): void {
-    const listener = this.biometricListener;
-    this.biometricListener = undefined;
-    if (listener) void listener.then(handle => handle.remove()).catch(() => undefined);
+    const observation = this.biometricObservation;
+    this.biometricObservation = undefined;
+    if (observation) {
+      void observation.listener.then(handle => handle.remove()).catch(() => undefined);
+      if (observation.sampled) void Promise.resolve().then(() => native.stopBiometricAvailability({
+        ...observation.access, observationId: observation.id,
+      })).catch(() => undefined);
+    }
     this.biometricState.set('HIDDEN');
   }
 
@@ -771,6 +809,7 @@ export class ManualBackupService {
       this.operationState.set(null);
       this.transferProgressState.set(null);
       release?.();
+      if (access && (type === 'password' || type === 'prepare' || type === 'preview')) this.refreshObservedBiometrics(access);
     }
   }
 

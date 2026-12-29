@@ -497,13 +497,26 @@ export class DropboxSyncService {
     const account = this.requireAccount();
     const signal = AbortSignal.any([owner, this.sessionAbort.signal]);
     const native = await this.android();
-    const listener = await native.onBiometric(account.id, status => { if (!signal.aborted) update(status); });
-    if (signal.aborted) { await listener.remove(); return; }
-    signal.addEventListener('abort', () => { void listener.remove().catch(() => undefined); }, { once: true });
+    if (signal.aborted) return;
+    const observationId = crypto.randomUUID();
+    let events = 0;
+    const listener = await native.onBiometric(account.id, observationId, status => {
+      if (signal.aborted) return;
+      events++;
+      update(status);
+    });
+    if (signal.aborted) { await listener.remove().catch(() => undefined); return; }
+    const stop = () => {
+      signal.removeEventListener('abort', stop);
+      void listener.remove().catch(() => undefined);
+      void native.command('stopBiometricResetAvailability', { ticket, observationId }, account.id).catch(() => undefined);
+    };
+    signal.addEventListener('abort', stop, { once: true });
     try {
-      const { status } = await native.command('biometricResetAvailability', { ticket }, account.id, signal);
-      if (!signal.aborted) update(status);
-    } catch (error) { await listener.remove().catch(() => undefined); throw error; }
+      const observedEvents = events;
+      const { status } = await native.command('biometricResetAvailability', { ticket, observationId }, account.id, signal);
+      if (!signal.aborted && events === observedEvents) update(status);
+    } catch (error) { if (!signal.aborted) stop(); throw error; }
   }
 
   async authenticateAndroidBiometricReset(ticket: string, requestId: string, title: string, cancel: string,

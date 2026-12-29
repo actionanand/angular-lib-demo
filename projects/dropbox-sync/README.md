@@ -2,14 +2,14 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/dropbox-sync/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/dropbox-sync)
 
-**22.3.2 candidate** contributes opt-in encrypted-only restore while retaining the existing backup formats and default restore behavior.
+**22.3.3 candidate** refreshes native biometric availability after credential work. Encrypted-only restore remains an independent opt-in.
 
 Dropbox backup and transactional restore for standalone Angular 22 apps. The reusable panel works in supported browsers and Capacitor Android.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/dropbox-sync@22.3.2 @lucide/angular@^1.91.0 @capacitor/core@^8
+npm install @ng-ar/dropbox-sync@22.3.3 @lucide/angular@^1.91.0 @capacitor/core@^8
 ```
 
 | Dependency | Version | Installation |
@@ -18,7 +18,7 @@ npm install @ng-ar/dropbox-sync@22.3.2 @lucide/angular@^1.91.0 @capacitor/core@^
 | `@lucide/angular` | `^1.91.0` | Required peer for panel icons |
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `tslib` | `^2.3.0` | Installed transitively |
-| `@ng-ar/backup-core` | `22.3.2` | Shared backup codec, installed transitively |
+| `@ng-ar/backup-core` | `22.3.3` | Shared backup codec, installed transitively |
 | `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match your Capacitor version |
 | `io.github.actionanand.ar:dropbox-sync` | `1.6.1` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.1) |
 
@@ -284,9 +284,9 @@ Reopen the backup to obtain a review under the current policy.
 ## Migrate from 22.3.1
 
 Upgrade the Android host to Maven 1.6.1 and resynchronize Capacitor with
-22.3.2. Keep the adapter, namespace, account settings and existing imports.
+22.3.3. Keep the adapter, namespace, account settings and existing imports.
 Use matching Angular and Maven booleans when opting into strict restore.
-[Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.2-MIGRATION.md)
+[Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.3-MIGRATION.md)
 
 ## Upgrade from 22.1.0
 

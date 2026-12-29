@@ -2,7 +2,7 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/manual-backup/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.2 candidate** contributes opt-in encrypted-only restore while retaining the existing backup formats and default restore behavior.
+**22.3.3 candidate** refreshes native biometric availability after credential work. Encrypted-only restore remains an independent opt-in.
 
 Headless offline backup and restore for Angular 22 browsers and Capacitor Android.
 The library prepares one file for repeated save or share attempts and uses a
@@ -12,10 +12,10 @@ account or App Key.
 ## Installation
 
 ```sh
-npm install @ng-ar/manual-backup@22.3.2 @capacitor/core@^8
+npm install @ng-ar/manual-backup@22.3.3 @capacitor/core@^8
 ```
 
-Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.2` installs as a
+Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.3` installs as a
 dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 
 | Dependency | Supported version | How installed |
@@ -24,7 +24,7 @@ dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `@capacitor/android`, `@capacitor/cli` | Matching Capacitor 8.x | Install for native Android only |
 | `tslib` | `^2.3.0` | Automatic dependency |
-| `@ng-ar/backup-core` | `22.3.2` | Automatic dependency |
+| `@ng-ar/backup-core` | `22.3.3` | Automatic dependency |
 | AR Dropbox Sync Maven | `1.6.1` | Automatically resolved by the Android plugin from Maven Central |
 | Zone.js | — | Not required; zoneless and Zone.js host apps supported |
 
@@ -250,7 +250,7 @@ For a manual-only ready-made panel, install the combined UI (no direct engine
 dependencies are needed unless you use their standalone APIs):
 
 ```sh
-npm install @ng-ar/backup-ui@22.3.2 @capacitor/core@^8 @lucide/angular@^1.91.0
+npm install @ng-ar/backup-ui@22.3.3 @capacitor/core@^8 @lucide/angular@^1.91.0
 ```
 
 ```ts
@@ -306,7 +306,7 @@ independent native authorization boundary approves access.
 Upgrade the matching suite packages, synchronize Capacitor and retain the
 same namespace and host authorization provider. For strict mode, review
 required archives under the new policy and keep their original passwords
-available. [Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.2-MIGRATION.md)
+available. [Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.3-MIGRATION.md)
 
 ## Troubleshooting
 

@@ -8,6 +8,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,12 +27,13 @@ internal class NativeReviews {
     private data class Prompt(val request: String, val job: Job)
     private data class Proof(val id: String, val request: String, val review: Review<PasswordResetReview>,
         val grant: BiometricResetAuthorization)
+    private data class Observer(val ticket: String, val id: String?, val job: Job)
     private val conflicts = mutableMapOf<String, Review<ConflictTicket>>()
     private val restores = mutableMapOf<String, Review<RestoreTicket>>()
     private val resets = mutableMapOf<String, Review<PasswordResetReview>>()
     private val prompts = mutableMapOf<String, Prompt>()
     private val proofs = mutableMapOf<String, Proof>()
-    private val observers = mutableMapOf<String, Job>()
+    private val observers = mutableMapOf<String, Observer>()
 
     suspend fun invalidate(namespace: String, sync: DropboxSync<*>) {
         conflicts.remove(namespace)
@@ -256,9 +258,18 @@ internal class NativeReviews {
     }
 
     suspend fun biometric(call: PluginCall, sync: DropboxSync<*>, namespace: String, host: DropboxSyncHost,
-        activity: Activity?, privateBridge: Boolean, scope: CoroutineScope, current: () -> Boolean, publish: (String) -> Unit) {
+        activity: Activity?, privateBridge: Boolean, scope: CoroutineScope, current: () -> Boolean,
+        publish: (String?, String) -> Unit) {
         val action = call.getString("action")
         val request = call.getString("requestId")
+        val observation = call.getString("observationId")
+        if (action == "stopBiometricResetAvailability") {
+            val owner = observers[namespace]
+            if (owner != null && observation != null && owner.id == observation && owner.ticket == call.getString("ticket")) {
+                observers.remove(namespace)?.job?.cancel()
+            }
+            return call.resolve()
+        }
         if (action == "releaseResetBiometric") {
             if (request != null) retireBiometrics(namespace, request)
             return call.resolve()
@@ -275,16 +286,24 @@ internal class NativeReviews {
         fun stillCurrent(): Boolean = current() && resets[namespace] === review && auth === policyHost.dropboxBackupAuthorization(namespace) &&
             host.allowsDropboxPasswordReset(namespace)
         if (action == "biometricResetAvailability") {
-            observers.remove(namespace)?.cancel()
-            observers[namespace] = scope.launch {
-                policy.enabled.collect { enabled ->
+            observers.remove(namespace)?.job?.cancel()
+            val status = sync.biometricResetAvailability(activity, policy).name
+            val job = scope.launch {
+                var last = status
+                combine(policy.enabled, sync.state, sync.operationState, sync.passwordResetPending) { enabled, _, _, _ -> enabled }
+                    .collect { enabled ->
                     if (stillCurrent()) {
                         if (!enabled) proofs.remove(namespace)?.grant?.close()
-                        publish(sync.biometricResetAvailability(activity, policy).name)
+                        val updated = if (sync.passwordResetPending.value) "HIDDEN" else sync.biometricResetAvailability(activity, policy).name
+                        if (updated != last) {
+                            last = updated
+                            publish(observation, updated)
+                        }
                     }
                 }
             }
-            return call.resolve(JSObject().put("status", sync.biometricResetAvailability(activity, policy).name))
+            observers[namespace] = Observer(review.id, observation, job)
+            return call.resolve(JSObject().put("status", status))
         }
         if (request == null || prompts.containsKey(namespace)) return call.reject("Biometric verification already active", "BUSY")
         val prompt = Prompt(request, requireNotNull(currentCoroutineContext()[Job]))
@@ -320,7 +339,7 @@ internal class NativeReviews {
     }
 
     private fun retireBiometrics(namespace: String, request: String? = null) {
-        if (request == null) observers.remove(namespace)?.cancel()
+        if (request == null) observers.remove(namespace)?.job?.cancel()
         prompts[namespace]?.takeIf { request == null || it.request == request }?.let {
             prompts.remove(namespace)
             it.job.cancel()

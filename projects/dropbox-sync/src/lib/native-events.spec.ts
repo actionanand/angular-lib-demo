@@ -77,6 +77,46 @@ const backup = { id: 'f', revision: '1', path: '/test/Test.ards', size: 12, cont
   modifiedAt: '2026-12-13T09:00:00Z' };
 const connected = { account, backups: [backup], lastVerified: null, passwordResetEnabled: true };
 
+it('accepts a newer biometric event and discards replies and events from a closed reset review', async () => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValueOnce(connected);
+  await sync.refresh();
+  const owner = new AbortController();
+  const update = vi.fn();
+  const dispatched = deferred();
+  const response = deferred();
+  bridge.command.mockImplementationOnce(async () => {
+    dispatched.resolve();
+    await response.promise;
+    return { status: 'BUSY' };
+  }).mockResolvedValue(undefined);
+
+  const pending = sync.observeAndroidBiometricReset('first-review', update, owner.signal);
+  await dispatched.promise;
+  const first = bridge.command.mock.calls[0][0];
+  const oldEvent = bridge.events.get('dropboxBiometricAvailability');
+  oldEvent?.({ ...first, status: 'BUSY' });
+  oldEvent?.({ ...first, status: 'AVAILABLE' });
+  response.resolve();
+  await pending;
+  expect(update.mock.calls).toEqual([['BUSY'], ['AVAILABLE']]);
+
+  owner.abort();
+  const replacement = new AbortController();
+  const nextUpdate = vi.fn();
+  bridge.command.mockResolvedValueOnce({ status: 'DISABLED' });
+  await sync.observeAndroidBiometricReset('new-review', nextUpdate, replacement.signal);
+  oldEvent?.({ ...first, status: 'AVAILABLE' });
+  bridge.events.get('dropboxBiometricAvailability')?.({ ...first, status: 'AVAILABLE' });
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(nextUpdate.mock.calls).toEqual([['DISABLED']]);
+  expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({
+    action: 'stopBiometricResetAvailability', ticket: 'first-review', observationId: first.observationId,
+  }));
+  expect(bridge.remove).toHaveBeenCalledTimes(1);
+  replacement.abort();
+});
+
 it('completes an explicit reconnect when queued state and authorization events arrive', async () => {
   const sync = TestBed.inject(DropboxSyncService);
   bridge.state.mockResolvedValueOnce(connected);

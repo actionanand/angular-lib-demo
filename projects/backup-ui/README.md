@@ -2,7 +2,7 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-ui/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.2 candidate** contributes opt-in encrypted-only restore while retaining the existing backup formats and default restore behavior.
+**22.3.3 candidate** refreshes native biometric availability after credential work. Encrypted-only restore remains an independent opt-in.
 
 Standalone Backup & Restore panels for Angular 22 and Capacitor Android. The
 suite combines offline file backup with the existing Dropbox panel. Each part
@@ -11,11 +11,11 @@ can also be used independently.
 ## Installation
 
 ```sh
-npm install @ng-ar/backup-ui@22.3.2 @capacitor/core@^8 @lucide/angular@^1.91.0
+npm install @ng-ar/backup-ui@22.3.3 @capacitor/core@^8 @lucide/angular@^1.91.0
 ```
 
 Angular core and common `^22.0.0` are peers. The Manual Backup, Dropbox Sync and
-Backup Core 22.3.2 packages install transitively. Use the Angular app's normal zoneless or
+Backup Core 22.3.3 packages install transitively. Use the Angular app's normal zoneless or
 Zone.js configuration. Zone.js is not a package dependency and the production demo is zoneless.
 
 | Dependency | Supported version | How installed |
@@ -25,10 +25,10 @@ Zone.js configuration. Zone.js is not a package dependency and the production de
 | `@capacitor/android`, `@capacitor/cli` | Matching Capacitor 8.x | Install for native Android only |
 | `tslib` | `^2.3.0` | Automatic dependency |
 | `@lucide/angular` | `^1.91.0` | Required peer for icons |
-| `@ng-ar/backup-core`, `@ng-ar/dropbox-sync`, `@ng-ar/manual-backup` | `22.3.2` | Automatically installed, exact matching versions |
+| `@ng-ar/backup-core`, `@ng-ar/dropbox-sync`, `@ng-ar/manual-backup` | `22.3.3` | Automatically installed, exact matching versions |
 | AR Dropbox Sync Maven | `1.6.1` | Automatically resolved by both Android plugins from Maven Central |
 
-If the Angular app already provides its peers, `npm install @ng-ar/backup-ui@22.3.2` is enough. For normal combined use, do not declare the three engine packages separately. Add a direct engine dependency only when your app directly uses its standalone APIs.
+If the Angular app already provides its peers, `npm install @ng-ar/backup-ui@22.3.3` is enough. For normal combined use, do not declare the three engine packages separately. Add a direct engine dependency only when your app directly uses its standalone APIs.
 
 ## Quick start
 
@@ -361,14 +361,14 @@ For the shared dataset transaction, the application owns consistent snapshots, s
 
 ## Migrate from 22.3.1
 
-Use 22.3.2 as the single direct Backup Suite dependency and keep existing
+Use 22.3.3 as the single direct Backup Suite dependency and keep existing
 host adapters. Synchronize Capacitor after rebuilding the Android host with
-the matching restore policy. [Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.2-MIGRATION.md)
+the matching restore policy. [Suite migration](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.3-MIGRATION.md)
 
 ## Migration and troubleshooting
 
 - Existing Dropbox-only applications may keep their current engine, provider, namespace and backup naming, or migrate to the combined provider without duplicating the service.
-- Install all exact 22.3.2 suite dependencies through Backup UI. Run `npm ls @ng-ar/backup-core @ng-ar/backup-ui @ng-ar/manual-backup @ng-ar/dropbox-sync` to check one matching version of each.
+- Install all exact 22.3.3 suite dependencies through Backup UI. Run `npm ls @ng-ar/backup-core @ng-ar/backup-ui @ng-ar/manual-backup @ng-ar/dropbox-sync` to check one matching version of each.
 - Keep the prior manual legacy decoder if your host format differs from raw/ARGZ/ARDS. Verify a real old backup before removing the old import path.
 - If a panel is absent, verify the engine was enabled in `provideBackup`. If it is locked, verify the native authorization boundary and `initialHostAccess`.
 - If native operations fail, check plugin sync, supported WebView, host registration and the Maven/Kotlin toolchain. Android-only capabilities are unavailable on web/native iOS. Browser background tasks require a live page.

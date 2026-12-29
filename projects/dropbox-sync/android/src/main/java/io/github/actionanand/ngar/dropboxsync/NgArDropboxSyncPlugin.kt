@@ -380,12 +380,12 @@ class NgArDropboxSyncPlugin : Plugin() {
     fun command(call: PluginCall) = withSync(call) { sync, namespace ->
         val session = call.getString("sessionId")
         val host = context.applicationContext as DropboxSyncHost
-        if (call.getString("action") in setOf("biometricResetAvailability", "authenticateReset", "releaseResetBiometric")) {
+        if (call.getString("action") in setOf("biometricResetAvailability", "stopBiometricResetAvailability", "authenticateReset", "releaseResetBiometric")) {
             if (!isVerified(sync, namespace, session)) return@withSync call.reject("Verify the current Dropbox session again", "SESSION_CHANGED")
             return@withSync reviews.biometric(call, sync, namespace, host, activity, !bridge.config.isLoggingEnabled, scope,
-                current = { isVerified(sync, namespace, session) }, publish = { status ->
+                current = { isVerified(sync, namespace, session) }, publish = { observationId, status ->
                     notifyListeners("dropboxBiometricAvailability", JSObject().put("namespace", namespace)
-                        .put("sessionId", session).put("status", status))
+                        .put("sessionId", session).put("observationId", observationId).put("status", status))
                 })
         }
         authorizationLock.withLock {

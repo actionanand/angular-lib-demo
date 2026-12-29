@@ -36,6 +36,7 @@ export class ManualBackupPanel {
   private readonly working = signal(false);
   readonly busy = computed(() => this.working() || !!this.manual.operation() ||
     (this.manual.hostAccess() && !this.manual.authorizationReady()));
+  readonly closeBlocked = computed(() => this.busy() && (this.mode() !== 'settings' || !!this.manual.operation()));
   readonly datasetBusy = computed(() => this.busy() || this.manual.datasetBusy());
   private owner = 0;
   private browserPicker?: { input: HTMLInputElement; owner: number; generation: number };
@@ -212,6 +213,7 @@ export class ManualBackupPanel {
   open(mode: DialogMode): void {
     const dialog = this.dialog()?.nativeElement;
     if (this.destroyed || !dialog?.isConnected || !this.manual.hostAccess()) return;
+    if (this.mode() === 'settings' && mode !== 'settings' && mode !== 'reset-biometric') this.manual.stopBiometricAvailability();
     this.clearFields();
     this.error.set(null);
     this.mode.set(mode);
@@ -224,6 +226,7 @@ export class ManualBackupPanel {
   }
 
   beginBiometricReset(): void {
+    if (this.mode() !== 'settings' || this.manual.biometricAvailability() !== 'AVAILABLE') return;
     this.perform(async action => {
       await action.own(this.manual.authenticateBiometricReset(this.text('biometricReset'), this.text('cancel')));
       if (action.current()) this.open('reset-biometric');
@@ -274,7 +277,7 @@ export class ManualBackupPanel {
   }
 
   close(): void {
-    if (this.busy()) return;
+    if (this.closeBlocked()) return;
     this.dismissDialog();
   }
 

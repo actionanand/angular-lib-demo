@@ -90,6 +90,7 @@ class NgArManualBackupPlugin : Plugin() {
     private data class FileWork(val token: String, val job: Job)
     private data class ResetProof(val id: String, val token: String, val manager: ManualBackupPasswordManager,
         val grant: BiometricResetAuthorization)
+    private data class BiometricObserver(val id: String?, val job: Job)
     private data class DocumentRequest(val call: PluginCall, val namespace: String, val id: String, val authorization: String,
         val saving: Boolean, val lifecycle: ManualDocumentLifecycle = ManualDocumentLifecycle(),
         var launcher: ActivityResultLauncher<Intent>? = null)
@@ -102,7 +103,7 @@ class NgArManualBackupPlugin : Plugin() {
     private val fileJobs = mutableMapOf<String, FileWork>()
     private var resetProof: ResetProof? = null
     private var submittingProof: ResetProof? = null
-    private var policyObserver: Job? = null
+    private val policyObservers = mutableMapOf<String, BiometricObserver>()
     private var documentRequest: DocumentRequest? = null
     private val passwordMutations = Mutex()
     private val workspace = lazy { ManualBackupWorkspace.open(context.cacheDir) }
@@ -206,23 +207,42 @@ class NgArManualBackupPlugin : Plugin() {
     @PluginMethod
     fun biometricAvailability(call: PluginCall) = guarded(call) { namespace ->
         requirePrivateBridge()
+        val token = authorizeRequest(call, namespace)
+        val observation = call.getString("observationId")
         val policy = biometricPolicy(namespace)
         val current = activity ?: fail("PERMISSION")
         val manager = manager(call, namespace)
-        policyObserver?.cancel()
-        policyObserver = policy?.let { configured -> scope.launch {
-            configured.enabled.collect {
-                try { authorizeRequest(call, namespace) } catch (_: BackupFailure) { return@collect }
-                catch (_: BackupAuthorizationRevoked) { return@collect }
-                if (!it) resetProof?.takeIf { proof -> proof.token == call.getString("authorization") }?.let { proof ->
-                    retireProof(proof.id, proof.token)
+        val status = manager.biometricResetAvailability(current, policy)
+        val previous = policyObservers[token]
+        if (previous?.id != observation || (previous == null && policy != null)) {
+            policyObservers.remove(token)?.job?.cancel()
+            if (policy != null) {
+                val job = scope.launch {
+                    var last = status
+                    policy.enabled.collect { enabled ->
+                        try { authorizeRequest(call, namespace) } catch (_: BackupFailure) { return@collect }
+                        catch (_: BackupAuthorizationRevoked) { return@collect }
+                        if (!enabled) resetProof?.takeIf { it.token == token }?.let { retireProof(it.id, token) }
+                        val updated = manager.biometricResetAvailability(current, policy)
+                        if (last != updated) {
+                            last = updated
+                            notifyListeners("manualBiometricAvailability", JSObject().put("namespace", namespace)
+                                .put("authorization", token).put("observationId", observation).put("status", updated.name))
+                        }
+                    }
                 }
-                notifyListeners("manualBiometricAvailability", JSObject().put("namespace", namespace)
-                    .put("authorization", call.getString("authorization"))
-                    .put("status", manager.biometricResetAvailability(current, configured).name))
+                policyObservers[token] = BiometricObserver(observation, job)
             }
-        } }
-        call.resolve(JSObject().put("status", manager.biometricResetAvailability(current, policy).name))
+        }
+        call.resolve(JSObject().put("status", status.name))
+    }
+
+    @PluginMethod
+    fun stopBiometricAvailability(call: PluginCall) = guarded(call) { namespace ->
+        val token = authorizeRequest(call, namespace)
+        val id = call.getString("observationId") ?: fail("CONFLICT")
+        if (policyObservers[token]?.id == id) policyObservers.remove(token)?.job?.cancel()
+        call.resolve()
     }
 
     @PluginMethod
@@ -732,6 +752,7 @@ class NgArManualBackupPlugin : Plugin() {
     }
 
     private suspend fun retireFiles(token: String) {
+        policyObservers.remove(token)?.job?.cancel()
         retireProof(resetProof?.id, token)
         retireProof(submittingProof?.id, token)
         fileJobs.values.filter { it.token == token }.forEach { it.job.cancel() }

@@ -10,6 +10,7 @@ const { bridge } = vi.hoisted(() => ({ bridge: {
   prepareFile: vi.fn(), pick: vi.fn(), decodeFile: vi.fn(),
   readFileChunk: vi.fn(), verifyAuthorization: vi.fn(), cancelFileOperation: vi.fn(),
   biometricAvailability: vi.fn(), authenticateBiometricReset: vi.fn(), releaseBiometricProof: vi.fn(), password: vi.fn(),
+  passwordState: vi.fn(), stopBiometricAvailability: vi.fn(async () => undefined),
 } }));
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true }, registerPlugin: () => bridge,
@@ -131,6 +132,114 @@ it('keeps the submitting biometric proof alive when a duplicate reset is rejecte
   expect(bridge.releaseBiometricProof).toHaveBeenCalledExactlyOnceWith({
     namespace: 'notes', authorization: 'native-a', id: 'one-use-proof',
   });
+});
+
+it('refreshes a BUSY biometric observation after the overlapping credential read settles', async () => {
+  const { manual } = setup();
+  const credential = deferred<{ state: 'configured' }>();
+  bridge.addListener.mockResolvedValue({ remove: async () => undefined });
+  bridge.passwordState.mockReturnValueOnce(credential.promise);
+  bridge.biometricAvailability.mockResolvedValue({ status: 'AVAILABLE' }).mockResolvedValueOnce({ status: 'BUSY' });
+  await manual.whenAuthorizationReady();
+
+  const refresh = manual.refreshPasswordState();
+  await manual.observeBiometricAvailability();
+  expect(manual.biometricAvailability()).toBe('BUSY');
+  credential.resolve({ state: 'configured' });
+  await refresh;
+  await vi.waitFor(() => expect(manual.biometricAvailability()).toBe('AVAILABLE'), { timeout: 350 });
+  expect(bridge.biometricAvailability).toHaveBeenCalledTimes(2);
+  expect(bridge.addListener).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the newer biometric answer when a BUSY reply and old observer event arrive late', async () => {
+  const { manual } = setup();
+  const slow = deferred<{ status: 'BUSY' }>();
+  const requested = deferred<void>();
+  const remove = vi.fn(async () => undefined);
+  bridge.addListener.mockResolvedValue({ remove });
+  bridge.biometricAvailability.mockResolvedValue({ status: 'AVAILABLE' }).mockImplementationOnce(() => {
+    requested.resolve();
+    return slow.promise;
+  });
+  bridge.passwordState.mockResolvedValue({ state: 'configured' });
+  await manual.whenAuthorizationReady();
+  const observation = manual.observeBiometricAvailability();
+  await requested.promise;
+  const originalEvent = bridge.addListener.mock.calls[0][1];
+  const originalOptions = bridge.biometricAvailability.mock.calls[0][0];
+  await manual.refreshPasswordState();
+  await vi.waitFor(() => expect(manual.biometricAvailability()).toBe('AVAILABLE'));
+  slow.resolve({ status: 'BUSY' });
+  await observation;
+  expect(manual.biometricAvailability()).toBe('AVAILABLE');
+
+  manual.stopBiometricAvailability();
+  await manual.observeBiometricAvailability();
+  originalEvent({ ...originalOptions, status: 'BUSY' });
+  const currentEvent = bridge.addListener.mock.calls[1][1];
+  currentEvent({ ...originalOptions, status: 'BUSY' });
+  expect(manual.biometricAvailability()).toBe('AVAILABLE');
+  await vi.waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  expect(bridge.stopBiometricAvailability).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    observationId: originalOptions.observationId,
+  }));
+});
+
+it('retires pending observation and credential work on authorization changes', async () => {
+  const { manual } = setup();
+  const slow = deferred<{ status: 'BUSY' }>();
+  const credential = deferred<{ state: 'configured' }>();
+  const requested = deferred<void>();
+  const remove = vi.fn(async () => undefined);
+  bridge.addListener.mockResolvedValue({ remove });
+  bridge.biometricAvailability.mockResolvedValue({ status: 'DISABLED' }).mockImplementationOnce(() => {
+    requested.resolve();
+    return slow.promise;
+  });
+  bridge.passwordState.mockReturnValueOnce(credential.promise);
+  await manual.whenAuthorizationReady();
+  const refresh = manual.refreshPasswordState();
+  const observed = manual.observeBiometricAvailability();
+  await requested.promise;
+  manual.setHostAccess(false);
+  expect(manual.biometricAvailability()).toBe('HIDDEN');
+  bridge.bindAuthorization.mockResolvedValueOnce({ authorization: 'native-b' });
+  manual.setHostAccess(true);
+  await manual.whenAuthorizationReady();
+  await manual.observeBiometricAvailability();
+  slow.resolve({ status: 'BUSY' });
+  credential.resolve({ state: 'configured' });
+  await observed;
+  await expect(refresh).rejects.toMatchObject({ code: 'permission' });
+  expect(manual.biometricAvailability()).toBe('DISABLED');
+  expect(bridge.biometricAvailability).toHaveBeenCalledTimes(2);
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+it('ignores a sample behind a native event and prevents duplicate prompt dispatch', async () => {
+  const { manual } = setup();
+  const slow = deferred<{ status: 'BUSY' }>();
+  const requested = deferred<void>();
+  const prompt = deferred<{ id: string }>();
+  bridge.addListener.mockResolvedValue({ remove: async () => undefined });
+  bridge.biometricAvailability.mockImplementationOnce(() => { requested.resolve(); return slow.promise; });
+  bridge.authenticateBiometricReset.mockReturnValueOnce(prompt.promise);
+  await manual.whenAuthorizationReady();
+  const observed = manual.observeBiometricAvailability();
+  await requested.promise;
+  const event = bridge.addListener.mock.calls[0][1];
+  const options = bridge.biometricAvailability.mock.calls[0][0];
+  event({ ...options, status: 'AVAILABLE' });
+  slow.resolve({ status: 'BUSY' });
+  await observed;
+  expect(manual.biometricAvailability()).toBe('AVAILABLE');
+  const pending = manual.authenticateBiometricReset('Verify', 'Cancel');
+  await expect(manual.authenticateBiometricReset('Verify', 'Cancel')).rejects.toMatchObject({ code: 'busy' });
+  expect(bridge.authenticateBiometricReset).toHaveBeenCalledTimes(1);
+  prompt.resolve({ id: 'synthetic-proof' });
+  await pending;
+  manual.dismissBiometricReset();
 });
 
 it('uses consecutive bounded chunks for preparation and releases the staged source', async () => {

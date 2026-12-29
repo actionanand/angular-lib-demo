@@ -38,7 +38,8 @@ export interface NativeRequests {
   restore: Ticket & Consent & { mode: 'replace' | 'merge' };
   dismiss: Ticket;
   reviewReset: Record<string, never>;
-  biometricResetAvailability: Ticket;
+  biometricResetAvailability: Ticket & { observationId?: string };
+  stopBiometricResetAvailability: Ticket & { observationId: string };
   authenticateReset: Ticket & { requestId: string; title: string; cancel: string };
   releaseResetBiometric: { requestId: string };
   confirmReset: Ticket & Consent & { password?: string; confirmation?: string; biometricProof?: string };
@@ -64,6 +65,7 @@ export interface NativeResults {
   reviewReset: Ticket & { accountName: string; files: readonly BackupEntry[]; willBackUpLocalData: boolean; pending: boolean;
     biometric?: NativeBiometricAvailability };
   biometricResetAvailability: { status: NativeBiometricAvailability };
+  stopBiometricResetAvailability: void;
   authenticateReset: { id: string };
   releaseResetBiometric: void;
   confirmReset: { recovery: BackupEntry | null };
