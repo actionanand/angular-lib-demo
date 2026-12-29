@@ -1,5 +1,40 @@
 # Backup UI Suite validation
 
+## 22.3.3 biometric proof-retirement follow-up
+
+This review starts at `92301297166bc0c87a9457441c81beaf1dd88616` on
+`fix/backup-suite-22-3-3`. In the pre-fix Chromium reproduction, the Dropbox
+dialog still rendered “Verified. Review the files” after proof retirement.
+Native expiry and preference changes retired the grant without notifying
+Angular. Manual Backup also retained the proof identifier and allowed its
+biometric confirmation screen to reach submission with a retired grant.
+
+Both bridges now notify the WebView when they retire the exact proof. The
+notification carries the namespace and native authorization or verified
+Dropbox session, plus the prompt request and proof IDs. Dropbox also binds
+the event to the reviewed ticket. Listeners are registered before dispatch,
+retired with their owners and isolated from availability observations.
+Manual Backup exposes a read-only verification signal. Dropbox retains the
+user's biometric choice separately from the proof, including on a replacement
+review. Each confirmation requires the current proof and explicit consent.
+The native Maven operation continues to enforce expiry and single use.
+
+The focused Chromium checks cover the verification indicator, fresh prompts,
+late retirement and authentication responses, owner changes, listener cleanup,
+and rejection of a reset after retirement. The previous BUSY regressions
+remain part of the standard Angular run. The enrolled-emulator fixture uses
+real Android prompts and verifies both Maven's native grant deadline and the
+WebView retirement notifications. It exercises expiry, preference toggling,
+backgrounding, successful reauthentication and preserved test cloud state.
+
+The [feature branch workflow runs](https://github.com/actionanand/angular-lib-demo/actions/workflows/dropbox-sync-android.yml?query=branch%3Afix%2Fbackup-suite-22-3-3)
+record the package, Angular and native validation for each exact SHA. For this
+follow-up, review the mandatory jobs and the extended biometric and receipt
+job under the same workflow run. The workflow uploads the canonical archives,
+synthetic debug APK, Android traces and the complete receipt digest report.
+The preceding 22.3.3 report below documents the initial availability patch
+and its independently reviewed candidate.
+
 ## 22.3.3 biometric availability follow-up
 
 The patch branch `fix/backup-suite-22-3-3` started at verified remote `main`

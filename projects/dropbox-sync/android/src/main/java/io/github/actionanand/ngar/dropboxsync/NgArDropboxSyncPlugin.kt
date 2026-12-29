@@ -386,6 +386,10 @@ class NgArDropboxSyncPlugin : Plugin() {
                 current = { isVerified(sync, namespace, session) }, publish = { observationId, status ->
                     notifyListeners("dropboxBiometricAvailability", JSObject().put("namespace", namespace)
                         .put("sessionId", session).put("observationId", observationId).put("status", status))
+                }, publishRetired = { id ->
+                    notifyListeners("dropboxBiometricProofRetired", JSObject().put("namespace", namespace)
+                        .put("sessionId", session).put("ticket", call.getString("ticket"))
+                        .put("requestId", call.getString("requestId")).put("id", id))
                 })
         }
         authorizationLock.withLock {
@@ -507,6 +511,11 @@ class NgArDropboxSyncPlugin : Plugin() {
         transfer = null
         current.file.delete()
         call.resolve()
+    }
+
+    override fun handleOnStop() {
+        reviews.background()
+        super.handleOnStop()
     }
 
     override fun handleOnDestroy() {

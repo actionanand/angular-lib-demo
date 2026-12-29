@@ -83,6 +83,8 @@ interface NativeManualPlugin {
   addListener(event: 'manualBiometricAvailability', listener: (event: NativeAccess & {
     observationId: string; status: ManualBiometricAvailability }) => void):
     Promise<PluginListenerHandle>;
+  addListener(event: 'manualBiometricProofRetired', listener: (event: NativeAccess & { requestId: string; id: string }) => void):
+    Promise<PluginListenerHandle>;
   passwordState(options: NativeConfiguration): Promise<{ state: ManualPasswordState }>;
   password(options: NativeConfiguration & { action: 'create' | 'change' | 'reset'; password: string;
     confirmation: string; current?: string; consent?: true; biometricProof?: string }): Promise<void>;
@@ -144,7 +146,9 @@ export class ManualBackupService {
   private readonly biometricState = signal<ManualBiometricAvailability>('HIDDEN');
   readonly biometricAvailability = this.biometricState.asReadonly();
   private biometricObservation?: BiometricObservation;
-  private pendingBiometric?: NativeAccess & { id: string };
+  private readonly pendingBiometric = signal<(NativeAccess & { id: string }) | undefined>(undefined);
+  readonly biometricResetVerified = computed(() => !!this.pendingBiometric());
+  private biometricAttempt?: { listener: Promise<PluginListenerHandle> };
   readonly prepared = this.preparedState.asReadonly();
   readonly review = this.reviewState.asReadonly();
   readonly operation = this.operationState.asReadonly();
@@ -390,29 +394,52 @@ export class ManualBackupService {
     return this.run('biometric', async (signal, generation, requestId, access) => {
       if (!access || this.biometricAvailability() !== 'AVAILABLE') throw new DropboxSyncError('permission');
       this.dismissBiometricReset();
-      const { id } = await this.nativeCall(() => native.authenticateBiometricReset({ ...this.nativeOptions(access), requestId, title, cancel }));
-      if (signal.aborted || this.generation() !== generation) {
-        void native.releaseBiometricProof({ ...access, id }).catch(() => undefined);
-        throw new DropboxSyncError('cancelled');
+      const listener = native.addListener('manualBiometricProofRetired', event => {
+        if (this.biometricAttempt !== attempt || this.nativeAccess() !== access || event.namespace !== access.namespace ||
+            event.authorization !== access.authorization || event.requestId !== requestId ||
+            (this.pendingBiometric() && this.pendingBiometric()?.id !== event.id)) return;
+        this.clearBiometricAttempt();
+      });
+      const attempt = { listener };
+      this.biometricAttempt = attempt;
+      const ownsAttempt = () => !signal.aborted && this.generation() === generation && this.biometricAttempt === attempt;
+      try {
+        await listener;
+        if (!ownsAttempt()) throw new DropboxSyncError('cancelled');
+        const { id } = await this.nativeCall(() => native.authenticateBiometricReset({ ...this.nativeOptions(access), requestId, title, cancel }));
+        if (!ownsAttempt()) {
+          void native.releaseBiometricProof({ ...access, id }).catch(() => undefined);
+          throw new DropboxSyncError('cancelled');
+        }
+        this.pendingBiometric.set({ ...access, id });
+      } catch (error) {
+        if (this.biometricAttempt === attempt) this.clearBiometricAttempt();
+        throw error;
       }
-      this.pendingBiometric = { ...access, id };
     });
   }
 
   dismissBiometricReset(): void {
-    const proof = this.pendingBiometric;
-    this.pendingBiometric = undefined;
+    const proof = this.pendingBiometric();
+    this.clearBiometricAttempt();
     if (proof) void native.releaseBiometricProof(proof).catch(() => undefined);
   }
 
+  private clearBiometricAttempt(): void {
+    const attempt = this.biometricAttempt;
+    this.biometricAttempt = undefined;
+    this.pendingBiometric.set(undefined);
+    if (attempt) void attempt.listener.then(handle => handle.remove()).catch(() => undefined);
+  }
+
   resetPasswordWithBiometrics(password: string, confirmation: string, consent: true): Promise<void> {
-    const proof = this.pendingBiometric;
+    const proof = this.pendingBiometric();
     if (consent !== true || !proof || this.nativeAccess()?.authorization !== proof.authorization) {
       return Promise.reject(new DropboxSyncError('permission'));
     }
     if (this.controller) return Promise.reject(new DropboxSyncError('busy'));
     return this.updatePassword('reset', password, confirmation, undefined, proof.id).finally(() => {
-      if (this.pendingBiometric === proof) this.dismissBiometricReset();
+      if (this.pendingBiometric() === proof) this.dismissBiometricReset();
     });
   }
 

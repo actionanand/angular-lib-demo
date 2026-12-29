@@ -112,6 +112,22 @@
         }
       }
       @default {
+        @if (mode() === 'reset-biometric') {
+          @if (manual.biometricResetVerified() && manual.biometricAvailability() !== 'DISABLED') {
+            <p role="status">{{ text('biometricVerified') }}</p>
+          } @else {
+            <p role="status">{{ text('biometricVerifyAgain') }}</p>
+            @if (manual.biometricAvailability() !== 'HIDDEN') {
+              <button type="button" [disabled]="busy() || manual.biometricAvailability() !== 'AVAILABLE'" (click)="beginBiometricReset()">
+                {{ text('biometricReset') }}
+              </button>
+              @if (manual.biometricAvailability() !== 'AVAILABLE') {
+                <p>{{ text(manual.biometricAvailability() === 'DISABLED' ? 'biometricDisabled' :
+                  manual.biometricAvailability() === 'BUSY' ? 'biometricBusy' : 'biometricUnavailable') }}</p>
+              }
+            }
+          }
+        }
         @if (resetting()) {
           <p>{{ text('resetNote') }}</p>
           <label class="check"><input type="checkbox" [checked]="consent()" (change)="consent.set($event.target.checked)" />{{ text('resetConsent') }}</label>

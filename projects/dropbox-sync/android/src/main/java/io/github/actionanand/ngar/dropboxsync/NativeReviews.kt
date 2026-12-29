@@ -3,15 +3,18 @@ package io.github.actionanand.ngar.dropboxsync
 import android.app.Activity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 import com.actionanand.ar.dropboxsync.*
 import com.getcapacitor.JSArray
@@ -26,7 +29,7 @@ internal class NativeReviews {
     private data class Review<T>(val id: String, val value: T, val authorization: BackupAuthorization? = null)
     private data class Prompt(val request: String, val job: Job)
     private data class Proof(val id: String, val request: String, val review: Review<PasswordResetReview>,
-        val grant: BiometricResetAuthorization)
+        val grant: BiometricResetAuthorization, val expiry: Job, val publishRetired: (String) -> Unit)
     private data class Observer(val ticket: String, val id: String?, val job: Job)
     private val conflicts = mutableMapOf<String, Review<ConflictTicket>>()
     private val restores = mutableMapOf<String, Review<RestoreTicket>>()
@@ -202,9 +205,8 @@ internal class NativeReviews {
                         try {
                             if (proof != null) {
                                 if (password == null || confirmation == null) return invalid(call)
-                                proof.grant.use { grant ->
-                                    result(call, sync.startPasswordResetWithBiometrics(reset, password, confirmation, true, grant).awaitOperation(), ::resetOutcome)
-                                }
+                                result(call, sync.startPasswordResetWithBiometrics(reset, password, confirmation, true, proof.grant)
+                                    .awaitOperation(), ::resetOutcome)
                                 return
                             }
                             val submitted = if (password != null && confirmation != null) {
@@ -259,7 +261,7 @@ internal class NativeReviews {
 
     suspend fun biometric(call: PluginCall, sync: DropboxSync<*>, namespace: String, host: DropboxSyncHost,
         activity: Activity?, privateBridge: Boolean, scope: CoroutineScope, current: () -> Boolean,
-        publish: (String?, String) -> Unit) {
+        publish: (String?, String) -> Unit, publishRetired: (String) -> Unit) {
         val action = call.getString("action")
         val request = call.getString("requestId")
         val observation = call.getString("observationId")
@@ -290,10 +292,9 @@ internal class NativeReviews {
             val status = sync.biometricResetAvailability(activity, policy).name
             val job = scope.launch {
                 var last = status
-                combine(policy.enabled, sync.state, sync.operationState, sync.passwordResetPending) { enabled, _, _, _ -> enabled }
-                    .collect { enabled ->
+                combine(policy.enabled, sync.state, sync.operationState, sync.passwordResetPending) { _, _, _, _ -> Unit }
+                    .collect {
                         if (stillCurrent()) {
-                            if (!enabled) proofs.remove(namespace)?.grant?.close()
                             val updated = if (sync.passwordResetPending.value) BiometricResetAvailability.HIDDEN
                                 else sync.biometricResetAvailability(activity, policy)
                             if (updated.name != last) {
@@ -316,14 +317,17 @@ internal class NativeReviews {
                     val grant = result.authorization
                     try {
                         currentCoroutineContext().ensureActive()
-                        if (!stillCurrent()) { grant.close(); return invalid(call) }
-                        proofs.remove(namespace)?.grant?.close()
+                        if (!stillCurrent() || !policy.enabled.value) { grant.close(); return invalid(call) }
+                        auth.requireCurrent()
+                        retireProof(namespace)
                         val id = UUID.randomUUID().toString()
-                        proofs[namespace] = Proof(id, request, review, grant)
-                        scope.launch {
-                            delay(60_000)
-                            if (proofs[namespace]?.id == id) proofs.remove(namespace)?.grant?.close()
+                        val expiry = scope.launch(start = CoroutineStart.LAZY) {
+                            // Observe disablement on the emitting thread before returning to Main to retire the proof.
+                            withTimeoutOrNull(60_000) { withContext(Dispatchers.Unconfined) { policy.enabled.first { !it } } }
+                            if (proofs[namespace]?.id == id) retireProof(namespace)
                         }
+                        proofs[namespace] = Proof(id, request, review, grant, expiry, publishRetired)
+                        expiry.start()
                         call.resolve(JSObject().put("id", id))
                     } catch (error: Exception) { grant.close(); throw error }
                 }
@@ -345,10 +349,21 @@ internal class NativeReviews {
             prompts.remove(namespace)
             it.job.cancel()
         }
+        retireProof(namespace, request)
+    }
+
+    private fun retireProof(namespace: String, request: String? = null) {
         proofs[namespace]?.takeIf { request == null || it.request == request }?.let {
             proofs.remove(namespace)
+            it.expiry.cancel()
             it.grant.close()
+            it.publishRetired(it.id)
         }
+    }
+
+    fun background() {
+        prompts.toMap().forEach { (namespace, prompt) -> retireBiometrics(namespace, prompt.request) }
+        proofs.keys.toList().forEach { retireProof(it) }
     }
 
     fun close() {

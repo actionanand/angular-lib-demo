@@ -50,6 +50,12 @@ SHA-256 manifest. Independently rebuild the tarballs and compare hashes before
 review. The combined consumer installs all four archives through one direct
 suite dependency.
 
+Validate the exact candidate commit with the Dropbox Sync Android fixture
+workflow. Run the mandatory jobs together with the `enrolled_biometrics` and
+`receipt_benchmark` workflow inputs. Compare the hosted release archives
+against the committed manifest and retain the native proof and receipt traces
+before any publication approval.
+
 ## Proposed publication after explicit approval
 
 Use direct publication of the reviewed tarballs. Check the configured account,

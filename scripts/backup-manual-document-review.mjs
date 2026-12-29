@@ -166,6 +166,19 @@ try {
         catch { return false; }
       }, 'the fixture window to regain Android input focus');
     }
+    async function verify(owner) {
+      await prompt(owner);
+      await finger(1);
+      assert(!(await outcome()).error, `${owner} prompt did not verify`);
+      await awaitPromptDismissal();
+      await until(() => evaluate(`fixtureBiometrics.${owner.toLowerCase()}Verified()`), `${owner} WebView verified state`);
+    }
+    async function retired(owner) {
+      await until(async () => (await evaluate(`fixtureBiometrics.${owner.toLowerCase()}Verified()`)) === false,
+        `${owner} WebView proof retirement`, 75_000);
+      if (owner === 'Manual') assert((await invoke('tryManualCommit')).error, 'Retired manual proof committed');
+      else await expectSuccess('rejectUnverifiedDropboxProof', true);
+    }
     assert.equal(adb('shell', 'getprop', 'ro.kernel.qemu'), '1', 'Use a fresh synthetic emulator for enrollment');
     await until(() => evaluate('typeof window.fixtureBiometrics === "object"'), 'packed biometric fixture startup');
     await expectSuccess('setup');
@@ -234,6 +247,15 @@ try {
       console.log(`${label} native Maven grant rejected at ${expired.value.elapsedMs} ms with credentials and data preserved`);
     }
     await expectSuccess('availability', true);
+    await verify('Manual');
+    await retired('Manual');
+    await verify('Manual');
+    await expectSuccess('setPreference', false);
+    await retired('Manual');
+    await until(async () => await evaluate('fixtureBiometrics.manualAvailability()') === 'DISABLED', 'manual disabled state');
+    await expectSuccess('setPreference', true);
+    await until(async () => await evaluate('fixtureBiometrics.manualAvailability()') === 'AVAILABLE', 'manual re-enabled state');
+    console.log('Manual packed WebView observed native expiry and preference retirement and can prompt again');
     await prompt('Manual');
     await finger(2);
     assert.equal(await evaluate('window.biometricResult'), null, 'Unenrolled finger completed the Manual prompt');
@@ -260,6 +282,19 @@ try {
     console.log('Manual native prompt verified success, dismissal, cancellation, revocation and duplicate submission');
     await expectSuccess('availability', true);
     await expectSuccess('rejectUnverifiedDropboxProof');
+    await verify('Dropbox');
+    await retired('Dropbox');
+    await verify('Dropbox');
+    await expectSuccess('setPreference', false);
+    await retired('Dropbox');
+    await expectSuccess('setPreference', true);
+    await verify('Dropbox');
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+    await until(async () => !(await top(/io\.ngar\.dropboxfixture/)), 'fixture backgrounded');
+    adb('shell', 'am', 'start', '-n', `${app}/.MainActivity`, '--ez', 'manual_webview_benchmark', 'true');
+    await until(() => top(/io\.ngar\.dropboxfixture/), 'fixture foreground after backgrounding');
+    await retired('Dropbox');
+    console.log('Dropbox packed WebView observed native expiry, preference and background retirement with its review preserved');
     await prompt('Dropbox');
     await finger(2);
     assert.equal(await evaluate('window.biometricResult'), null, 'Unenrolled finger completed the Dropbox prompt');

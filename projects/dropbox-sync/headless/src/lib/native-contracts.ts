@@ -2,6 +2,13 @@ import { BackupEntry, RestoreReview } from './contracts';
 
 export interface TransferProgress { readonly stage: string; readonly bytes: number; readonly total: number; }
 export type NativeBiometricAvailability = 'HIDDEN' | 'DISABLED' | 'UNAVAILABLE' | 'BUSY' | 'AVAILABLE';
+export interface NativeBiometricRetirement {
+  namespace: string;
+  sessionId: string;
+  ticket: string;
+  requestId: string;
+  id: string;
+}
 
 export interface NativeUploadStatus {
   readonly stale: boolean;

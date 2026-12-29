@@ -21,6 +21,14 @@ An open settings dialog may briefly show that biometric verification is busy.
 Manual Backup resamples after its native credential operation. A Dropbox
 review follows the registered native engine's state and operation changes.
 An unavailable authenticator or disabled preference still disables the action.
+
+Android confirmation now clears the verified state when the native grant
+expires, is revoked, is used, or is retired on activity stop. Leaving the
+dialog or locking the host also clears its verification. After expiration or
+preference re-enablement, verify again if permitted. Dropbox still requires
+an exact current review and explicit destructive consent. If the review is
+stale, request a new review. Cancel and start a new reset to select the
+ordinary path explicitly.
 Existing prompts, consent, native single-use proofs and expiry are unchanged.
 
 Retain the existing adapter, authorization, namespace, scheduling and native

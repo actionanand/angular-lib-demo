@@ -252,6 +252,9 @@
             @else if (resetBiometricAvailability() === 'BUSY') { <p role="status">{{ text('biometricBusy') }}</p> }
             @else if (resetBiometricAvailability() !== 'AVAILABLE') { <p>{{ text('biometricUnavailable') }}</p> }
           }
+          @if (resetUsesBiometrics() && !resetBiometricProof() && !resetBiometricPending()) {
+            <p role="status">{{ text('biometricVerifyAgain') }}</p>
+          }
         }
       }
       @case ('resume') { <p>{{ text('resetWarning') }}</p> }

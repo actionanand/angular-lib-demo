@@ -41,17 +41,19 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -88,8 +90,8 @@ class NgArManualBackupPlugin : Plugin() {
     private data class Download(val owner: Authorization, val token: String, val handle: PreparedManualBackup,
         var offset: Long = 0, var busy: Boolean = false)
     private data class FileWork(val token: String, val job: Job)
-    private data class ResetProof(val id: String, val token: String, val manager: ManualBackupPasswordManager,
-        val grant: BiometricResetAuthorization)
+    private data class ResetProof(val id: String, val namespace: String, val token: String, val request: String,
+        val manager: ManualBackupPasswordManager, val grant: BiometricResetAuthorization, val expiry: Job)
     private data class BiometricObserver(val id: String?, val job: Job)
     private data class DocumentRequest(val call: PluginCall, val namespace: String, val id: String, val authorization: String,
         val saving: Boolean, val lifecycle: ManualDocumentLifecycle = ManualDocumentLifecycle(),
@@ -103,6 +105,7 @@ class NgArManualBackupPlugin : Plugin() {
     private val fileJobs = mutableMapOf<String, FileWork>()
     private var resetProof: ResetProof? = null
     private var submittingProof: ResetProof? = null
+    private var biometricPrompt: Job? = null
     private val policyObservers = mutableMapOf<String, BiometricObserver>()
     private var documentRequest: DocumentRequest? = null
     private val passwordMutations = Mutex()
@@ -182,8 +185,8 @@ class NgArManualBackupPlugin : Plugin() {
                     resetProof = null
                     submittingProof = proof
                     try {
-                        proof.grant.use { proof.manager.resetPasswordWithBiometrics(password, confirmation, true, it).requireCommitted() }
-                    } finally { submittingProof = null }
+                        proof.manager.resetPasswordWithBiometrics(password, confirmation, true, proof.grant).requireCommitted()
+                    } finally { retireProof(proof.id, proof.token) }
                 } else if (captured != null) when (action) {
                     "create" -> manager.setPassword(password, confirmation, captured)
                     "change" -> manager.changePassword(current, password, confirmation, captured)
@@ -219,10 +222,9 @@ class NgArManualBackupPlugin : Plugin() {
             if (policy != null) {
                 val job = scope.launch {
                     var last = status
-                    policy.enabled.collect { enabled ->
+                    policy.enabled.collect {
                         try { authorizeRequest(call, namespace) } catch (_: BackupFailure) { return@collect }
                         catch (_: BackupAuthorizationRevoked) { return@collect }
-                        if (!enabled) resetProof?.takeIf { it.token == token }?.let { retireProof(it.id, token) }
                         val updated = manager.biometricResetAvailability(current, policy)
                         if (last != updated) {
                             last = updated
@@ -254,8 +256,10 @@ class NgArManualBackupPlugin : Plugin() {
         val current = activity ?: fail("PERMISSION")
         val manager = manager(call, namespace)
         val request = call.getString("requestId") ?: fail("CONFLICT")
-        if (fileJobs.containsKey(request)) fail("BUSY")
-        fileJobs[request] = FileWork(token, requireNotNull(currentCoroutineContext()[Job]))
+        if (biometricPrompt != null || fileJobs.containsKey(request)) fail("BUSY")
+        val prompt = requireNotNull(currentCoroutineContext()[Job])
+        biometricPrompt = prompt
+        fileJobs[request] = FileWork(token, prompt)
         try {
             when (val result = manager.authenticateBiometricReset(current, policy, host,
                 call.getString("title") ?: "Verify identity", call.getString("cancel") ?: "Cancel")) {
@@ -264,10 +268,16 @@ class NgArManualBackupPlugin : Plugin() {
                     try {
                         currentCoroutineContext().ensureActive()
                         authorizeRequest(call, namespace)
-                        resetProof?.grant?.close()
+                        if (!policy.enabled.value) fail("PERMISSION")
+                        retireProof(resetProof?.id, resetProof?.token)
                         val id = UUID.randomUUID().toString()
-                        resetProof = ResetProof(id, token, manager, grant)
-                        scope.launch { delay(60_000); retireProof(id, token) }
+                        val expiry = scope.launch(start = CoroutineStart.LAZY) {
+                            // Observe disablement on the emitting thread before returning to Main to retire the proof.
+                            withTimeoutOrNull(60_000) { withContext(Dispatchers.Unconfined) { policy.enabled.first { !it } } }
+                            retireProof(id, token)
+                        }
+                        resetProof = ResetProof(id, namespace, token, request, manager, grant, expiry)
+                        expiry.start()
                         call.resolve(JSObject().put("id", id))
                     } catch (error: Exception) { grant.close(); throw error }
                 }
@@ -278,7 +288,10 @@ class NgArManualBackupPlugin : Plugin() {
         } catch (error: CancellationException) {
             if (scope.isActive) call.reject("Biometric request cancelled", "CANCELLED")
             throw error
-        } finally { fileJobs.remove(request) }
+        } finally {
+            fileJobs.remove(request)
+            if (biometricPrompt === prompt) biometricPrompt = null
+        }
     }
 
     @PluginMethod
@@ -290,11 +303,14 @@ class NgArManualBackupPlugin : Plugin() {
         (context.applicationContext as? ManualBackupBiometricHost)?.manualBackupBiometricPolicy(namespace)
 
     private fun retireProof(id: String?, token: String?) {
-        resetProof?.takeIf { it.id == id && it.token == token }?.let {
-            resetProof = null
-            it.grant.close()
-        }
-        submittingProof?.takeIf { it.id == id && it.token == token }?.grant?.close()
+        val proof = sequenceOf(resetProof, submittingProof).filterNotNull()
+            .firstOrNull { it.id == id && it.token == token } ?: return
+        if (resetProof === proof) resetProof = null
+        if (submittingProof === proof) submittingProof = null
+        proof.expiry.cancel()
+        proof.grant.close()
+        notifyListeners("manualBiometricProofRetired", JSObject().put("namespace", proof.namespace)
+            .put("authorization", proof.token).put("requestId", proof.request).put("id", proof.id))
     }
 
     @PluginMethod
@@ -965,6 +981,13 @@ class NgArManualBackupPlugin : Plugin() {
         AuthorizedBackupPasswordResult.Committed -> Unit
         AuthorizedBackupPasswordResult.AuthorizationRevoked -> fail("PERMISSION")
         is AuthorizedBackupPasswordResult.Failure -> fail(error.name)
+    }
+
+    override fun handleOnStop() {
+        biometricPrompt?.cancel()
+        retireProof(resetProof?.id, resetProof?.token)
+        retireProof(submittingProof?.id, submittingProof?.token)
+        super.handleOnStop()
     }
 
     override fun handleOnDestroy() {

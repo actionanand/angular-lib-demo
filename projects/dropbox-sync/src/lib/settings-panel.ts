@@ -60,6 +60,7 @@ export class DropboxSyncPanel {
   readonly resetBiometricAvailability = signal<NativeBiometricAvailability>('HIDDEN');
   readonly resetBiometricPending = signal(false);
   readonly resetBiometricProof = signal<string | undefined>(undefined);
+  readonly resetUsesBiometrics = signal(false);
   private biometricReviewOwner?: AbortController;
   readonly scheduleDraft = linkedSignal(() => this.sync.schedule());
   readonly preferences = signal<NativePreferences | null>(null);
@@ -124,8 +125,8 @@ export class DropboxSyncPanel {
   readonly canConfirm = computed(() => (this.screen() === 'settings' || this.screen() === 'disconnect'
     ? this.sync.localSettingsAvailable() : !this.cloudBusy())
     && !this.retryReview()
-    && (this.screen() !== 'reset' || (!this.resetBiometricPending() &&
-      (!this.resetBiometricProof() || this.resetBiometricAvailability() !== 'DISABLED')))
+    && (this.screen() !== 'reset' || (!!this.resetReview() && !this.resetBiometricPending() &&
+      (!this.resetUsesBiometrics() || (!!this.resetBiometricProof() && this.resetBiometricAvailability() !== 'DISABLED'))))
     && (this.screen() !== 'rotation' || !!this.password() || this.sync.hasSessionPassword())
     && (this.screen() !== 'unlock' || !!this.password())
     && (!this.requiresNewPassword() || (!!this.nextPassword()
@@ -441,10 +442,15 @@ export class DropboxSyncPanel {
     const owner = this.biometricReviewOwner;
     if (!work || !review || !owner || !this.owns(work) || this.resetBiometricPending() ||
         this.resetBiometricAvailability() !== 'AVAILABLE' || this.resetBiometricProof()) return;
+    this.resetUsesBiometrics.set(true);
     this.resetBiometricPending.set(true);
     try {
       const id = await this.sync.authenticateAndroidBiometricReset(review.ticket, crypto.randomUUID(),
-        this.text('biometricReset'), this.text('cancel'), AbortSignal.any([owner.signal, work.controller.signal]));
+        this.text('biometricReset'), this.text('cancel'), AbortSignal.any([owner.signal, work.controller.signal]), retired => {
+          if (this.owns(work) && this.biometricReviewOwner === owner && this.resetBiometricProof() === retired) {
+            this.resetBiometricProof.set(undefined);
+          }
+        });
       if (this.owns(work) && this.biometricReviewOwner === owner) this.resetBiometricProof.set(id);
     } catch (error) {
       if (this.owns(work) && this.biometricReviewOwner === owner &&
@@ -670,8 +676,9 @@ export class DropboxSyncPanel {
         if (screen === 'reset') {
           const review = this.resetReview();
           const biometricProof = this.resetBiometricProof();
+          if (!review || (this.resetUsesBiometrics() && (!biometricProof || review.pending))) return;
           this.resetReview.set(null);
-          if (review) await this.sync.androidAction('confirmReset', { ticket: review.ticket, consent: true,
+          await this.sync.androidAction('confirmReset', { ticket: review.ticket, consent: true,
             ...(!review.pending ? { password: next, confirmation, ...(biometricProof ? { biometricProof } : {}) } : {}) }, work.controller.signal);
         } else if (screen === 'setup') {
           // The native facade may create and verify the first backup as part of password creation.
@@ -780,6 +787,7 @@ export class DropboxSyncPanel {
     this.comparingHead.set(false);
     this.resetReview.set(null);
     this.clearResetBiometrics();
+    this.resetUsesBiometrics.set(false);
     this.pendingReview = undefined;
     this.pendingBackup = undefined;
     this.clearPasswordFields();

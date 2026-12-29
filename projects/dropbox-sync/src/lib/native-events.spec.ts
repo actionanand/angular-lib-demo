@@ -77,6 +77,64 @@ const backup = { id: 'f', revision: '1', path: '/test/Test.ards', size: 12, cont
   modifiedAt: '2026-12-13T09:00:00Z' };
 const connected = { account, backups: [backup], lastVerified: null, passwordResetEnabled: true };
 
+it('clears the Dropbox verification indicator when native retires the proof and permits a fresh prompt', async () => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValue(connected);
+  await sync.refresh();
+  const promptReply = deferred();
+  let prompts = 0;
+  bridge.command.mockImplementation(async ({ action }) => {
+    if (action === 'reviewReset') return { ticket: 'review', accountName: 'Fixture', files: [], pending: false, biometric: 'AVAILABLE' };
+    if (action === 'biometricResetAvailability') return { status: 'AVAILABLE' };
+    if (action === 'validatePassword') return { rules: ['length'], failures: [], minimumLength: 12, maximumLength: 1024 };
+    if (action === 'authenticateReset') {
+      prompts++;
+      if (prompts === 2) await promptReply.promise;
+      return { id: `proof-${prompts}` };
+    }
+    return undefined;
+  });
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  await fixture.whenStable();
+  const panel = fixture.componentInstance;
+  await panel.reviewPasswordReset();
+  await vi.waitFor(() => expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'biometricResetAvailability' })));
+  panel.setNewPassword('Test violet meadow backup');
+  panel.confirmation.set('Test violet meadow backup');
+  await vi.waitFor(() => expect(panel.canConfirm()).toBe(true));
+  await panel.authenticateReset();
+  await fixture.whenStable();
+  const host: HTMLElement = fixture.nativeElement;
+  expect(host.textContent).toContain('Verified. Review the files');
+  const prompt = bridge.command.mock.calls.find(([call]) => call.action === 'authenticateReset')![0];
+  const firstRetirement = bridge.events.get('dropboxBiometricProofRetired');
+  firstRetirement?.({ ...prompt, id: 'proof-1', sessionId: 'other-session' });
+  expect(panel.resetBiometricProof()).toBe('proof-1');
+  firstRetirement?.({ ...prompt, id: 'proof-1' });
+  await fixture.whenStable();
+  expect(host.textContent).not.toContain('Verified. Review the files');
+  expect(panel.canConfirm()).toBe(false);
+  await panel.positiveAction();
+  expect(bridge.command.mock.calls.some(([call]) => call.action === 'confirmReset')).toBe(false);
+
+  const second = panel.authenticateReset();
+  await vi.waitFor(() => expect(prompts).toBe(2));
+  await panel.authenticateReset();
+  expect(prompts).toBe(2);
+  const secondRequest = bridge.command.mock.calls.filter(([call]) => call.action === 'authenticateReset')[1][0];
+  bridge.events.get('dropboxBiometricProofRetired')?.({ ...secondRequest, id: 'proof-2' });
+  promptReply.resolve();
+  await second;
+  expect(panel.resetBiometricProof()).toBeUndefined();
+  await panel.authenticateReset();
+  firstRetirement?.({ ...prompt, id: 'proof-1' });
+  bridge.events.get('dropboxBiometricProofRetired')?.({ ...prompt, id: 'proof-1' });
+  expect(panel.resetBiometricProof()).toBe('proof-3');
+  expect(panel.canConfirm()).toBe(true);
+  await panel.positiveAction();
+  expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'confirmReset', biometricProof: 'proof-3', consent: true }));
+});
+
 it('accepts a newer biometric event and discards replies and events from a closed reset review', async () => {
   const sync = TestBed.inject(DropboxSyncService);
   bridge.state.mockResolvedValueOnce(connected);
@@ -115,6 +173,38 @@ it('accepts a newer biometric event and discards replies and events from a close
   }));
   expect(bridge.remove).toHaveBeenCalledTimes(1);
   replacement.abort();
+});
+
+it.each(['close', 'switch account', 'destroy'])('releases a late Dropbox prompt after %s', async reason => {
+  const sync = TestBed.inject(DropboxSyncService);
+  bridge.state.mockResolvedValue(connected);
+  await sync.refresh();
+  const reply = deferred();
+  bridge.command.mockImplementation(async ({ action }) => {
+    if (action === 'reviewReset') return { ticket: 'old-review', accountName: 'Fixture', files: [], pending: false, biometric: 'AVAILABLE' };
+    if (action === 'biometricResetAvailability') return { status: 'AVAILABLE' };
+    if (action === 'authenticateReset') { await reply.promise; return { id: 'late-proof' }; }
+    return undefined;
+  });
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  await fixture.whenStable();
+  const panel = fixture.componentInstance;
+  await panel.reviewPasswordReset();
+  const pending = panel.authenticateReset();
+  await vi.waitFor(() => expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'authenticateReset' })));
+  const [request] = bridge.command.mock.calls.find(([call]) => call.action === 'authenticateReset')!;
+  if (reason === 'destroy') fixture.destroy();
+  else if (reason === 'switch account') {
+    bridge.state.mockResolvedValue({ ...connected, account: { id: 'new-session', name: 'New fixture' } });
+    await sync.refresh();
+    await fixture.whenStable();
+  } else panel.dismiss();
+  reply.resolve();
+  await pending;
+  expect(panel.resetBiometricProof()).toBeUndefined();
+  expect(bridge.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'releaseResetBiometric',
+    requestId: request.requestId, sessionId: account.id }));
+  expect(bridge.remove).toHaveBeenCalledTimes(2);
 });
 
 it('completes an explicit reconnect when queued state and authorization events arrive', async () => {

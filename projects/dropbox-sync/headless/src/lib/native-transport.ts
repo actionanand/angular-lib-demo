@@ -1,7 +1,7 @@
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { BackupEntry, DropboxAccount, DropboxOperationState, DropboxSyncConfig, DropboxSyncError, SyncSchedule, SyncSnapshot } from './contracts';
 import { dropboxContentHash } from './protocol';
-import { NativeBackupOutcome, NativeBiometricAvailability, NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
+import { NativeBackupOutcome, NativeBiometricAvailability, NativeBiometricRetirement, NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
 
 export interface NativeState {
   readonly account: DropboxAccount | null;
@@ -53,6 +53,7 @@ interface AndroidDropboxPlugin {
   addListener(event: 'dropboxBiometricAvailability', listener: (event: {
     namespace: string; sessionId: string; observationId: string; status: NativeBiometricAvailability;
   }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'dropboxBiometricProofRetired', listener: (event: NativeBiometricRetirement) => void): Promise<PluginListenerHandle>;
   command<A extends keyof NativeRequests>(options: NativeRequests[A] & {
     namespace: string; configuration: object; action: A; sessionId: string;
   }): Promise<NativeResults[A]>;
@@ -132,6 +133,14 @@ export class NativeDropboxSession {
   onBiometric(sessionId: string, observationId: string, listener: (status: NativeBiometricAvailability) => void): Promise<PluginListenerHandle> {
     return this.bridge.addListener('dropboxBiometricAvailability', event => {
       if (event.namespace === this.options.namespace && event.sessionId === sessionId && event.observationId === observationId) listener(event.status);
+    });
+  }
+
+  onBiometricRetirement(sessionId: string, ticket: string, requestId: string,
+    listener: (id: string) => void): Promise<PluginListenerHandle> {
+    return this.bridge.addListener('dropboxBiometricProofRetired', event => {
+      if (event.namespace === this.options.namespace && event.sessionId === sessionId &&
+          event.ticket === ticket && event.requestId === requestId) listener(event.id);
     });
   }
 

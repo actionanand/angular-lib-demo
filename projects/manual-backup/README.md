@@ -310,6 +310,15 @@ temporarily busy. The service refreshes after the operation settles and clears
 the observation when the dialog closes or authorization changes. A disabled
 preference or unavailable Android authenticator still disables the action.
 
+`biometricResetVerified()` is a read-only signal for native confirmation UI.
+It clears when the one-use grant expires (about 60 seconds), when the native
+policy disables biometrics, when the activity stops, or when the proof is
+used or dismissed. Keep the biometric confirmation path selected and call
+`authenticateBiometricReset` again after the native action becomes available.
+Only `resetPasswordWithBiometrics` submits that proof. The Android bridge and
+Maven recheck the exact grant at submission. A host can still start an ordinary
+reset explicitly through its separate flow.
+
 ## Migrate from 22.3.1
 
 Upgrade the matching suite packages, synchronize Capacitor and retain the

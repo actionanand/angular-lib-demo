@@ -90,6 +90,7 @@ export const syncMessages = {
   biometricUnavailable: ['Biometric verification is unavailable.', 'உயிரளவியல் சரிபார்ப்பு கிடைக்கவில்லை.', 'जैवमितिसत्यापनं नोपलभ्यते।'],
   biometricBusy: ['Biometric verification is temporarily busy.', 'உயிரளவியல் சரிபார்ப்பு தற்காலிகமாகப் பயன்பாட்டில் உள்ளது.', 'जैवमितिसत्यापनं तात्कालिकं व्यस्तम्।'],
   biometricVerified: ['Verified. Review the files before confirming the reset.', 'சரிபார்க்கப்பட்டது. மீட்டமைப்பை உறுதிசெய்வதற்கு முன் கோப்புகளைப் பாருங்கள்.', 'सत्यापितम्। पुनःस्थापनात् पूर्वं सञ्चिकाः समीक्षस्व।'],
+  biometricVerifyAgain: ['Verify again to continue, or cancel and start a new reset.', 'தொடர மீண்டும் சரிபார்க்கவும் அல்லது ரத்துசெய்து புதிய மீட்டமைப்பைத் தொடங்கவும்.', 'अग्रे गन्तुं पुनः सत्यापयतु अथवा निरस्य नूतनं पुनःस्थापनम् आरभताम्।'],
   resetWarning: ["This can permanently delete the reviewed backups. Verify the account and every listed file before confirming.","பட்டியலிட்ட காப்புப்பிரதிகள் நிரந்தரமாக நீக்கப்படலாம். உறுதிப்படுத்துமுன் கணக்கையும் ஒவ்வொரு கோப்பையும் சரிபார்க்கவும்.","समीक्षिताः सञ्चयप्रतयः स्थायिरूपेण लुप्ताः भवितुम् अर्हन्ति। पुष्टेः पूर्वं खातां सर्वाणि सञ्चिकानि च परीक्षन्ताम्।"],
   pending: ["Local changes are pending.","உள்ளூர் மாற்றங்கள் நிலுவையில் உள்ளன.","स्थानीयपरिवर्तनानि अवशिष्टानि।"],
   stale: ["Backup history needs a fresh verification.","காப்புப்பிரதி வரலாற்றை மீண்டும் சரிபார்க்க வேண்டும்.","सञ्चयप्रतिवृत्तान्तस्य नूतनसत्यापनम् आवश्यकम्।"],

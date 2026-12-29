@@ -36,7 +36,10 @@ export class ManualBackupPanel {
   private readonly working = signal(false);
   readonly busy = computed(() => this.working() || !!this.manual.operation() ||
     (this.manual.hostAccess() && !this.manual.authorizationReady()));
-  readonly closeBlocked = computed(() => this.busy() && (this.mode() !== 'settings' || !!this.manual.operation()));
+  readonly closeBlocked = computed(() => {
+    const operation = this.manual.operation();
+    return this.busy() && operation?.type !== 'biometric' && (this.mode() !== 'settings' || !!operation);
+  });
   readonly datasetBusy = computed(() => this.busy() || this.manual.datasetBusy());
   private owner = 0;
   private browserPicker?: { input: HTMLInputElement; owner: number; generation: number };
@@ -70,7 +73,7 @@ export class ManualBackupPanel {
     if (!this.newPassword()) return true;
     return this.password() === this.confirmation() && this.passwordRows().every(rule => rule.passed)
       && (!this.resetting() || this.consent()) && (this.mode() !== 'change' || !!this.current())
-      && (this.mode() !== 'reset-biometric' || this.manual.biometricAvailability() !== 'DISABLED');
+      && (this.mode() !== 'reset-biometric' || (this.manual.biometricResetVerified() && this.manual.biometricAvailability() !== 'DISABLED'));
   });
 
   constructor() {
@@ -226,11 +229,12 @@ export class ManualBackupPanel {
   }
 
   beginBiometricReset(): void {
-    if (this.mode() !== 'settings' || this.manual.biometricAvailability() !== 'AVAILABLE') return;
+    const mode = this.mode();
+    if ((mode !== 'settings' && mode !== 'reset-biometric') || this.manual.biometricAvailability() !== 'AVAILABLE' ||
+        this.manual.biometricResetVerified()) return;
     this.perform(async action => {
       await action.own(this.manual.authenticateBiometricReset(this.text('biometricReset'), this.text('cancel')));
-      if (action.current()) this.open('reset-biometric');
-      else this.manual.dismissBiometricReset();
+      if (action.current() && mode === 'settings') this.open('reset-biometric');
     });
   }
 

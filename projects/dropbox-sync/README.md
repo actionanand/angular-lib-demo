@@ -287,6 +287,16 @@ Install 22.3.3 and run `npx cap sync android`. Keep Maven Central 1.6.1 and
 the existing host reset policy. The reset review now follows native operation
 completion as well as biometric preference changes. A busy check is temporary.
 The observation ends when the review closes or the verified session changes.
+
+An Android biometric grant is valid for one submission for the reviewed files
+and native session. Expiration (about 60 seconds), disabling biometrics and
+stopping the activity retire verification. Re-enabling biometrics lets the
+user verify again when the current review remains valid. Review the account
+and files again when native reset rejects the review. A fresh prompt does not
+replace explicit deletion consent. The biometric reset path requires a fresh
+proof after retirement. Start a new reset explicitly to use the ordinary path.
+Headless confirmation UI can pass an optional `onRetired` callback to
+`authenticateAndroidBiometricReset` and abort the owner when closing its review.
 Authentication still requires the native prompt and an exact reviewed listing
 with explicit destructive consent at confirmation.
 

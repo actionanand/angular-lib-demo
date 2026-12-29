@@ -15,6 +15,7 @@ export function installBiometricFixture(app, sync) {
   const manual = injector.get(ManualBackupService);
   let review;
   let proof;
+  let dropboxVerified = false;
   let dropboxRequest;
   const remoteFiles = async () => (await remote.action({ action: 'list' })).files.length;
   async function setupStep(label, action) {
@@ -45,6 +46,10 @@ export function installBiometricFixture(app, sync) {
       review = await sync.androidAction('reviewReset', {});
       return { manual: manual.biometricAvailability(), dropbox: review.biometric };
     },
+    setPreference: enabled => controls.setBiometricPreference({ enabled }),
+    manualVerified: () => manual.biometricResetVerified(),
+    manualAvailability: () => manual.biometricAvailability(),
+    dropboxVerified: () => dropboxVerified,
     authenticateManual: () => manual.authenticateBiometricReset('Verify manual fixture', 'Cancel'),
     verifyBiometricExpiry: scope => controls.verifyBiometricExpiry({ scope }),
     dismissManual: () => (manual.dismissBiometricReset(), true),
@@ -61,23 +66,27 @@ export function installBiometricFixture(app, sync) {
     },
     async authenticateDropbox() {
       const count = await remoteFiles();
+      dropboxRequest?.abort();
       dropboxRequest = new AbortController();
       proof = await sync.authenticateAndroidBiometricReset(review.ticket, crypto.randomUUID(),
-        'Verify Dropbox fixture', 'Cancel', dropboxRequest.signal);
+        'Verify Dropbox fixture', 'Cancel', dropboxRequest.signal, id => { if (proof === id) dropboxVerified = false; });
+      dropboxVerified = true;
       if (await remoteFiles() !== count || sync.androidControls().resetPending) throw Error('Authentication initiated a cloud reset');
     },
     cancelDropbox() { dropboxRequest?.abort(); return true; },
-    async rejectUnverifiedDropboxProof() {
+    async rejectUnverifiedDropboxProof(retired = false) {
+      if (retired && (!proof || dropboxVerified)) throw Error('Missing retired Dropbox fixture proof');
       const files = await remote.action({ action: 'list' });
       try {
         await sync.androidAction('confirmReset', { ticket: review.ticket, consent: true,
-          biometricProof: crypto.randomUUID(), password: dropboxNext, confirmation: dropboxNext });
+          biometricProof: retired ? proof : crypto.randomUUID(), password: dropboxNext, confirmation: dropboxNext });
         throw Error('Dropbox accepted an unverified biometric proof');
       } catch (error) { if (error.code !== 'conflict') throw error; }
       const after = await remote.action({ action: 'list' });
       if (sync.androidControls().resetPending || JSON.stringify(files) !== JSON.stringify(after)) {
         throw Error('Rejecting an unverified proof changed the reset state or listing');
       }
+      await sync.setAndroidBackupPassword('unlock', initial);
       return true;
     },
     async commitDropbox(consent) {

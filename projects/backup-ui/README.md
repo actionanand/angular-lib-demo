@@ -368,6 +368,13 @@ busy biometric check as temporary and update only the current dialog or
 review. Disabled and unavailable controls stay disabled. Encrypted-only
 restore remains opt-in and independent of compression and password protection.
 
+The biometric reset dialogs clear verification when the native grant expires,
+the host disables biometrics, or Android stops the activity. When the action
+becomes available, verify again to continue the selected biometric reset.
+Closing the dialog and starting a new reset is a separate decision. For
+Dropbox, review the current account and files again whenever the previous
+review is invalid. A successful prompt does not grant deletion consent.
+
 ## Migrate from 22.3.1
 
 Use 22.3.3 as the single direct Backup Suite dependency and keep existing

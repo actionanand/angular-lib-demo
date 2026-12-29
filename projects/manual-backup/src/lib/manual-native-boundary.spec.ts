@@ -134,6 +134,59 @@ it('keeps the submitting biometric proof alive when a duplicate reset is rejecte
   });
 });
 
+it('retires only the native proof for this request and refuses to downgrade a reset', async () => {
+  const { manual } = setup();
+  const remove = vi.fn(async () => undefined);
+  bridge.addListener.mockResolvedValue({ remove });
+  bridge.biometricAvailability.mockResolvedValue({ status: 'AVAILABLE' });
+  bridge.authenticateBiometricReset.mockResolvedValueOnce({ id: 'retired' }).mockResolvedValueOnce({ id: 'fresh' });
+  bridge.password.mockResolvedValue(undefined);
+  await manual.whenAuthorizationReady();
+  await manual.observeBiometricAvailability();
+  await manual.authenticateBiometricReset('Verify', 'Cancel');
+  expect(manual.biometricResetVerified()).toBe(true);
+  const [, oldRetirement] = bridge.addListener.mock.lastCall!;
+  const [oldRequest] = bridge.authenticateBiometricReset.mock.lastCall!;
+  oldRetirement({ ...oldRequest, id: 'retired', authorization: 'other-token' });
+  expect(manual.biometricResetVerified()).toBe(true);
+  oldRetirement({ ...oldRequest, id: 'retired' });
+  expect(manual.biometricResetVerified()).toBe(false);
+  const password = 'Synthetic willow apricot grove';
+  await expect(manual.resetPasswordWithBiometrics(password, password, true)).rejects.toMatchObject({ code: 'permission' });
+  expect(bridge.password).not.toHaveBeenCalled();
+  await manual.authenticateBiometricReset('Verify', 'Cancel');
+  const [, nextRetirement] = bridge.addListener.mock.lastCall!;
+  nextRetirement({ ...oldRequest, id: 'retired' });
+  expect(manual.biometricResetVerified()).toBe(true);
+  await manual.resetPasswordWithBiometrics(password, password, true);
+  expect(bridge.password).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ biometricProof: 'fresh' }));
+  expect(manual.biometricResetVerified()).toBe(false);
+  expect(remove).toHaveBeenCalledTimes(2);
+});
+
+it('releases a native proof arriving after host lock without adopting it for the next generation', async () => {
+  const { manual } = setup();
+  const nativePrompt = deferred<{ id: string }>();
+  const remove = vi.fn(async () => undefined);
+  bridge.addListener.mockResolvedValue({ remove });
+  bridge.biometricAvailability.mockResolvedValue({ status: 'AVAILABLE' });
+  bridge.authenticateBiometricReset.mockReturnValueOnce(nativePrompt.promise);
+  bridge.cancelFileOperation.mockResolvedValue(undefined);
+  await manual.whenAuthorizationReady();
+  await manual.observeBiometricAvailability();
+  const promptResult = expect(manual.authenticateBiometricReset('Verify', 'Cancel')).rejects.toMatchObject({ code: 'cancelled' });
+  await vi.waitFor(() => expect(bridge.authenticateBiometricReset).toHaveBeenCalledTimes(1));
+  manual.setHostAccess(false);
+  bridge.bindAuthorization.mockResolvedValueOnce({ authorization: 'native-b' });
+  manual.setHostAccess(true);
+  await manual.whenAuthorizationReady();
+  nativePrompt.resolve({ id: 'late-proof' });
+  await promptResult;
+  expect(manual.biometricResetVerified()).toBe(false);
+  expect(bridge.releaseBiometricProof).toHaveBeenCalledWith({ namespace: 'notes', authorization: 'native-a', id: 'late-proof' });
+  expect(remove).toHaveBeenCalledTimes(2);
+});
+
 it('refreshes a BUSY biometric observation after the overlapping credential read settles', async () => {
   const { manual } = setup();
   const credential = deferred<{ state: 'configured' }>();

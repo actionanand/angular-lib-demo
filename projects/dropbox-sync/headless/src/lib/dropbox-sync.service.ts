@@ -520,19 +520,39 @@ export class DropboxSyncService {
   }
 
   async authenticateAndroidBiometricReset(ticket: string, requestId: string, title: string, cancel: string,
-    owner: AbortSignal): Promise<string> {
+    owner: AbortSignal, onRetired?: (id: string) => void): Promise<string> {
     if (this.platform !== 'android') throw new DropboxSyncError('unsupported-platform');
     const account = this.requireAccount();
     const signal = AbortSignal.any([owner, this.sessionAbort.signal]);
     const native = await this.android();
     signal.throwIfAborted();
-    const release = () => { void native.command('releaseResetBiometric', { requestId }, account.id).catch(() => undefined); };
-    signal.addEventListener('abort', release, { once: true });
+    let retired = false;
+    let cleaned = false;
+    const listener = onRetired && native.onBiometricRetirement(account.id, ticket, requestId, id => {
+      if (signal.aborted || retired) return;
+      retired = true;
+      cleanup();
+      onRetired(id);
+    });
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      signal.removeEventListener('abort', release);
+      if (listener) void listener.then(handle => handle.remove()).catch(() => undefined);
+    };
+    const release = () => {
+      cleanup();
+      void native.command('releaseResetBiometric', { requestId }, account.id).catch(() => undefined);
+    };
     try {
+      if (listener) await listener;
+      signal.throwIfAborted();
+      signal.addEventListener('abort', release, { once: true });
       const { id } = await native.command('authenticateReset', { ticket, requestId, title, cancel }, account.id, signal);
       signal.throwIfAborted();
+      if (retired) throw new DropboxSyncError('cancelled');
       return id;
-    } catch (error) { signal.removeEventListener('abort', release); throw error; }
+    } catch (error) { cleanup(); throw error; }
   }
 
   /** Call an upstream operation. Destructive commands require the exact opaque review and explicit consent. */
