@@ -1,5 +1,10 @@
 # Changelog
 
+## Backup & Restore suite 22.3.4
+
+- Align the four npm packages at 22.3.4 and resolve published AR Dropbox Sync 1.6.2 in both Android bridges.
+- Inherit native recovery of waiting backup notifications after transient observer failures, including backoff, original schedule deadlines and dismissal. WorkManager continues to own backup execution and retries.
+
 ## Backup & Restore suite 22.3.3
 
 - Refresh Manual Backup biometric eligibility when native credential work settles and discard stale responses after the observation or host authorization changes.

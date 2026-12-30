@@ -75,7 +75,7 @@ for (const pkg of suite) {
     plugin, name + ': Android plugin source');
   if (plugin) {
     const gradle = extract(archive, 'package/android/build.gradle').toString('utf8');
-    assert.match(gradle, /\bio\.github\.actionanand\.ar:dropbox-sync:1\.6\.1['"]/u);
+    assert.match(gradle, /\bio\.github\.actionanand\.ar:dropbox-sync:1\.6\.2['"]/u);
     assert.match(gradle, /\bminSdk\s+26\b/u);
     assert(members.has('package/android/consumer-rules.pro'), name + ': Android consumer rules');
   }

@@ -2,14 +2,14 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-core/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.3 candidate** refreshes native biometric availability after credential work. The Android engines retire expired verification and require a fresh prompt when needed. Encrypted-only restore remains an independent opt-in.
+**22.3.4 candidate** uses published AR Dropbox Sync 1.6.2 on Android. WorkManager owns Dropbox backup execution while the native engine recovers waiting notifications.
 
 Shared backup contracts, password policy, browser compression and encrypted backup codec for Angular 22. This is a **headless** package: it has no visual components, Dropbox OAuth, scheduler, Android plugin or file picker.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/backup-core@22.3.3
+npm install @ng-ar/backup-core@22.3.4
 ```
 
 | Dependency | Version | Installation |
@@ -18,11 +18,11 @@ npm install @ng-ar/backup-core@22.3.3
 | `tslib` | `^2.3.0` | Automatic |
 | Zone.js | — | Not required |
 
-Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.3`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
+Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.4`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
 
 ## Browser codec quick start
 
-The codec uses browser Blob, Web Crypto and compression APIs in a secure context (HTTPS or localhost). It is not a streaming native file adapter. Keep stored and decoded limits independently bounded: the recommended browser ceiling (`browserLimit`) is 64 MiB (67,108,864 bytes). Higher limits are not a supported bounded-memory browser configuration. Native Android processing is supplied by the separate published Maven 1.6.1 library.
+The codec uses browser Blob, Web Crypto and compression APIs in a secure context (HTTPS or localhost). It is not a streaming native file adapter. Keep stored and decoded limits independently bounded: the recommended browser ceiling (`browserLimit`) is 64 MiB (67,108,864 bytes). Higher limits are not a supported bounded-memory browser configuration. Native Android processing is supplied by the separate published Maven 1.6.2 library.
 
 ```ts
 import { browserLimit, encodeBackup, openBackup } from '@ng-ar/backup-core';
@@ -60,7 +60,7 @@ browser restore. Raw and unencrypted ARGZ input then return `invalid-backup`.
 The default accepts the prior formats. ARDS framing is checked before requesting
 a password and supported envelopes authenticate before payload delivery.
 A host can offer the original password again without replacing its saved
-credential. The Angular Android engines use the matching Maven 1.6.1 policy.
+credential. The Angular Android engines use the matching Maven 1.6.2 policy.
 
 ## Password policy
 
@@ -154,6 +154,15 @@ export const notesAdapter: BackupDataAdapter = {
 ```
 
 For a combined consumer, import `BackupDataAdapter` from `@ng-ar/backup-ui` instead, so the app needs only that direct suite dependency. Standalone manual consumers can import the type from `@ng-ar/manual-backup`; Dropbox consumers can use its `DropboxDataAdapter` alias. Do not expose merge unless your schema defines deterministic merge semantics.
+
+## Migrate from 22.3.3
+
+Upgrade your existing direct Backup Suite dependency to 22.3.4. A combined app
+needs only `@ng-ar/backup-ui@22.3.4` from the suite. It resolves the three
+engine packages transitively. On Android, run `npx cap sync android` and
+rebuild against Maven Central. If your host pins the native library directly,
+align it to 1.6.2. Keep your adapter, settings and notification permissions.
+[Migration guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.4-MIGRATION.md)
 
 ## Migrate from 22.3.2
 

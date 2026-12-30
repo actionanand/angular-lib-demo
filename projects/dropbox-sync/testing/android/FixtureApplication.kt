@@ -1,8 +1,17 @@
 package io.ngar.dropboxfixture
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
 import com.actionanand.ar.dropboxsync.*
 import io.github.actionanand.ngar.dropboxsync.DropboxSyncApplication
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
@@ -11,8 +20,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
 class FixtureApplication : DropboxSyncApplication() {
+    private val historyConfig = DropboxSyncConfig(
+        appName = "Fixture", storageNamespace = "fixture", managedDirectory = "/fixture",
+        backupFilePrefix = "Fixture", backupFileExtension = "ards"
+    )
+
     override fun onCreate() {
         super.onCreate()
+        seedWaitingNotifications()
         val store = PreparedSnapshotStore(this, "fixture")
         runBlocking { store.markSourceRevision("source-1") }
         val codec = object : FileBackupDataAdapter<String>, BackupUploadObserver by store.uploadObserver() {
@@ -34,10 +49,7 @@ class FixtureApplication : DropboxSyncApplication() {
                 throw SyncException(SyncError.INVALID_SELECTION)
         }
         historyRemote = FixtureRemote(cacheDir)
-        historySync = DropboxSync.initialize(this, DropboxSyncConfig(
-            appName = "Fixture", storageNamespace = "fixture", managedDirectory = "/fixture",
-            backupFilePrefix = "Fixture", backupFileExtension = "ards"
-        ), codec, demonstrationRemote = historyRemote)
+        historySync = DropboxSync.initialize(this, historyConfig, codec, demonstrationRemote = historyRemote)
         historySync.configureOperations(BackupOperationOptions(isAuthorized = historyAuthorized::get))
         dropboxRegistry.register(historySync, store, allowRestore = true)
         endToEnd = PersistentFixture(this)
@@ -57,7 +69,55 @@ class FixtureApplication : DropboxSyncApplication() {
         historyAuthorized.set(allowed)
         if (!allowed) dropboxRegistry.revokeDropboxAccess("fixture")
     }
+
+    // Model persisted 1.6.x notices on the first scan, before either facade initializes.
+    private fun seedWaitingNotifications() {
+        val notifications = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED || !notifications.areNotificationsEnabled()) return
+        val channel = BackupOperationOptions.NOTIFICATION_CHANNEL_ID
+        notifications.createNotificationChannel(NotificationChannel(channel, "Synthetic backup", NotificationManager.IMPORTANCE_LOW))
+        val scope = with(historyConfig) {
+            val key = listOf("$packageName/$storageNamespace/demo", appKey, dropboxDirectory, backupFilePrefix,
+                backupFileExtension).joinToString("\u0000")
+            MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+        val now = System.currentTimeMillis()
+        for (id in fixtureWaitingIds) {
+            val payload = Bundle().apply {
+                putString("ar.operation", "synthetic-wait-$id")
+                putString("ar.operation.kind", "waiting")
+                putString("ar.operation.scope", scope)
+                if (id == expiredWaitingId || id == orphanedWaitingId) {
+                    putString("ar.operation.work.request", UUID.randomUUID().toString())
+                    putInt("ar.operation.work.attempts", 1)
+                    putString("ar.operation.work.schedule", "obsolete synthetic schedule")
+                }
+                if (id == expiredWaitingId) {
+                    putLong("ar.operation.work.window", now - 60_000)
+                    putLong("ar.operation.work.deadline", now - 30_000)
+                }
+            }
+            notifications.notify(fixtureWaitingTag, id, Notification.Builder(this, channel)
+                .setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("Synthetic waiting backup")
+                .setOngoing(true).setExtras(payload).build())
+        }
+        val deadline = SystemClock.elapsedRealtime() + 2_000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val posted = notifications.activeNotifications.filter { it.tag == fixtureWaitingTag }.map { it.id }
+            if (posted.containsAll(fixtureWaitingIds)) return
+            SystemClock.sleep(20)
+        }
+        error("Synthetic waiting notifications were not posted before startup")
+    }
 }
+
+internal const val fixtureWaitingTag = "synthetic-waiting"
+internal const val dismissWaitingId = 7101
+internal const val revokeWaitingId = 7102
+internal const val expiredWaitingId = 7103
+internal const val orphanedWaitingId = 7104
+internal val fixtureWaitingIds = listOf(dismissWaitingId, revokeWaitingId, expiredWaitingId, orphanedWaitingId)
 
 internal class FixtureRemote(private val cache: File) : FileBackupRemote {
     private val files = LinkedHashMap<BackupFile, ByteArray>()

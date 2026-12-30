@@ -1,5 +1,7 @@
 package io.ngar.dropboxfixture
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -369,7 +371,12 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
         marker("worker_started")
         lifecycleScope.launch {
             try {
-                val fixture = (application as FixtureApplication).endToEnd
+                val host = application as FixtureApplication
+                val fixture = host.endToEnd
+                if (intent.getBooleanExtra("verify_waiting_notices", false)) {
+                    verifyWaitingNotices(host)
+                    marker("recovered_waiting_pass")
+                }
                 val sync = fixture.sync
                 check(sync.refreshConnection() is SyncResult.Success)
                 val before = fixture.files().map { it.id }.toSet()
@@ -393,6 +400,31 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
                 marker("fixture_fail")
             }
         }
+    }
+
+    private suspend fun verifyWaitingNotices(host: FixtureApplication) {
+        val notifications = getSystemService(NotificationManager::class.java)
+        fun waiting() = notifications.activeNotifications.filter { it.id in fixtureWaitingIds }.associateBy { it.id }
+        val before = host.endToEnd.files()
+        withTimeout(15_000) {
+            while (true) {
+                val active = waiting()
+                if (active.keys == setOf(dismissWaitingId, revokeWaitingId) && active.values.none { it.tag == fixtureWaitingTag }) break
+                delay(100)
+            }
+        }
+        val recovered = waiting()
+        check(recovered.values.all {
+            it.notification.flags and Notification.FLAG_ONGOING_EVENT == 0 && it.notification.actions.isNullOrEmpty() &&
+                it.notification.deleteIntent != null
+        })
+        val dismissed = recovered.getValue(dismissWaitingId)
+        notifications.cancel(dismissed.tag, dismissed.id)
+        dismissed.notification.deleteIntent.send()
+        withTimeout(5_000) { while (waiting().keys != setOf(revokeWaitingId)) delay(100) }
+        host.setHistoryAccess(false)
+        withTimeout(10_000) { while (waiting().isNotEmpty()) delay(100) }
+        check(host.endToEnd.files() == before)
     }
 
     /** Disk-backed synthetic provider. It validates the facade's file path, independent of the Dropbox SDK transport. */

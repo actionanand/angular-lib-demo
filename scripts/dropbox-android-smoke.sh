@@ -144,6 +144,13 @@ wait_for_marker fixture_pass "$cold"
 echo DROPBOX_FIXTURE_PASS
 
 timeout 15s adb shell am force-stop "$app"
-timeout 15s adb shell am start -n "$app/io.ngar.dropboxfixture.WorkerActivity" --ei timeout_seconds "$worker"
+worker_options=()
+api=$(timeout 10s adb shell getprop ro.build.version.sdk | tr -d '\r')
+if (( api >= 33 )); then
+  timeout 10s adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+  worker_options=(--ez verify_waiting_notices true)
+fi
+timeout 15s adb shell am start -n "$app/io.ngar.dropboxfixture.WorkerActivity" --ei timeout_seconds "$worker" "${worker_options[@]}"
+if (( api >= 33 )); then wait_for_marker recovered_waiting_pass "$worker"; fi
 wait_for_marker worker_pass "$worker"
 echo DROPBOX_WORKER_PASS

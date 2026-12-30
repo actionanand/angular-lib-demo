@@ -1,5 +1,23 @@
 # Backup UI Suite validation
 
+## 22.3.4 candidate with Maven 1.6.2
+
+The four packages align at 22.3.4. The Android bridges use Maven Central
+1.6.2. Its AAR SHA-256 is
+`ce19f30113c00dad58893ddd789dd3bc2842264ca17ab0b203aca746bbd30eaf`, matched
+independently against JitPack. The packed Android fixture verifies the
+resolved coordinates and original archive bytes on the debug and release
+runtime classpaths and on both bridge compile classpaths.
+
+The native notification observer owns recovery, backoff, deadline and
+dismissal. Angular keeps its permission and operation-state integration.
+The packed Android job exercises recovery of seeded persisted notices,
+retirement and WorkManager execution without a WebView. Directly controlled
+observer faults and backoff timing belong to the upstream native tests from
+the published release's [Android validation](https://github.com/actionanand/ar-dropbox-sync/actions/runs/52797969214).
+
+[22.3.4 workflow runs](https://github.com/actionanand/angular-lib-demo/actions/workflows/dropbox-sync-android.yml?query=branch%3Afeature%2Fbackup-suite-maven-1-6-2) · [Native release](https://github.com/actionanand/ar-dropbox-sync/releases/tag/1.6.2)
+
 ## 22.3.3 biometric proof-retirement follow-up
 
 This review starts at `92301297166bc0c87a9457441c81beaf1dd88616` on

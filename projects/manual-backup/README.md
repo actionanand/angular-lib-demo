@@ -2,7 +2,7 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/manual-backup/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.3 candidate** refreshes native biometric availability after credential work. Encrypted-only restore remains an independent opt-in.
+**22.3.4 candidate** uses published AR Dropbox Sync 1.6.2 on Android. WorkManager owns Dropbox backup execution while the native engine recovers waiting notifications.
 
 Headless offline backup and restore for Angular 22 browsers and Capacitor Android.
 The library prepares one file for repeated save or share attempts and uses a
@@ -12,10 +12,10 @@ account or App Key.
 ## Installation
 
 ```sh
-npm install @ng-ar/manual-backup@22.3.3 @capacitor/core@^8
+npm install @ng-ar/manual-backup@22.3.4 @capacitor/core@^8
 ```
 
-Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.3` installs as a
+Angular `^22.0.0` core and common are peers. `@ng-ar/backup-core@22.3.4` installs as a
 dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 
 | Dependency | Supported version | How installed |
@@ -24,8 +24,8 @@ dependency. Install `@ng-ar/backup-ui` if you need the ready-made panel.
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `@capacitor/android`, `@capacitor/cli` | Matching Capacitor 8.x | Install for native Android only |
 | `tslib` | `^2.3.0` | Automatic dependency |
-| `@ng-ar/backup-core` | `22.3.3` | Automatic dependency |
-| AR Dropbox Sync Maven | `1.6.1` | Automatically resolved by the Android plugin from Maven Central |
+| `@ng-ar/backup-core` | `22.3.4` | Automatic dependency |
+| AR Dropbox Sync Maven | `1.6.2` | Automatically resolved by the Android plugin from Maven Central |
 | Zone.js | — | Not required; zoneless and Zone.js host apps supported |
 
 No Dropbox App Key or Lucide dependency is required by the headless Manual Backup package. For the optional ready-made UI, install Backup UI with its documented peers.
@@ -121,7 +121,7 @@ used only for the selected file via `retryPreview(password)`. Password reset
 affects future writes. Browser passwords stay in the service session.
 
 Android requires API 26, a supported WebView, Capacitor 8 and the published
-`io.github.actionanand.ar:dropbox-sync:1.6.1`. Implement `CoordinatedManualBackupHost`
+`io.github.actionanand.ar:dropbox-sync:1.6.2`. Implement `CoordinatedManualBackupHost`
 to supply the original token from one `BackupAuthorizationCoordinator` per dataset.
 Revoke it at the native host lock or dataset replacement boundary. Applications
 using `ManualBackupHost` alone retain generation checks and legacy credential
@@ -250,7 +250,7 @@ For a manual-only ready-made panel, install the combined UI (no direct engine
 dependencies are needed unless you use their standalone APIs):
 
 ```sh
-npm install @ng-ar/backup-ui@22.3.3 @capacitor/core@^8 @lucide/angular@^1.91.0
+npm install @ng-ar/backup-ui@22.3.4 @capacitor/core@^8 @lucide/angular@^1.91.0
 ```
 
 ```ts
@@ -300,6 +300,15 @@ defaults, localization overrides and panel inputs are in the
 For protected hosts, set `initialHostAccess: false` and open it only after the
 independent native authorization boundary approves access.
 
+
+## Migrate from 22.3.3
+
+Upgrade your existing direct Backup Suite dependency to 22.3.4. A combined app
+needs only `@ng-ar/backup-ui@22.3.4` from the suite. It resolves the three
+engine packages transitively. On Android, run `npx cap sync android` and
+rebuild against Maven Central. If your host pins the native library directly,
+align it to 1.6.2. Keep your adapter, settings and notification permissions.
+[Migration guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.4-MIGRATION.md)
 
 ## Migrate from 22.3.2
 
