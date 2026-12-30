@@ -27,7 +27,7 @@ class FixtureApplication : DropboxSyncApplication() {
 
     override fun onCreate() {
         super.onCreate()
-        seedWaitingNotifications()
+        val seededWaitingNotices = seedWaitingNotifications()
         val store = PreparedSnapshotStore(this, "fixture")
         runBlocking { store.markSourceRevision("source-1") }
         val codec = object : FileBackupDataAdapter<String>, BackupUploadObserver by store.uploadObserver() {
@@ -49,7 +49,8 @@ class FixtureApplication : DropboxSyncApplication() {
                 throw SyncException(SyncError.INVALID_SELECTION)
         }
         historyRemote = FixtureRemote(cacheDir)
-        historySync = DropboxSync.initialize(this, historyConfig, codec, demonstrationRemote = historyRemote)
+        historySync = DropboxSync.initialize(this, historyConfig, codec, demonstrationRemote = historyRemote,
+            startConnectionRefresh = !seededWaitingNotices)
         historySync.configureOperations(BackupOperationOptions(isAuthorized = historyAuthorized::get))
         dropboxRegistry.register(historySync, store, allowRestore = true)
         endToEnd = PersistentFixture(this)
@@ -71,17 +72,20 @@ class FixtureApplication : DropboxSyncApplication() {
     }
 
     // Model persisted 1.6.x notices on the first scan, before either facade initializes.
-    private fun seedWaitingNotifications() {
+    private fun seedWaitingNotifications(): Boolean {
         val notifications = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED || !notifications.areNotificationsEnabled()) return
+            PackageManager.PERMISSION_GRANTED || !notifications.areNotificationsEnabled()) return false
         val channel = BackupOperationOptions.NOTIFICATION_CHANNEL_ID
         notifications.createNotificationChannel(NotificationChannel(channel, "Synthetic backup", NotificationManager.IMPORTANCE_LOW))
-        val scope = with(historyConfig) {
-            val key = listOf("$packageName/$storageNamespace/demo", appKey, dropboxDirectory, backupFilePrefix,
-                backupFileExtension).joinToString("\u0000")
-            MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        fun digest(value: String) = MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+        val workId = with(historyConfig) {
+            digest(listOf("$packageName/$storageNamespace/demo", appKey, dropboxDirectory, backupFilePrefix,
+                backupFileExtension).joinToString("\u0000"))
         }
+        // Fixture-only copy of the published 1.6.2 notice scope for this one synthetic facade.
+        val scope = digest("work-v2/$workId")
         val now = System.currentTimeMillis()
         for (id in fixtureWaitingIds) {
             val payload = Bundle().apply {
@@ -105,7 +109,7 @@ class FixtureApplication : DropboxSyncApplication() {
         val deadline = SystemClock.elapsedRealtime() + 2_000
         while (SystemClock.elapsedRealtime() < deadline) {
             val posted = notifications.activeNotifications.filter { it.tag == fixtureWaitingTag }.map { it.id }
-            if (posted.containsAll(fixtureWaitingIds)) return
+            if (posted.containsAll(fixtureWaitingIds)) return true
             SystemClock.sleep(20)
         }
         error("Synthetic waiting notifications were not posted before startup")

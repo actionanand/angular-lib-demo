@@ -418,12 +418,15 @@ class WorkerActivity : androidx.activity.ComponentActivity() {
             it.notification.flags and Notification.FLAG_ONGOING_EVENT == 0 && it.notification.actions.isNullOrEmpty() &&
                 it.notification.deleteIntent != null
         })
+        marker("recovered_waiting_reconciled")
         val dismissed = recovered.getValue(dismissWaitingId)
         notifications.cancel(dismissed.tag, dismissed.id)
         dismissed.notification.deleteIntent.send()
         withTimeout(5_000) { while (waiting().keys != setOf(revokeWaitingId)) delay(100) }
+        marker("recovered_waiting_dismissed")
         host.setHistoryAccess(false)
         withTimeout(10_000) { while (waiting().isNotEmpty()) delay(100) }
+        marker("recovered_waiting_revoked")
         check(host.endToEnd.files() == before)
     }
 

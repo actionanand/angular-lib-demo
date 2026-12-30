@@ -19,6 +19,9 @@ If your application also declares the native dependency directly, align it
 to 1.6.2 and rebuild the app. The minimum remains API 26. CardNest's reviewed
 feature-branch manifest already declares Backup UI as its sole direct suite
 dependency. Its Angular package change is the same version update above.
+CardNest's separate `scripts/verify-backup-maven.gradle` still asserts the
+1.6.1 coordinates and AAR digest. Its Android verification will also need the
+1.6.2 coordinates and digest when CardNest migrates.
 
 Maven 1.6.2 restarts waiting-notification observation after transient
 WorkManager and storage errors, with backoff from one to 60 seconds within
