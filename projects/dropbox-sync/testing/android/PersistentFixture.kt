@@ -285,6 +285,7 @@ class FixtureControls : Plugin() {
                     require(event in webMarkers)
                     if (event == "reset_review_begin" || event == "cold_start") fixture.traceReset = true
                     if (event == "reset_confirm_begin") fixture.beginRecoveryTrace()
+                    if (event == "fixture_pass") check(fixture.preferences.edit().putBoolean("webviewComplete", true).commit())
                     marker(event)
                     JSObject()
                 }

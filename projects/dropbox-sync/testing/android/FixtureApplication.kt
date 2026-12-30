@@ -27,7 +27,13 @@ class FixtureApplication : DropboxSyncApplication() {
 
     override fun onCreate() {
         super.onCreate()
-        val seededWaitingNotices = seedWaitingNotifications()
+        val config = if (getSharedPreferences("synthetic-phase", MODE_PRIVATE).getBoolean("webviewComplete", false) &&
+            Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+            getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            // A dedicated namespace with automatic backup disabled has no cold connection to refresh.
+            historyConfig.copy(storageNamespace = "waiting-fixture", enabled = false).also(::seedWaitingNotifications)
+        } else historyConfig
         val store = PreparedSnapshotStore(this, "fixture")
         runBlocking { store.markSourceRevision("source-1") }
         val codec = object : FileBackupDataAdapter<String>, BackupUploadObserver by store.uploadObserver() {
@@ -49,8 +55,7 @@ class FixtureApplication : DropboxSyncApplication() {
                 throw SyncException(SyncError.INVALID_SELECTION)
         }
         historyRemote = FixtureRemote(cacheDir)
-        historySync = DropboxSync.initialize(this, historyConfig, codec, demonstrationRemote = historyRemote,
-            startConnectionRefresh = !seededWaitingNotices)
+        historySync = DropboxSync.initialize(this, config, codec, demonstrationRemote = historyRemote)
         historySync.configureOperations(BackupOperationOptions(isAuthorized = historyAuthorized::get))
         dropboxRegistry.register(historySync, store, allowRestore = true)
         endToEnd = PersistentFixture(this)
@@ -68,19 +73,18 @@ class FixtureApplication : DropboxSyncApplication() {
 
     internal fun setHistoryAccess(allowed: Boolean) {
         historyAuthorized.set(allowed)
-        if (!allowed) dropboxRegistry.revokeDropboxAccess("fixture")
+        if (!allowed) dropboxRegistry.revokeDropboxAccess(historySync.config.storageNamespace)
     }
 
     // Model persisted 1.6.x notices on the first scan, before either facade initializes.
-    private fun seedWaitingNotifications(): Boolean {
+    @android.annotation.SuppressLint("MissingPermission") // Called after checking the runtime permission in onCreate.
+    private fun seedWaitingNotifications(config: DropboxSyncConfig) {
         val notifications = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED || !notifications.areNotificationsEnabled()) return false
         val channel = BackupOperationOptions.NOTIFICATION_CHANNEL_ID
         notifications.createNotificationChannel(NotificationChannel(channel, "Synthetic backup", NotificationManager.IMPORTANCE_LOW))
         fun digest(value: String) = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
-        val workId = with(historyConfig) {
+        val workId = with(config) {
             digest(listOf("$packageName/$storageNamespace/demo", appKey, dropboxDirectory, backupFilePrefix,
                 backupFileExtension).joinToString("\u0000"))
         }
@@ -109,7 +113,7 @@ class FixtureApplication : DropboxSyncApplication() {
         val deadline = SystemClock.elapsedRealtime() + 2_000
         while (SystemClock.elapsedRealtime() < deadline) {
             val posted = notifications.activeNotifications.filter { it.tag == fixtureWaitingTag }.map { it.id }
-            if (posted.containsAll(fixtureWaitingIds)) return true
+            if (posted.containsAll(fixtureWaitingIds)) return
             SystemClock.sleep(20)
         }
         error("Synthetic waiting notifications were not posted before startup")
