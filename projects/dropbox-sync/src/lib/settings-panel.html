@@ -23,10 +23,10 @@
     </dl>
     <div class="actions">
       @if (!sync.androidControls().resetPending) {
-        <button type="button" class="primary" [disabled]="cloudBusy()" (click)="perform(() => requestBackup(false))">
+        <button type="button" class="primary" [disabled]="cloudBusy() || !!sync.browserUploadRecovery()" (click)="perform(() => requestBackup(false))">
           <svg lucideRefreshCw aria-hidden="true"></svg>{{ text('sync') }}
         </button>
-        <button type="button" [disabled]="cloudBusy()" (click)="perform(() => requestBackup(true))">
+        <button type="button" [disabled]="cloudBusy() || !!sync.browserUploadRecovery()" (click)="perform(() => requestBackup(true))">
           <svg lucideCloudBackup aria-hidden="true"></svg>{{ text('backup') }}
         </button>
       }
@@ -101,7 +101,7 @@
       <button type="button" [disabled]="cloudBusy()" (click)="openDialog('resume')">{{ text('resume') }}</button>
     </div>
   }
-  @if (sync.error() === 'conflict' && !sync.androidControls().resetPending) {
+  @if (sync.error() === 'conflict' && !sync.browserUploadRecovery() && !sync.androidControls().resetPending) {
     @if (sync.capabilities.hostRestore) {
       @if (sync.history()[0]; as head) {
         <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewLocal(head))">{{ text('keep') }}</button>
@@ -112,8 +112,10 @@
       <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewAndroidConflict())">{{ text('keep') }}</button>
     }
   }
-  @if (sync.error() === 'pending-upload' && sync.account() && !sync.androidControls().resetPending) {
+  @if (canAbandonUpload() && sync.account()) {
     <button type="button" [disabled]="cloudBusy()" (click)="openDialog('abandon')">{{ text('abandon') }}</button>
+  } @else if (sync.browserUploadRecovery() && sync.account()) {
+    <button type="button" [disabled]="cloudBusy()" (click)="openDialog('recovery')">{{ text('recoveryTitle') }}</button>
   }
 
   @if (sync.account()) {
@@ -193,7 +195,7 @@
               <button type="button" [disabled]="cloudBusy()" (click)="openDialog('setup')">{{ text('setup') }}</button>
             }
             @if ((sync.capabilities.browserPassword && sync.history().length) || (androidPassword() && sync.passwordStatus() === 'READY')) {
-              <button type="button" [disabled]="cloudBusy()" (click)="openDialog('rotation')">{{ text('rotate') }}</button>
+              <button type="button" [disabled]="cloudBusy() || !!sync.browserUploadRecovery()" (click)="openDialog('rotation')">{{ text('rotate') }}</button>
             }
             @if (sync.androidControls().reset) {
               <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewPasswordReset())">{{ text('forgot') }}</button>
@@ -241,9 +243,13 @@
         }
       }
       @case ('recovery') {
-        @if (sync.browserRecovery() === 'pending-upload') {
-          <p>{{ text('pendingRecoveryHelp') }}</p>
-          <button type="button" [disabled]="cloudBusy()" (click)="openDialog('abandon')">{{ text('abandon') }}</button>
+        @if (sync.browserUploadRecovery()) {
+          <p>{{ text(sync.historyStale() ? 'pendingRecoveryHelp' : pendingRecoveryMessage()) }}</p>
+          @if (sync.canAbandonBrowserUpload()) {
+            <button type="button" [disabled]="cloudBusy()" (click)="openDialog('abandon')">{{ text('abandon') }}</button>
+          } @else {
+            <p>{{ text('pendingManualOption') }}</p>
+          }
         } @else if (sync.historyStale()) {
           <p>{{ text('stale') }}</p>
         } @else if (sync.browserRecovery() === 'conflict' && !sync.history().length) {
@@ -281,7 +287,12 @@
         }
       }
       @case ('resume') { <p>{{ text('resetWarning') }}</p> }
-      @case ('abandon') { <p>{{ text('abandonWarning') }}</p> }
+      @case ('abandon') {
+        <p>{{ text(sync.platform === 'android' ? 'abandonWarning' : 'browserAbandonWarning') }}</p>
+        @if (sync.platform !== 'android' && !sync.canAbandonBrowserUpload()) {
+          <button type="button" [disabled]="cloudBusy()" (click)="openDialog('recovery')">{{ text('recoveryTitle') }}</button>
+        }
+      }
     }
     @if (screen() === 'unlock' || (screen() === 'rotation' && !sync.hasSessionPassword())) {
       <ng-ar-backup-password-field [label]="text(screen() === 'unlock' ? 'password' : 'currentPassword')"
@@ -332,7 +343,7 @@
       @if (retryReview(); as retry) {
         <button type="button" [disabled]="cloudBusy()" (click)="perform(retry)">{{ text('freshReview') }}</button>
       }
-      @if (screen() === 'restore' && comparingHead() && sync.capabilities.hostRestore && !sync.androidControls().resetPending) {
+      @if (screen() === 'restore' && comparingHead() && sync.capabilities.hostRestore && !sync.browserUploadRecovery()) {
         @if (sync.restoreFile()) {
           <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewCurrentLocal())">{{ text('keep') }}</button>
         }

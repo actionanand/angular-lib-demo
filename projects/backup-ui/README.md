@@ -364,8 +364,12 @@ For the shared dataset transaction, the application owns consistent snapshots, s
 Both panels have a shared blocking loader above the active popup. It uses
 the current theme and keeps the essential spinner running under reduced motion.
 Dropbox now leaves password setup when Dropbox history changes and prompts
-for review, unlock or a deliberate fresh backup. Existing credentials and
-restore policy remain in effect.
+for review, unlock or a deliberate fresh backup. Refresh can verify an
+interrupted upload independently of any later history changes. Those changes
+still require review before another Dropbox write. While an upload remains
+unresolved, the panel offers only applicable recovery actions and Manual
+Backup stays available independently. Existing credentials and restore policy
+remain in effect.
 
 Upgrade your existing suite dependency to 22.3.5. In a combined app,
 `@ng-ar/backup-ui@22.3.5` resolves the other three packages automatically.

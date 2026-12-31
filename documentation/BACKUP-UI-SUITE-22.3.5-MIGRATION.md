@@ -32,10 +32,14 @@ the unlock and restore paths and can predate the creation policy.
 If Dropbox history changes during setup, the panel opens the appropriate
 review or unlock flow. If a complete listing shows previously verified
 backups are gone, review and confirm a fresh backup. An ambiguous upload
-remains pending until verified or explicitly abandoned under the existing
-listing safeguards. Keep-local writes create a separate file. Web does not
-prune. Android retention remains under Maven's native policy and runs after
-verification. [Browser and Android usage](BACKUP-UI-SUITE.md)
+can be verified after another device adds or prunes a file. Verification
+settles only that receipt. Review the latest history before another write.
+The panel offers abandonment only for an absent upload file and unchanged
+history, and checks both again at confirmation. Unreadable or conflicting
+evidence stays in place. Users can refresh, review available Dropbox backups or
+use Manual Backup independently. Keep-local writes create a separate file.
+Web preserves the history. Android retention remains under Maven's native
+policy and runs after verification. [Browser and Android usage](BACKUP-UI-SUITE.md)
 
 The shared modal blocks foreground input and exposes cancellation when the
 operation permits it. The essential spinner continues rotating under reduced

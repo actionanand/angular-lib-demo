@@ -51,11 +51,13 @@ SHA-256 manifest. Independently rebuild the tarballs and compare hashes before
 review. The combined consumer installs all four archives through one direct
 suite dependency.
 
-Validate the exact candidate commit with the Dropbox Sync Android fixture
-workflow. Run the mandatory jobs together with the `enrolled_biometrics` and
-`receipt_benchmark` workflow inputs. Compare the hosted release archives
-against the committed manifest and retain the native proof and receipt traces
-before any publication approval.
+Validate the exact candidate commit with the mandatory jobs in the Dropbox
+Sync Android fixture workflow. Run the focused browser journal regressions
+first with `npx ng test dropbox-sync --watch=false` after building the suite
+libraries. Compare hosted release archives against the committed manifest.
+This browser-recovery follow-up uses the earlier candidate's enrolled
+biometric and large WebView results as historical evidence. Rerun those
+optional workflows when a candidate changes the relevant native paths.
 
 ## Proposed merge and demo deployment after approval
 

@@ -292,8 +292,21 @@ Reopen the backup to obtain a review under the current policy.
 If a Dropbox backup arrives while you are setting a password, the panel moves
 to review or unlock. If all previously verified files are gone, explicitly
 review the verified empty history before creating a new backup. Refresh can
-recheck an uncertain upload. Abandonment preserves the existing remote listing
-guard. Browser backups create separate files and leave retention to Android.
+recheck an uncertain upload. If its exact receipt is verified, the upload is
+settled even after another device changes history. Any changed history still
+requires an explicit review before the next Dropbox write.
+
+The panel offers **Abandon pending upload** only when a complete listing
+shows that the attempted file is absent and the previous history is unchanged.
+Confirming checks the same attempt and listing again. When the file is missing
+and history changed, a different file occupies the same path, or the journal
+is unreadable, the browser retains the evidence and pauses new Dropbox writes.
+Refresh to check again or review an available backup. Manual Backup, when
+provided by the host, remains independent. Browser backups create separate
+files and leave retention to Android.
+
+Custom Angular panels can read `browserUploadRecovery()` for recovery details
+and `canAbandonBrowserUpload()` to decide when to offer explicit abandonment.
 
 The foreground loader is a modal above the active dialog. Its spinner remains
 animated under reduced motion. Progress follows real activity and provides

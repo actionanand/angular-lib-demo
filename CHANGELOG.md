@@ -3,6 +3,7 @@
 ## Backup & Restore suite 22.3.5
 
 - Route Dropbox password setup conflicts into review, unlock or explicit recovery of a verified empty history. Preserve unresolved upload receipts.
+- Verify interrupted browser uploads independently of changes to Dropbox history. Require a fresh history review before another write and only offer abandonment for an absent receipt and an unchanged listing.
 - Use a shared blocking overlay for foreground backup work and show phases reported by the engines. Keep native background operations and their own controls.
 - Display requested password rules with live feedback, keep historical unlock compatible and show a mismatch message only when passwords differ.
 

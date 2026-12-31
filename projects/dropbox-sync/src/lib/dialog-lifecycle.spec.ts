@@ -132,6 +132,37 @@ it('opens recovery instead of password setup when the verified journal outlives 
   expect(sync.history()[0].id).not.toBe(old.id);
 });
 
+it('offers abandonment only for an absent receipt and unchanged history, and withdraws it on a race', async () => {
+  const { remote, panel, sync, fixture } = await setupEmptyBackup();
+  const phrase = 'Synthetic! backup phrase';
+  const create = vi.spyOn(remote, 'create').mockRejectedValueOnce(new DropboxSyncError('network'));
+  await expect(sync.createBackup(phrase, phrase)).rejects.toMatchObject({ code: 'network' });
+  await panel.requestBackup(true);
+  await fixture.whenStable();
+  const { dialog, click } = ui(fixture);
+  click('Abandon pending upload', dialog);
+  await fixture.whenStable();
+  expect(panel.screen()).toBe('abandon');
+  expect(panel.canConfirm()).toBe(true);
+
+  const external = await remote.create('/test/Test.ards', await sealBackup(new Blob(['external']), password, 8192),
+    new AbortController().signal);
+  await panel.positiveAction();
+  await fixture.whenStable();
+  expect(panel.screen()).toBe('recovery');
+  expect(dialog.textContent).toContain('The upload file is missing and backup history has changed');
+  expect(dialog.textContent).toContain('Manual Backup');
+  const actions = [...dialog.querySelectorAll('button')].map(button => button.textContent?.trim());
+  expect(actions).not.toContain('Abandon pending upload');
+  expect(actions).not.toContain('Keep local data');
+  expect(sync.history()).toEqual([external]);
+  const host: HTMLElement = fixture.nativeElement;
+  const backup = [...host.querySelectorAll<HTMLButtonElement>('section.panel > .actions button')]
+    .find(button => button.textContent?.trim() === 'Create backup');
+  expect(backup?.disabled).toBe(true);
+  expect(create).toHaveBeenCalledTimes(2);
+});
+
 it('clears the blocking dialog on a failed list and blocks a duplicate password submit', async () => {
   const { remote, panel, fixture } = await setupEmptyBackup();
   await panel.requestBackup(true);

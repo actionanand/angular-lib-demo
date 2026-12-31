@@ -9,7 +9,7 @@ import {
 } from './contracts';
 import { browserLimit, dropboxContentHash, encodeBackup, isProtectedBackup, openBackup } from './protocol';
 import type { NativeDropboxSession, NativeState } from './native-transport';
-import { BrowserJournal } from './browser-journal';
+import { BrowserJournal, UploadJournal } from './browser-journal';
 import { BROWSER_TRANSPORT_FACTORY } from './browser-transport-provider';
 import { NativeBackupOutcome, NativeBiometricAvailability, NativeRequests, NativeResults, NativeUploadStatus, TransferProgress } from './native-contracts';
 
@@ -47,6 +47,13 @@ interface ReviewedRestore {
   readonly encryptedRestoreVerified: boolean;
 }
 
+export type BrowserUploadRecovery = 'unverified' | 'abandonable' | 'missing' | 'different-file' | 'unreadable';
+
+interface BrowserReconciliation {
+  readonly files: readonly BackupEntry[];
+  readonly problem?: SyncErrorCode;
+}
+
 export class DropboxSyncService {
   readonly config = inject(DROPBOX_SYNC_CONFIG);
   private readonly datasetGate = inject(BACKUP_DATASET_GATE);
@@ -58,7 +65,7 @@ export class DropboxSyncService {
   private readonly sessionState = signal(0);
   private readonly historyState = signal<readonly BackupEntry[]>([]);
   private readonly staleState = signal(true);
-  private readonly browserRecoveryState = signal<'conflict' | 'pending-upload' | null>(null);
+  private readonly browserRecoveryState = signal<'conflict' | BrowserUploadRecovery | null>(null);
   private readonly activityState = signal<BackupActivity | null>(null);
   private readonly operationState = signal<string | null>(null);
   private readonly nativeProgressState = signal<DropboxOperationState | null>(null);
@@ -87,7 +94,15 @@ export class DropboxSyncService {
   readonly session = this.sessionState.asReadonly();
   readonly history = computed(() => this.staleState() ? [] : this.historyState());
   readonly historyStale = this.staleState.asReadonly();
-  readonly browserRecovery = this.browserRecoveryState.asReadonly();
+  readonly browserRecovery = computed(() => {
+    const state = this.browserRecoveryState();
+    return state === 'conflict' || state === null ? state : 'pending-upload';
+  });
+  readonly browserUploadRecovery = computed(() => {
+    const state = this.browserRecoveryState();
+    return state === 'conflict' ? null : state;
+  });
+  readonly canAbandonBrowserUpload = computed(() => this.browserUploadRecovery() === 'abandonable' && !this.historyStale());
   readonly activity = this.activityState.asReadonly();
   readonly operation = this.operationState.asReadonly();
   readonly connectionStatus = this.connectionStatusState.asReadonly();
@@ -145,6 +160,7 @@ export class DropboxSyncService {
   #reviewed?: ReviewedRestore;
   private keepReview?: { file?: BackupEntry; accountId: string; listing: string; revision: string };
   private lastUpload?: { fingerprint?: string; id: string; revision: string; listing: string };
+  private abandonableUpload?: UploadJournal;
   private foregroundTimer?: number;
   private foregroundTick?: () => void;
   private lastForegroundAttempt?: string;
@@ -448,12 +464,11 @@ export class DropboxSyncService {
         const journal = await this.openJournal(account.id);
         if (!journal) throw new DropboxSyncError('conflict');
         files = await journal.lock(signal, async () => {
-          const listing = await this.list(remote, signal);
-          const problem = await this.reconcileJournal(journal, remote, listing, signal);
-          if (problem !== 'conflict' || listing.length || this.browserRecovery() === 'pending-upload') {
+          const { files, problem } = await this.reconcileJournal(journal, remote, account.id, await this.list(remote, signal), signal);
+          if (problem !== 'conflict' || files.length || this.browserUploadRecovery()) {
             throw new DropboxSyncError(problem ?? 'conflict');
           }
-          return listing;
+          return files;
         });
       } else files = await this.list(remote, signal);
       const head = files[0];
@@ -483,20 +498,30 @@ export class DropboxSyncService {
   abandonBrowserUpload(consent: true, owner?: AbortSignal): Promise<void> {
     return this.run('abandonUpload', async signal => {
       if (consent !== true) throw new DropboxSyncError('unsupported-platform');
+      const reviewed = this.canAbandonBrowserUpload() ? this.abandonableUpload : undefined;
       const account = this.requireAccount();
       const journal = await this.openJournal(account.id);
       if (!journal) throw new DropboxSyncError('unsupported-platform');
       await journal.lock(signal, async () => {
         const remote = await this.transport();
-        if ((await remote.account(signal))?.id !== account.id) throw new DropboxSyncError('disconnected');
-        const pending = journal.read();
-        if (!pending?.pending) throw new DropboxSyncError('conflict');
-        const listing = await this.list(remote, signal);
-        if (this.listIdentity(listing) !== pending.listing
-            || listing.some(file => file.path.toLowerCase() === pending.receipt.path)) {
+        await this.assertBrowserAccount(remote, account.id, signal);
+        await this.reconcileJournal(journal, remote, account.id, await this.list(remote, signal), signal);
+        const current = this.abandonableUpload;
+        if (!reviewed || !current || current.listing !== reviewed.listing
+            || current.receipt.path !== reviewed.receipt.path || current.receipt.contentHash !== reviewed.receipt.contentHash
+            || current.receipt.size !== reviewed.receipt.size) {
           throw new DropboxSyncError('conflict');
         }
+        await this.assertBrowserAccount(remote, account.id, signal);
+        const confirmed = await this.list(remote, signal);
+        if (this.listIdentity(confirmed) !== current.listing
+            || confirmed.some(file => file.path.toLowerCase() === current.receipt.path)) {
+          await this.reconcileJournal(journal, remote, account.id, confirmed, signal);
+          throw new DropboxSyncError('conflict');
+        }
+        signal.throwIfAborted();
         journal.clear();
+        this.abandonableUpload = undefined;
         this.browserRecoveryState.set(null);
       });
     }, owner);
@@ -530,9 +555,9 @@ export class DropboxSyncService {
       if ((await remote.account(signal))?.id !== account.id) throw new DropboxSyncError('disconnected');
       const journal = await this.openJournal(account.id);
       const configure = async () => {
-        const listing = await this.list(remote, signal);
-        const problem = journal && await this.reconcileJournal(journal, remote, listing, signal);
-        if (problem || listing.length) throw new DropboxSyncError(problem ?? 'conflict');
+        const listed = await this.list(remote, signal);
+        const { files, problem } = journal ? await this.reconcileJournal(journal, remote, account.id, listed, signal) : { files: listed };
+        if (problem || files.length) throw new DropboxSyncError(problem ?? 'conflict');
         signal.throwIfAborted();
         this.browserCredential.set({ accountId: account.id, password });
       };
@@ -739,13 +764,12 @@ export class DropboxSyncService {
       const snapshot = await adapter.snapshot(signal);
       if (!snapshot.revision || !snapshot.fingerprint || !snapshot.bytes.size) throw new DropboxSyncError('invalid-backup');
       if (snapshot.bytes.size > this.decodedLimit) throw new DropboxSyncError('too-large');
-      const listing = await this.list(remote, signal);
+      const listed = await this.list(remote, signal);
+      const { files: listing, problem } = journal
+        ? await this.reconcileJournal(journal, remote, account.id, listed, signal) : { files: listed };
+      if (problem && (!reviewed || this.browserUploadRecovery())) throw new DropboxSyncError(problem);
       const latest = listing[0];
       const listingKey = this.listIdentity(listing);
-      if (journal) {
-        const error = await this.reconcileJournal(journal, remote, listing, signal);
-        if (error && (!reviewed || this.browserRecovery() === 'pending-upload')) throw new DropboxSyncError(error);
-      }
       const previous = this.lastUpload;
       if (reviewed) {
         const ticket = this.keepReview;
@@ -796,7 +820,7 @@ export class DropboxSyncService {
         path: path.toLowerCase(), size: bytes.size, contentHash: hash,
       } };
       journal?.save(pending);
-      if (journal) this.browserRecoveryState.set('pending-upload');
+      if (journal) this.invalidateBrowserBaseline('unverified');
       this.staleState.set(true);
       this.activityState.set('uploading');
       const receipt = await remote.create(path, bytes, signal);
@@ -804,16 +828,13 @@ export class DropboxSyncService {
         throw new DropboxSyncError('invalid-backup');
       }
       await this.verifiedDownload(remote, receipt, signal, true);
-      signal.throwIfAborted();
-      if (this.accountState()?.id !== account.id) throw new DropboxSyncError('disconnected');
       const after = await this.list(remote, signal);
+      await this.assertBrowserAccount(remote, account.id, signal);
       const uploaded = after.find(file => file.id === receipt.id && file.revision === receipt.revision
         && file.path.toLowerCase() === pending.receipt.path && file.contentHash === hash && file.size === bytes.size);
-      if (!uploaded || this.listIdentity(after.filter(file => file !== uploaded)) !== listingKey) {
-        throw new DropboxSyncError('conflict');
-      }
-      const nextListing = this.listIdentity(after);
-      journal?.save({ ...pending, pending: false, listing: nextListing });
+      signal.throwIfAborted();
+      const nextListing = this.recordVerifiedUpload(journal, pending, after, uploaded);
+      if (!uploaded || nextListing === undefined) throw new DropboxSyncError('conflict');
       this.browserRecoveryState.set(null);
       this.lastUpload = { fingerprint: snapshot.fingerprint, id: receipt.id, revision: receipt.revision, listing: nextListing };
       this.verifiedState.set(new Date().toISOString());
@@ -953,8 +974,8 @@ export class DropboxSyncService {
           // Historical and merged data remain local changes relative to the current verified head.
           if (head !== undefined && head.id !== ticket.file.id) await this.verifiedDownload(remote, head, signal);
           const existing = journal?.inspect();
-          if (existing?.entry?.pending && journal) await this.reconcileJournal(journal, remote, listing, signal);
-          const pending = existing?.unreadable || journal?.read()?.pending === true;
+          // Restore approval cannot settle or replace a separate interrupted upload's evidence.
+          const pending = existing?.unreadable || existing?.entry?.pending;
           signal.throwIfAborted();
           if (this.#reviewed !== ticket || this.session() !== session || this.account()?.id !== ticket.accountId) {
             throw new DropboxSyncError('cancelled');
@@ -1039,7 +1060,7 @@ export class DropboxSyncService {
       if (journal) {
         await journal.lock(signal, async () => {
           const files = await this.list(remote, signal);
-          const problem = await this.reconcileJournal(journal, remote, files, signal);
+          const { problem } = await this.reconcileJournal(journal, remote, account.id, files, signal);
           if (problem) this.errorState.set(problem);
         });
       } else await this.list(remote, signal);
@@ -1092,37 +1113,102 @@ export class DropboxSyncService {
       resetPending: !!state.passwordResetPending });
   }
 
-  private async reconcileJournal(journal: BrowserJournal, remote: DropboxTransport, files: readonly BackupEntry[],
-    signal: AbortSignal): Promise<SyncErrorCode | undefined> {
+  private async reconcileJournal(journal: BrowserJournal, remote: DropboxTransport, accountId: string,
+    files: readonly BackupEntry[], signal: AbortSignal): Promise<BrowserReconciliation> {
+    this.abandonableUpload = undefined;
     const { entry: saved, unreadable } = journal.inspect();
     if (unreadable) {
-      this.lastUpload = undefined;
-      this.verifiedState.set(null);
-      this.browserRecoveryState.set('pending-upload');
-      return 'pending-upload';
+      this.invalidateBrowserBaseline('unreadable');
+      return { files, problem: 'pending-upload' };
     }
     if (!saved) {
       this.browserRecoveryState.set(null);
-      return undefined;
+      return { files };
     }
-    const listing = this.listIdentity(files);
-    const receipt = files.find(file => file.path.toLowerCase() === saved.receipt.path
-      && file.size === saved.receipt.size && file.contentHash === saved.receipt.contentHash);
-    const expected = saved.pending && receipt ? this.listIdentity(files.filter(file => file !== receipt)) : listing;
-    if (!receipt || expected !== saved.listing) {
-      this.lastUpload = undefined;
-      this.verifiedState.set(null);
-      this.browserRecoveryState.set(saved.pending ? 'pending-upload' : 'conflict');
-      return saved.pending && !receipt && listing === saved.listing ? 'pending-upload' : 'conflict';
+    if (saved.pending) return this.reconcilePendingUpload(journal, remote, accountId, saved, files, signal);
+    const receipt = this.findBrowserReceipt(files, saved);
+    if (!receipt || this.listIdentity(files) !== saved.listing) {
+      this.invalidateBrowserBaseline('conflict');
+      return { files, problem: 'conflict' };
     }
     await this.verifiedDownload(remote, receipt, signal);
-    if (saved.pending) journal.save({ ...saved, pending: false, listing });
+    signal.throwIfAborted();
+    this.acceptBrowserBaseline(files, receipt, saved.listing);
+    return { files };
+  }
+
+  private async reconcilePendingUpload(journal: BrowserJournal, remote: DropboxTransport, accountId: string,
+    saved: UploadJournal, files: readonly BackupEntry[], signal: AbortSignal): Promise<BrowserReconciliation> {
+    const receipt = this.findBrowserReceipt(files, saved);
+    if (!receipt) return this.unresolvedBrowserUpload(saved, files);
+
+    this.invalidateBrowserBaseline('unverified');
+    try {
+      await this.verifiedDownload(remote, receipt, signal, true);
+    } catch (error) {
+      if (!signal.aborted && error instanceof DropboxSyncError && error.code === 'invalid-backup') {
+        this.invalidateBrowserBaseline('different-file');
+      }
+      throw error;
+    }
+    const current = await this.list(remote, signal);
+    await this.assertBrowserAccount(remote, accountId, signal);
+    signal.throwIfAborted();
+    const currentReceipt = this.findBrowserReceipt(current, saved);
+    const pinned = currentReceipt?.id === receipt.id && currentReceipt.revision === receipt.revision ? currentReceipt : undefined;
+    const listing = this.recordVerifiedUpload(journal, saved, current, pinned);
+    if (!pinned || listing === undefined) return { files: current, problem: 'conflict' };
+    this.acceptBrowserBaseline(current, pinned, listing);
+    return { files: current };
+  }
+
+  private findBrowserReceipt(files: readonly BackupEntry[], saved: UploadJournal): BackupEntry | undefined {
+    return files.find(file => file.path.toLowerCase() === saved.receipt.path
+      && file.size === saved.receipt.size && file.contentHash === saved.receipt.contentHash);
+  }
+
+  private unresolvedBrowserUpload(saved: UploadJournal, files: readonly BackupEntry[]): BrowserReconciliation {
+    const occupied = files.some(file => file.path.toLowerCase() === saved.receipt.path);
+    const unchanged = this.listIdentity(files) === saved.listing;
+    const canAbandon = unchanged && !occupied;
+    this.abandonableUpload = canAbandon ? saved : undefined;
+    this.invalidateBrowserBaseline(canAbandon ? 'abandonable' : occupied ? 'different-file' : 'missing');
+    return { files, problem: unchanged ? 'pending-upload' : 'conflict' };
+  }
+
+  private recordVerifiedUpload(journal: BrowserJournal | undefined, pending: UploadJournal,
+    files: readonly BackupEntry[], receipt: BackupEntry | undefined): string | undefined {
+    const unchanged = !!receipt && this.listIdentity(files.filter(file => file !== receipt)) === pending.listing;
+    // Keep the prior baseline when the surrounding history changed. The verified receipt settles
+    // the upload outcome but cannot authorize that history now or on a later connection.
+    const listing = unchanged ? this.listIdentity(files) : pending.listing;
+    journal?.save({ ...pending, pending: false, listing });
+    if (unchanged) return listing;
+    this.invalidateBrowserBaseline('conflict');
+    return undefined;
+  }
+
+  private invalidateBrowserBaseline(recovery: BrowserUploadRecovery | 'conflict'): void {
+    this.lastUpload = undefined;
+    this.verifiedState.set(null);
+    this.browserRecoveryState.set(recovery);
+  }
+
+  private acceptBrowserBaseline(files: readonly BackupEntry[], receipt: BackupEntry, listing: string): void {
     this.browserRecoveryState.set(null);
     if (files[0] === receipt && this.lastUpload?.revision !== receipt.revision) {
       this.lastUpload = { id: receipt.id, revision: receipt.revision, listing };
     }
     this.verifiedState.set(new Date().toISOString());
-    return undefined;
+  }
+
+  private async assertBrowserAccount(remote: DropboxTransport, accountId: string, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    const account = await remote.account(signal);
+    signal.throwIfAborted();
+    if (!this.hostAccess() || account?.id !== accountId || this.account()?.id !== accountId) {
+      throw new DropboxSyncError('disconnected');
+    }
   }
 
   private async list(remote: DropboxTransport, signal: AbortSignal): Promise<readonly BackupEntry[]> {
@@ -1171,6 +1257,7 @@ export class DropboxSyncService {
     this.sessionAbort = new AbortController();
     this.sessionState.update(version => version + 1);
     this.browserCredential.set(undefined);
+    this.abandonableUpload = undefined;
     this.browserRecoveryState.set(null);
     this.reviewedConnection = undefined;
     this.accountState.set(null);

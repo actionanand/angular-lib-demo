@@ -130,9 +130,22 @@ export class DropboxSyncPanel {
     || (this.screen() === 'reset' && this.resetReview()?.pending === false));
   readonly nativePasswordChecked = computed(() => this.nativePasswordRules() !== null
     && this.validatedSession() === this.sync.account()?.id);
+  readonly canAbandonUpload = computed(() => this.sync.platform === 'android'
+    ? this.sync.error() === 'pending-upload' && !this.sync.androidControls().resetPending
+    : this.sync.canAbandonBrowserUpload());
+  readonly pendingRecoveryMessage = computed<SyncMessage>(() => {
+    switch (this.sync.browserUploadRecovery()) {
+      case 'abandonable': return 'pendingAbandonable';
+      case 'missing': return 'pendingMissing';
+      case 'different-file': return 'pendingDifferentFile';
+      case 'unreadable': return 'pendingUnreadable';
+      default: return 'pendingRecoveryHelp';
+    }
+  });
   readonly canConfirm = computed(() => (this.screen() === 'settings' || this.screen() === 'disconnect'
     ? this.sync.localSettingsAvailable() : !this.cloudBusy())
     && this.sync.hostAccess() && this.screen() !== 'recovery' && !this.retryReview()
+    && (this.screen() !== 'abandon' || this.sync.platform === 'android' || this.sync.canAbandonBrowserUpload())
     && (this.screen() !== 'reset' || (!!this.resetReview() && !this.resetBiometricPending() &&
       (!this.resetUsesBiometrics() || (!!this.resetBiometricProof() && this.resetBiometricAvailability() !== 'DISABLED'))))
     && (this.screen() !== 'rotation' || !!this.password() || this.sync.hasSessionPassword())
@@ -310,6 +323,9 @@ export class DropboxSyncPanel {
 
   errorText(): string | null {
     const error = this.dialogVisible() ? this.dialogError() : this.sync.error();
+    if ((error === 'conflict' || error === 'pending-upload') && this.sync.browserUploadRecovery()) {
+      return this.dialogVisible() && this.screen() === 'recovery' ? null : this.text(this.pendingRecoveryMessage());
+    }
     return error ? this.text(errorKeys[error]) : null;
   }
 
@@ -832,7 +848,17 @@ export class DropboxSyncPanel {
       }
     } else if (screen === 'abandon') {
       if (this.sync.platform === 'android') await this.sync.androidAction('abandonUpload', { consent: true }, work.controller.signal);
-      else await this.sync.abandonBrowserUpload(true, work.controller.signal);
+      else {
+        try {
+          await this.sync.abandonBrowserUpload(true, work.controller.signal);
+        } catch (error) {
+          if (this.owns(work) && error instanceof DropboxSyncError && error.code === 'conflict') {
+            this.openDialog('recovery');
+            return;
+          }
+          throw error;
+        }
+      }
     } else {
       return this.applyRestore('replace');
     }

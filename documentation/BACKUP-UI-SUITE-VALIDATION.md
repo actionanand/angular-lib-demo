@@ -2,6 +2,14 @@
 
 ## 22.3.5 conflict recovery and foreground progress
 
+The recovery follow-up reproduced two failures against reviewed commit
+`b192c9c`. A lost response left an exact encrypted receipt pending after either
+another device's backup or Android retention cleanup. The same regression tests
+now require the browser to settle the receipt, preserve the prior history
+baseline and block further uploads until explicit review. Additional tests
+exercise missing and mismatched receipts, unreadable storage, account and host
+changes, concurrent tabs and a history change during confirmation.
+
 The 22.3.4 Chromium reproduction confirmed that a remote backup arriving after
 password setup opened left the dialog stuck on a generic conflict, and matching
 passwords rendered a redundant success message. The browser tests use synthetic
