@@ -163,3 +163,7 @@
     @if (error(); as message) { <p role="alert" class="danger">{{ text(message) }}</p> }
   </section>
 </dialog>
+
+<ng-ar-backup-loading-overlay [active]="loading()" [label]="loadingLabel()" [percentage]="loadingPercentage()"
+  [cancelLabel]="canCancelLoading() ? text('cancel') : undefined"
+  (cancelled)="stopLoading()" />

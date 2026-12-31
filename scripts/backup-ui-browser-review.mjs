@@ -22,13 +22,54 @@ const origin = 'http://127.0.0.1:' + server.address().port;
 const route = path => page.goto(origin + '/angular-lib-demo/backup-restore' + path);
 const report = [];
 const downloads = mkdtempSync(join(tmpdir(), 'ng-ar-browser-backup-'));
+const phrase = 'Fixture! Meadow river stones';
 const scan = async name => {
   if (!await page.evaluate(() => !!window.axe)) await page.addScriptTag({ path: axe });
   const findings = await page.evaluate(async () => (await window.axe.run()).violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })));
   report.push({ name, findings });
 };
+const holdEncryption = () => page.evaluate(() => {
+  const subtle = crypto.subtle;
+  const derive = subtle.deriveKey;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  window.releaseBackupFixture = release;
+  subtle.deriveKey = async (...args) => {
+    subtle.deriveKey = derive;
+    await gate;
+    return derive.apply(subtle, args);
+  };
+});
+async function verifyLoading(panel, image) {
+  const overlay = panel.locator('ng-ar-backup-loading-overlay dialog[open]');
+  await overlay.getByRole('status').filter({ hasText: 'Encrypting' }).waitFor();
+  assert(await overlay.evaluate(dialog => {
+    const box = dialog.getBoundingClientRect();
+    return dialog === document.elementFromPoint(box.x + 5, box.y + 5) &&
+      getComputedStyle(dialog, '::backdrop').backgroundColor !== 'rgba(0, 0, 0, 0)';
+  }), 'The blocking dialog was not above the original dialog');
+  await page.keyboard.press('Tab');
+  assert(await overlay.evaluate(dialog => !document.activeElement?.closest('dialog') || dialog.contains(document.activeElement)),
+    'Keyboard focus escaped to the original dialog');
+  const sample = await overlay.locator('.loading-indicator').evaluate(async indicator => {
+    const before = getComputedStyle(indicator).transform;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      name: getComputedStyle(indicator).animationName,
+      before, after: getComputedStyle(indicator).transform };
+  });
+  assert(sample.reduced && sample.name.includes('ng-ar-backup-loader-spin') && sample.before !== sample.after,
+    `Spinner did not rotate under reduced motion: ${JSON.stringify(sample)}`);
+  console.log(`${image} ${JSON.stringify(sample)}`);
+  await scan(image);
+  await page.screenshot({ path: join(images, `${image}.png`) });
+  await page.evaluate(() => window.releaseBackupFixture());
+  await overlay.waitFor({ state: 'hidden' });
+}
 try {
   await route('');
+  await page.addStyleTag({ content: '@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }' });
   const manual = page.locator('ng-ar-manual-backup');
   await manual.getByRole('button', { name: 'Create backup' }).waitFor();
   assert.equal(await page.locator('ng-ar-dropbox-sync').count(), 1);
@@ -51,7 +92,7 @@ try {
   await page.getByLabel('Language').selectOption('en');
   const create = manual.getByRole('button', { name: 'Create backup' });
   await create.click();
-  const dialog = manual.getByRole('dialog');
+  const dialog = manual.locator(':scope > dialog');
   await dialog.waitFor();
   const passwordField = dialog.locator('ng-ar-backup-password-field').first();
   const showPassword = passwordField.getByRole('button', { name: 'Show password' });
@@ -84,9 +125,11 @@ try {
   await dialog.waitFor({ state: 'hidden' });
   assert(await create.evaluate(element => element === document.activeElement), 'Focus was not restored');
   await create.click();
-  await dialog.getByLabel('New password', { exact: true }).fill('Fixture meadow river stones');
-  await dialog.getByLabel('Confirm new password').fill('Fixture meadow river stones');
+  await dialog.getByLabel('New password', { exact: true }).fill(phrase);
+  await dialog.getByLabel('Confirm new password').fill(phrase);
+  await holdEncryption();
   await dialog.getByRole('button', { name: 'Continue' }).click();
+  await verifyLoading(manual, 'manual-encryption-overlay-mobile-dark');
   const save = dialog.getByRole('button', { name: 'Save to device' });
   await save.waitFor();
   await scan('destination dialog');
@@ -110,9 +153,24 @@ try {
   assert.equal(await page.locator('ng-ar-dropbox-sync').count(), 0);
   await scan('manual-only');
   await route('/dropbox');
-  await page.locator('ng-ar-dropbox-sync').waitFor();
+  const dropbox = page.locator('ng-ar-dropbox-sync');
+  await dropbox.waitFor();
   assert.equal(await manual.count(), 0);
   await scan('Dropbox-only');
+  await page.addStyleTag({ content: '@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await dropbox.getByRole('button', { name: 'Connect Dropbox' }).click();
+  await dropbox.getByRole('button', { name: 'Create backup' }).click();
+  const setup = dropbox.locator('dialog').filter({ has: page.getByRole('heading', { name: 'Set backup password' }) });
+  await setup.getByLabel('New password', { exact: true }).fill(phrase);
+  await setup.getByLabel('Confirm new password').fill(phrase);
+  assert(!/Passwords match/.test(await setup.textContent()));
+  await scan('Dropbox password setup');
+  await page.screenshot({ path: join(images, 'dropbox-password-setup-desktop.png') });
+  await holdEncryption();
+  await setup.getByRole('button', { name: 'Set backup password' }).click();
+  await verifyLoading(dropbox, 'dropbox-encryption-overlay-desktop-light');
+  await dropbox.getByText('Backup uploaded and verified', { exact: true }).waitFor();
   await route('/encrypted');
   await manual.getByRole('button', { name: 'Restore from file' }).waitFor();
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -131,13 +189,13 @@ try {
     buffer: Buffer.from(JSON.stringify(['Synthetic plaintext notes'])) });
   await manual.getByRole('region', { name: 'Manual backup' })
     .getByText('Choose a supported, authenticated notes backup.', { exact: true }).waitFor();
-  assert.equal(await dialog.count(), 0);
+  assert.equal(await dialog.locator(':scope[open]').count(), 0);
   await scan('host theme and strict rejection');
   const encryptedSelection = page.waitForEvent('filechooser');
   await manual.getByRole('button', { name: 'Restore from file' }).click();
   await (await encryptedSelection).setFiles(filename);
   const historical = dialog.getByLabel('Password', { exact: true });
-  await historical.fill('Fixture meadow river stones');
+  await historical.fill(phrase);
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await dialog.getByRole('button', { name: 'Replace data' }).click();
   await manual.getByRole('region', { name: 'Manual backup' }).getByText('Restore applied').waitFor();

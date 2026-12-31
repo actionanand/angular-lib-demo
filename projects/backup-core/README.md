@@ -2,14 +2,14 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-core/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.4 candidate** uses published AR Dropbox Sync 1.6.2 on Android. WorkManager owns Dropbox backup execution while the native engine recovers waiting notifications.
+**22.3.5 candidate** improves Dropbox review and shared foreground progress on Angular. Both Android bridges use Maven Central 1.6.2.
 
 Shared backup contracts, password policy, browser compression and encrypted backup codec for Angular 22. This is a **headless** package: it has no visual components, Dropbox OAuth, scheduler, Android plugin or file picker.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/backup-core@22.3.4
+npm install @ng-ar/backup-core@22.3.5
 ```
 
 | Dependency | Version | Installation |
@@ -18,7 +18,7 @@ npm install @ng-ar/backup-core@22.3.4
 | `tslib` | `^2.3.0` | Automatic |
 | Zone.js | — | Not required |
 
-Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.4`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
+Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.5`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
 
 ## Browser codec quick start
 
@@ -154,6 +154,21 @@ export const notesAdapter: BackupDataAdapter = {
 ```
 
 For a combined consumer, import `BackupDataAdapter` from `@ng-ar/backup-ui` instead, so the app needs only that direct suite dependency. Standalone manual consumers can import the type from `@ng-ar/manual-backup`; Dropbox consumers can use its `DropboxDataAdapter` alias. Do not expose merge unless your schema defines deterministic merge semantics.
+
+## Migrate from 22.3.4
+
+`configuredPasswordRules` reports the enabled rule labels and
+`passwordFailures` remains the validation API. The optional encoding activity
+callback reports compression and encryption when those steps run. Backup Core
+continues to supply headless code. Use Backup UI for dialogs and the foreground
+overlay.
+
+Upgrade your existing suite dependency to 22.3.5. In a combined app,
+`@ng-ar/backup-ui@22.3.5` resolves the other three packages automatically.
+On Capacitor Android, run `npx cap sync android` and rebuild. Keep Maven
+Central 1.6.2, the host authorization and the data adapter you already use.
+Current password-policy options and encrypted backup compatibility carry
+forward. [Migration guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.5-MIGRATION.md)
 
 ## Migrate from 22.3.3
 

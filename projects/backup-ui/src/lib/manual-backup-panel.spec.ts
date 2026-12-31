@@ -16,6 +16,7 @@ async function openSettings() {
   TestBed.configureTestingModule({ providers: [{ provide: ManualBackupService, useValue: {
     config: {}, passwordProtection: true, authorizationReady: () => true, authorizationStatus: () => 'ready',
     hostAccess: () => true, accessGeneration: () => 0, datasetBusy: () => false, operation: () => null,
+    activity: () => null, transferProgress: () => null,
     restoreResult: () => null, credentialState: () => 'configured', biometricAvailability,
     biometricResetVerified, authenticateBiometricReset, resetPasswordWithBiometrics, resetPassword, validatePassword: () => [],
     observeBiometricAvailability: vi.fn(async () => undefined), refreshPasswordState: () => refresh,

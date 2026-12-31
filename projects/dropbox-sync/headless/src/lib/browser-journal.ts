@@ -31,19 +31,24 @@ export class BrowserJournal {
   }
 
   read(): UploadJournal | undefined {
+    return this.inspect().entry;
+  }
+
+  /** An unreadable record may still contain evidence of a submitted upload. */
+  inspect(): { entry?: UploadJournal; unreadable: boolean } {
     try {
       const raw = this.memory ? this.memory.get(this.key) : this.browser.localStorage.getItem(this.key);
-      if (!raw) return undefined;
+      if (raw === undefined || raw === null) return { unreadable: false };
       const entry = JSON.parse(raw) as Partial<UploadJournal> | null;
       const receipt = entry?.receipt;
       if (entry && typeof entry.pending === 'boolean' && typeof entry.listing === 'string'
           && receipt && typeof receipt.path === 'string' && Number.isSafeInteger(receipt.size)
           && receipt.size > 0 && typeof receipt.contentHash === 'string' && /^[a-f0-9]{64}$/.test(receipt.contentHash)) {
-        return { pending: entry.pending, listing: entry.listing, receipt };
+        return { entry: { pending: entry.pending, listing: entry.listing, receipt }, unreadable: false };
       }
-      return undefined;
+      return { unreadable: true };
     } catch {
-      return undefined;
+      return { unreadable: true };
     }
   }
 

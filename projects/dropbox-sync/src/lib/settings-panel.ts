@@ -5,6 +5,9 @@ import { LucideChevronRight, LucideCloudBackup, LucideLink, LucideRefreshCw,
 import { BackupEntry, DropboxOperationState, DropboxSyncError, DropboxSyncService, NativeBiometricAvailability, NativeNotificationStatus, NativePreferences, NativeResults, PasswordRule, RestoreReview, SyncErrorCode, SyncSchedule, SyncTheme, passwordFailures } from '@ng-ar/dropbox-sync/headless';
 import { errorKeys, syncMessages, SyncLanguage, SyncMessage } from './messages';
 import { BackupPasswordField, BackupPasswordRules } from './backup-password-components';
+import { configuredPasswordRules } from '@ng-ar/backup-core';
+import { BackupLoadingOverlay } from './backup-loading-overlay';
+import { backupActivityMessage } from './backup-activity';
 
 interface DialogWork {
   controller: AbortController;
@@ -17,7 +20,7 @@ interface DialogWork {
 
 @Component({
   selector: 'ng-ar-dropbox-sync',
-  imports: [BackupPasswordField, BackupPasswordRules, LucideChevronRight, LucideCloudBackup, LucideLink, LucideRefreshCw,
+  imports: [BackupPasswordField, BackupPasswordRules, BackupLoadingOverlay, LucideChevronRight, LucideCloudBackup, LucideLink, LucideRefreshCw,
     LucideSettings, LucideShieldCheck, LucideUnplug, LucideX],
   templateUrl: './settings-panel.html',
   styleUrl: './settings-panel.css',
@@ -44,6 +47,10 @@ export class DropboxSyncPanel {
   readonly offerNotificationPermission = signal(false);
   readonly restoreReport = signal<NativeResults['restore'] | null>(null);
   readonly progressError = signal(false);
+  readonly loading = computed(() => this.sync.hostAccess() && !!this.sync.operation() &&
+    !(this.sync.activeOperation()?.active && this.sync.activeOperation()?.background));
+  readonly waitingForCancellation = signal<string | null>(null);
+  readonly backupVerified = signal(false);
   readonly cloudBusy = computed(() => this.sync.busy() || this.sync.datasetBusy() || !this.sync.networkEligible());
   readonly hasLocalConnection = computed(() => !!this.sync.account() || this.sync.connectionStatus() === 'UNVERIFIED');
   readonly notificationPending = signal(false);
@@ -51,7 +58,7 @@ export class DropboxSyncPanel {
   private notificationOperation?: string;
   private shownOperation?: string;
   private hiddenOperation?: string;
-  readonly screen = signal<'restore' | 'conflict' | 'rotation' | 'setup' | 'reset' | 'resume' | 'abandon' | 'settings' | 'unlock' | 'disconnect'>('restore');
+  readonly screen = signal<'restore' | 'conflict' | 'recovery' | 'rotation' | 'setup' | 'reset' | 'resume' | 'abandon' | 'settings' | 'unlock' | 'disconnect'>('restore');
   readonly localReview = signal<BackupEntry | null>(null);
   readonly nativeConflict = signal<string | null>(null);
   readonly conflictDetails = signal<RestoreReview | null>(null);
@@ -79,6 +86,8 @@ export class DropboxSyncPanel {
     maximumLength?: number | null } | null>(null);
   private pendingReview?: { file: BackupEntry; current: boolean; accountId: string };
   private pendingBackup?: 'sync' | 'backup';
+  readonly emptyReview = signal(false);
+  private reviewedNewPassword?: BackupEntry;
   private work?: DialogWork;
   private automaticAccount?: string;
   private stopViewportTracking?: () => void;
@@ -98,25 +107,23 @@ export class DropboxSyncPanel {
       case 'resume': return 'resume';
       case 'abandon': return 'abandon';
       case 'conflict': return 'keep';
+      case 'recovery': return 'recoveryTitle';
       case 'settings': return 'settings';
       case 'unlock': return 'unlock';
       case 'disconnect': return 'disconnect';
     }
   });
-  readonly passwordRules = computed(() => this.sync.platform === 'android' ? this.nativePasswordRules() ?? []
-    : passwordFailures(this.nextPassword(), this.sync.config.passwordPolicy));
+  readonly passwordRules = computed(() => {
+    const policy = this.sync.config.passwordPolicy;
+    if (this.sync.platform !== 'android') return passwordFailures(this.nextPassword(), policy);
+    return [...new Set([...(this.nativePasswordRules() ?? []), ...(policy ? passwordFailures(this.nextPassword(), policy) : [])])];
+  });
   readonly displayedRules = computed<readonly PasswordRule[]>(() => {
     if (this.sync.platform === 'android') {
-      return [...new Set([...(this.nativePolicy()?.rules ?? []), ...this.passwordRules()])];
+      const policy = this.sync.config.passwordPolicy;
+      return [...new Set([...(this.nativePolicy()?.rules ?? []), ...(policy ? configuredPasswordRules(policy) : []), ...this.passwordRules()])];
     }
-    const policy = this.sync.config.passwordPolicy;
-    const rules: PasswordRule[] = ['length'];
-    if (policy?.requireUppercase) rules.push('uppercase');
-    if (policy?.requireLowercase) rules.push('lowercase');
-    if (policy?.requireNumber) rules.push('number');
-    if (policy?.requireSpecialCharacter) rules.push('special');
-    if (policy?.rejectWeakPasswords ?? true) rules.push('weak');
-    return rules;
+    return configuredPasswordRules(this.sync.config.passwordPolicy);
   });
   readonly requiresNewPassword = computed(() => this.screen() === 'rotation' || this.screen() === 'setup'
     || (this.screen() === 'reset' && this.resetReview()?.pending === false));
@@ -124,7 +131,7 @@ export class DropboxSyncPanel {
     && this.validatedSession() === this.sync.account()?.id);
   readonly canConfirm = computed(() => (this.screen() === 'settings' || this.screen() === 'disconnect'
     ? this.sync.localSettingsAvailable() : !this.cloudBusy())
-    && !this.retryReview()
+    && this.sync.hostAccess() && this.screen() !== 'recovery' && !this.retryReview()
     && (this.screen() !== 'reset' || (!!this.resetReview() && !this.resetBiometricPending() &&
       (!this.resetUsesBiometrics() || (!!this.resetBiometricProof() && this.resetBiometricAvailability() !== 'DISABLED'))))
     && (this.screen() !== 'rotation' || !!this.password() || this.sync.hasSessionPassword())
@@ -162,6 +169,7 @@ export class DropboxSyncPanel {
       }
       if (session !== next) this.automaticAccount = undefined;
       if (session !== next || !allowed) {
+        this.backupVerified.set(false);
         this.notificationSequence++;
         this.notificationStatus.set(null);
         this.notificationPending.set(false);
@@ -264,19 +272,32 @@ export class DropboxSyncPanel {
   }
 
   lengthRange(): string {
-    const policy = this.sync.platform === 'android' ? this.nativePolicy() : this.sync.config.passwordPolicy;
-    const min = policy?.minimumLength ?? (this.sync.platform === 'android' ? undefined : 12);
-    const max = policy?.maximumLength ?? (this.sync.platform === 'android' ? undefined : 1024);
-    if (min && max) return ` (${min}–${max})`;
-    return min ? ` (≥${min})` : max ? ` (≤${max})` : '';
+    const policy = this.sync.config.passwordPolicy;
+    const native = this.nativePolicy();
+    const min = native ? Math.max(native.minimumLength ?? 0, policy ? policy.minimumLength ?? 12 : 0)
+      : policy?.minimumLength ?? (this.sync.platform === 'android' ? undefined : 12);
+    const max = native ? Math.min(native.maximumLength ?? Infinity, policy ? policy.maximumLength ?? 1024 : Infinity)
+      : policy?.maximumLength ?? (this.sync.platform === 'android' ? undefined : 1024);
+    const boundedMax = max !== Infinity ? max : undefined;
+    if (min && boundedMax) return ` (${min}–${boundedMax})`;
+    return min ? ` (≥${min})` : boundedMax ? ` (≤${boundedMax})` : '';
   }
 
   busyLabel(): SyncMessage {
+    const operation = this.sync.activeOperation();
+    if (operation?.id === this.waitingForCancellation()) return 'cancelling';
+    if (operation?.platform === 'android' && operation.active && operation.stage) return this.operationLabel(operation);
+    return this.requestLabel();
+  }
+
+  private requestLabel(): SyncMessage {
+    const activity = this.sync.activity();
+    if (activity) return backupActivityMessage(activity);
     switch (this.sync.operation()) {
       case 'backup': return 'workingBackup';
       case 'preview': return 'workingPreview';
       case 'restore': return 'workingRestore';
-      case 'connect':
+      case 'connect': return 'connecting';
       case 'refresh': return 'workingConnection';
       default: return 'busy';
     }
@@ -292,6 +313,7 @@ export class DropboxSyncPanel {
   }
 
   perform(action: () => Promise<void>): void {
+    this.backupVerified.set(false);
     if (this.dialogVisible()) this.dialogError.set(null);
     const result = action();
     const work = this.work;
@@ -299,6 +321,17 @@ export class DropboxSyncPanel {
       if (work && this.owns(work) && this.dialogVisible()) {
         this.dialogError.set(error instanceof DropboxSyncError ? error.code : 'provider');
       }
+    });
+  }
+
+  stopLoading(): void {
+    const operation = this.sync.activeOperation();
+    if (!operation?.canCancel || this.waitingForCancellation() === operation.id) return;
+    this.waitingForCancellation.set(operation.id);
+    void this.sync.cancelOperation(operation.id).then(accepted => {
+      if (!accepted && this.waitingForCancellation() === operation.id) this.waitingForCancellation.set(null);
+    }).catch(() => {
+      if (this.waitingForCancellation() === operation.id) this.waitingForCancellation.set(null);
     });
   }
 
@@ -351,6 +384,13 @@ export class DropboxSyncPanel {
     const accountId = this.sync.account()?.id;
     if (!accountId) return;
     const work = this.startWork();
+    if (this.sync.historyStale()) {
+      this.openDialog('recovery');
+      await this.sync.refresh();
+      if (!this.owns(work) || this.sync.historyStale()) return;
+    }
+    const recovery = this.sync.browserRecovery();
+    if (recovery && await this.recoverBackup(work, new DropboxSyncError(recovery))) return;
     if (!this.sync.history().length && ((this.androidPassword() && this.sync.passwordStatus() === 'NOT_CONFIGURED')
         || (this.sync.capabilities.browserPassword && this.sync.config.passwordProtection && !this.sync.hasSessionPassword()))) {
       this.pendingBackup = force ? 'backup' : 'sync';
@@ -365,10 +405,14 @@ export class DropboxSyncPanel {
       return;
     }
     try {
+      const before = this.sync.lastUploaded();
       await (force ? this.sync.createBackup(undefined, undefined, work.controller.signal)
         : this.sync.syncNow(undefined, undefined, work.controller.signal));
+      if (this.owns(work) && this.sync.lastUploaded() && this.sync.lastUploaded() !== before) this.backupVerified.set(true);
+      if (this.owns(work) && this.screen() === 'recovery' && this.dialogVisible()) this.dismiss();
     } catch (error) {
       if (!this.owns(work)) return;
+      if (await this.recoverBackup(work, error)) return;
       if (!this.needsPassword(error)) throw error;
       this.pendingBackup = force ? 'backup' : 'sync';
       const file = this.sync.history()[0];
@@ -379,6 +423,51 @@ export class DropboxSyncPanel {
         this.openDialog('setup');
       }
     }
+  }
+
+  private async recoverBackup(work: DialogWork, error: unknown, setup = false): Promise<boolean> {
+    if (!(error instanceof DropboxSyncError) || (error.code !== 'conflict' && error.code !== 'pending-upload' &&
+        !(setup && this.sync.platform === 'android' && error.code === 'password-required'))) return false;
+    // Existing typed native reset/restore paths keep their own recovery controls.
+    if (this.sync.platform === 'android' && !setup) return false;
+    this.clearPasswordFields();
+    this.pendingBackup = undefined;
+    this.emptyReview.set(false);
+    this.reviewedNewPassword = undefined;
+    this.openDialog('recovery');
+    if (this.sync.platform === 'android') {
+      await this.refreshRecovery();
+      return true;
+    }
+    if (error.code === 'conflict' && !this.sync.historyStale()) {
+      const head = this.sync.history()[0];
+      if (head) await this.review(head, true, undefined, work);
+    }
+    return true;
+  }
+
+  async refreshRecovery(): Promise<void> {
+    const work = this.work;
+    if (!work || !this.owns(work)) return;
+    await this.sync.refresh();
+    if (!this.owns(work)) return;
+    const head = this.sync.history()[0];
+    if (head && this.sync.browserRecovery() !== 'pending-upload') {
+      if (this.sync.platform === 'android' && this.androidPassword() && this.sync.passwordStatus() === 'REQUIRED') {
+        this.pendingReview = { file: head, current: true, accountId: work.accountId! };
+        this.openDialog('unlock');
+      } else if (this.sync.capabilities.hostRestore || this.sync.androidControls().restore) await this.review(head, true, undefined, work);
+    } else if (!head && !this.sync.browserRecovery() && !this.sync.historyStale()) this.dismiss();
+  }
+
+  async reviewEmptyHistory(): Promise<void> {
+    const work = this.work;
+    if (!work || !this.owns(work)) return;
+    await this.sync.reviewEmptyBackupHistory(work.controller.signal);
+    if (!this.owns(work)) return;
+    this.emptyReview.set(true);
+    if (this.sync.config.passwordProtection && !this.sync.hasSessionPassword()) this.openDialog('setup');
+    else this.openDialog('conflict');
   }
 
   private needsPassword(error: unknown): boolean {
@@ -563,7 +652,10 @@ export class DropboxSyncPanel {
     const sequence = this.validationSequence;
     const value = this.nextPassword();
     const session = this.sync.account()?.id;
-    const remainsCurrent = () => this.validationSequence === sequence && this.sync.account()?.id === session;
+    const generation = this.sync.session();
+    const work = this.work;
+    const remainsCurrent = () => this.validationSequence === sequence && this.nextPassword() === value &&
+      this.sync.session() === generation && this.sync.account()?.id === session && !!work && this.owns(work);
     const labels: Record<string, PasswordRule> = {
       UPPERCASE: 'uppercase', LOWERCASE: 'lowercase', NUMBER: 'number',
       SPECIAL_CHARACTER: 'special', WEAK_PASSWORD: 'weak',
@@ -672,6 +764,7 @@ export class DropboxSyncPanel {
       const old = this.password();
       const next = this.nextPassword();
       const confirmation = this.confirmation();
+      const before = this.sync.lastUploaded();
       try {
         if (screen === 'reset') {
           const review = this.resetReview();
@@ -683,29 +776,49 @@ export class DropboxSyncPanel {
         } else if (screen === 'setup') {
           // The native facade may create and verify the first backup as part of password creation.
           if (this.sync.platform === 'android') await this.sync.setAndroidBackupPassword('create', next, confirmation, work.controller.signal);
+          else if (this.emptyReview()) await this.sync.createBackupAfterEmptyReview(next, confirmation, work.controller.signal);
+          else if (this.reviewedNewPassword) await this.sync.keepLocal(this.reviewedNewPassword, next, confirmation, work.controller.signal);
           else if (this.pendingBackup === 'sync') await this.sync.syncNow(next, confirmation, work.controller.signal);
           else if (this.pendingBackup === 'backup') await this.sync.createBackup(next, confirmation, work.controller.signal);
           else await this.sync.setBrowserSessionPassword(next, confirmation, work.controller.signal);
         }
         else await this.sync.rotatePassword(old, next, confirmation, work.controller.signal);
-        if (this.owns(work)) this.dismiss();
+        if (this.owns(work)) {
+          if (this.sync.lastUploaded() && this.sync.lastUploaded() !== before) this.backupVerified.set(true);
+          this.dismiss();
+        }
       } catch (error) {
+        if (screen === 'setup' && this.owns(work) && await this.recoverBackup(work, error, true)) return;
         if (screen === 'reset' && this.owns(work)) this.retryReview.set(() => this.reviewPasswordReset());
         throw error;
       }
     } else if (screen === 'conflict') {
       const file = this.localReview();
       const nativeTicket = this.nativeConflict();
+      const before = this.sync.lastUploaded();
       this.localReview.set(null);
       this.nativeConflict.set(null);
       this.conflictDetails.set(null);
       try {
         if (nativeTicket) await this.sync.androidAction('keepLocal', { ticket: nativeTicket, consent: true }, work.controller.signal);
+        else if (this.emptyReview()) await this.sync.createBackupAfterEmptyReview(undefined, undefined, work.controller.signal);
         else if (file) await this.sync.keepLocal(file, undefined, undefined, work.controller.signal);
       } catch (error) {
+        if (this.owns(work) && !nativeTicket && await this.recoverBackup(work, error)) return;
+        if (this.owns(work) && !nativeTicket && file && this.needsPassword(error)) {
+          await this.review(file, true, undefined, work);
+          if (this.owns(work) && this.screen() === 'restore' && !this.sync.hasSessionPassword()) {
+            await this.sync.reviewKeepLocal(file, work.controller.signal);
+            if (!this.owns(work)) return;
+            this.reviewedNewPassword = file;
+            this.openDialog('setup');
+          }
+          return;
+        }
         if (this.owns(work)) this.retryReview.set(() => nativeTicket ? this.reviewAndroidConflict() : this.reviewLatest());
         throw error;
       }
+      if (this.owns(work) && this.sync.lastUploaded() && this.sync.lastUploaded() !== before) this.backupVerified.set(true);
     } else if (screen === 'resume') {
       try {
         await this.sync.androidAction('resumeReset', { consent: true }, work.controller.signal);
@@ -790,6 +903,8 @@ export class DropboxSyncPanel {
     this.resetUsesBiometrics.set(false);
     this.pendingReview = undefined;
     this.pendingBackup = undefined;
+    this.emptyReview.set(false);
+    this.reviewedNewPassword = undefined;
     this.clearPasswordFields();
   }
 
@@ -941,8 +1056,8 @@ export class DropboxSyncPanel {
       case 'VERIFYING': return 'verifying';
       case 'VALIDATING': return 'validating';
       case 'RESTORING': return 'workingRestore';
-      case 'LISTING': return 'workingPreview';
-      default: return this.busyLabel();
+      case 'LISTING': return 'listingBackups';
+      default: return this.requestLabel();
     }
   }
 

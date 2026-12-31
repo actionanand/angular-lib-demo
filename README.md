@@ -17,7 +17,7 @@ The libraries target Angular 22 from 22.0.0. The demo uses Angular 22’s defaul
 
 Thirteen libraries are maintained under the [`@ng-ar` npm scope](https://www.npmjs.com/org/ng-ar): four Backup UI Suite packages and nine UI/utility packages. Each has its own README with installation, dependencies and usage examples.
 
-### Backup UI Suite (22.3.4 candidate)
+### Backup UI Suite (22.3.5 candidate)
 
 Both Capacitor Android bridges use published AR Dropbox Sync 1.6.2. The native engine resumes watching waiting notifications after transient failures, and WorkManager owns backup execution. The Angular libraries support zoneless and Zone.js hosts.
 
@@ -31,10 +31,10 @@ Both Capacitor Android bridges use published AR Dropbox Sync 1.6.2. The native e
 For a combined consumer with its required Angular, Capacitor and Lucide peers already installed:
 
 ```sh
-npm install @ng-ar/backup-ui@22.3.4
+npm install @ng-ar/backup-ui@22.3.5
 ```
 
-The three engine packages resolve transitively at the same version. See the [Backup UI README](projects/backup-ui/README.md) for peer versions, standalone imports and native plugin configuration, and the [22.3.4 migration guide](documentation/BACKUP-UI-SUITE-22.3.4-MIGRATION.md) for the native dependency update.
+The three engine packages resolve transitively at the same version. See the [Backup UI README](projects/backup-ui/README.md) for peer versions, standalone imports and native plugin configuration, and the [22.3.5 migration guide](documentation/BACKUP-UI-SUITE-22.3.5-MIGRATION.md) for the password, recovery and progress updates.
 
 **Live demos:** [Backup & Restore](https://actionanand.github.io/angular-lib-demo/backup-restore) · [Dropbox Sync](https://actionanand.github.io/angular-lib-demo/dropbox-sync)
 
@@ -142,7 +142,7 @@ node scripts/verify-backup-readmes.mjs dist --registry
 
 The packed-backup-suite CI job also checks all four exact README files and
 provides the `backup-suite-release-packages` artifact, containing the matching
-tarballs and SHA256SUMS. See the [22.3.4 release guide](documentation/BACKUP-UI-SUITE-22.3.4-RELEASE.md)
+tarballs and SHA256SUMS. See the [22.3.5 release guide](documentation/BACKUP-UI-SUITE-22.3.5-RELEASE.md)
 for publication and public README verification.
 
 Check all four npm Readme tabs after publication. If the archive is correct but the registry or npm website is missing its README, report the metadata/indexing discrepancy to [npm Support](https://www.npmjs.com/support). Do not unpublish an otherwise valid version or attempt to overwrite its immutable archive. Prefer a normal direct publish for a future coordinated patch when the account's publishing policy permits it; verify the public metadata and rendered page before marking the release complete.

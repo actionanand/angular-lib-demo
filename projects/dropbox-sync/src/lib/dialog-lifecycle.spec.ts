@@ -50,6 +50,111 @@ function ui(fixture: ComponentFixture<DropboxSyncPanel>) {
   return { dialog, click, enterPassword };
 }
 
+async function setupEmptyBackup() {
+  const remote = new MockDropboxTransport();
+  const applyRestore = vi.fn<DropboxDataAdapter['applyRestore']>().mockResolvedValue(undefined);
+  TestBed.configureTestingModule({ providers: provideDropboxSync({
+    appName: 'Test', namespace: 'password-setup', directory: '/test', prefix: 'Test', passwordProtection: true,
+    passwordPolicy: { minimumLength: 16, maximumLength: 128, requireUppercase: true, requireLowercase: true,
+      requireSpecialCharacter: true, rejectWeakPasswords: true },
+    adapter: { async snapshot() { return { bytes: new Blob(['local']), revision: '1', fingerprint: 'local' }; },
+      async preview(bytes) { return { summary: await bytes.text() }; }, applyRestore },
+  }, remote, { memoryJournal: true }) });
+  const sync = TestBed.inject(DropboxSyncService);
+  await sync.connect();
+  const fixture = TestBed.createComponent(DropboxSyncPanel);
+  await fixture.whenStable();
+  return { remote, applyRestore, sync, fixture, panel: fixture.componentInstance };
+}
+
+it('leaves password setup when a remote encrypted backup arrives before confirmation', async () => {
+  const { remote, panel, fixture, applyRestore } = await setupEmptyBackup();
+  await panel.requestBackup(true);
+  expect(panel.screen()).toBe('setup');
+  panel.setNewPassword('Synthetic! backup phrase');
+  panel.confirmation.set('Synthetic! backup phrase');
+  const bytes = await sealBackup(new Blob(['remote']), password, 8192);
+  const create = vi.spyOn(remote, 'create');
+  await remote.create('/test/Test.ards', bytes, new AbortController().signal);
+  await panel.positiveAction();
+  await fixture.whenStable();
+  expect(panel.screen()).toBe('unlock');
+  expect(panel.nextPassword()).toBe('');
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(applyRestore).not.toHaveBeenCalled();
+});
+
+it('does not render a redundant success message when the setup passwords match', async () => {
+  const { panel, fixture } = await setupEmptyBackup();
+  await panel.requestBackup(true);
+  for (const [invalid, rule] of [
+    ['synthetic! backup phrase', 'uppercase'], ['SYNTHETIC! BACKUP PHRASE', 'lowercase'],
+    ['Synthetic backup phrase', 'special'], ['A!abc', 'length'], ['Ax!'.repeat(44), 'length'],
+    ['Synthetic! password phrase', 'weak'],
+  ]) {
+    panel.setNewPassword(invalid);
+    panel.confirmation.set(invalid);
+    expect(panel.passwordRules()).toContain(rule);
+    expect(panel.canConfirm()).toBe(false);
+  }
+  panel.setNewPassword('Synthetic! backup phrase');
+  panel.confirmation.set('Different! synthetic phrase');
+  expect(panel.canConfirm()).toBe(false);
+  panel.confirmation.set('Synthetic! backup phrase');
+  await fixture.whenStable();
+  expect(ui(fixture).dialog.textContent).not.toContain('Passwords match');
+  expect(panel.canConfirm()).toBe(true);
+});
+
+it('opens recovery instead of password setup when the verified journal outlives all remote backups', async () => {
+  const { remote, panel, fixture, sync } = await setupEmptyBackup();
+  const phrase = 'Synthetic! backup phrase';
+  await sync.createBackup(phrase, phrase);
+  await sync.disconnect();
+  const list = remote.list.bind(remote);
+  const signal = new AbortController().signal;
+  await remote.connect(signal);
+  const [old] = await list('/test', signal);
+  vi.spyOn(remote, 'list').mockImplementation(async (directory, signal) =>
+    (await list(directory, signal)).filter(file => file.id !== old.id));
+  await sync.connect();
+  await fixture.whenStable();
+  expect(sync.history()).toEqual([]);
+  await panel.requestBackup(true);
+  expect(panel.screen()).toBe('recovery');
+  await panel.reviewEmptyHistory();
+  expect(panel.screen()).toBe('setup');
+  expect(panel.emptyReview()).toBe(true);
+  panel.setNewPassword(phrase);
+  panel.confirmation.set(phrase);
+  await panel.positiveAction();
+  expect(sync.history()).toHaveLength(1);
+  expect(sync.history()[0].id).not.toBe(old.id);
+});
+
+it('clears the blocking dialog on a failed list and blocks a duplicate password submit', async () => {
+  const { remote, panel, fixture } = await setupEmptyBackup();
+  await panel.requestBackup(true);
+  panel.setNewPassword('Synthetic! backup phrase');
+  panel.confirmation.set('Synthetic! backup phrase');
+  const gate = gateUntilReleased();
+  const list = vi.spyOn(remote, 'list').mockImplementationOnce(async () => {
+    await gate.promise;
+    throw new DropboxSyncError('network');
+  });
+  const pending = expect(panel.positiveAction()).rejects.toMatchObject({ code: 'network' });
+  const host: HTMLElement = fixture.nativeElement;
+  await vi.waitFor(() => expect(host.querySelector('ng-ar-backup-loading-overlay dialog[open]')).not.toBeNull());
+  expect(host.querySelector('ng-ar-backup-loading-overlay dialog[open]')?.textContent).toContain('Checking existing backups');
+  await panel.positiveAction();
+  expect(list).toHaveBeenCalledTimes(1);
+  gate.resolve();
+  await pending;
+  await fixture.whenStable();
+  expect(host.querySelector('ng-ar-backup-loading-overlay dialog[open]')).toBeNull();
+  expect(panel.screen()).toBe('setup');
+});
+
 it('cancels a downloading comparison and permits a deliberate review after dismissal', async () => {
   const { remote, sync } = await setup();
   const gate = gateUntilReleased();

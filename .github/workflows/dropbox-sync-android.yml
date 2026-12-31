@@ -20,7 +20,7 @@ on:
         type: string
         default: ''
   push:
-    branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression, feature/dropbox-sync-background-transfers, feature/backup-ui-suite, feature/backup-suite-maven-1-6-1, fix/backup-suite-22-3-3, feature/backup-suite-maven-1-6-2]
+    branches: [feature/dropbox-sync, feature/dropbox-sync-ui-compression, feature/dropbox-sync-background-transfers, feature/backup-ui-suite, feature/backup-suite-maven-1-6-1, fix/backup-suite-22-3-3, feature/backup-suite-maven-1-6-2, fix/backup-suite-22-3-5]
   pull_request:
     branches: [main, upgrade/angular-22]
     paths:

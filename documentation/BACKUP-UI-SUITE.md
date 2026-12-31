@@ -57,7 +57,7 @@ retain their separate responsibilities.
 
 ## Install and migrate
 
-1. Install `@ng-ar/backup-ui@22.3.4`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively at 22.3.4.
+1. Install `@ng-ar/backup-ui@22.3.5`, `@capacitor/core@^8` and `@lucide/angular@^1.91.0` in an Angular 22 app. The three engine dependencies install transitively at 22.3.5.
 2. Register `provideBackup({ appName, adapter, namespace })`. Add `dropbox` to enable cloud sync, or set `manual: false` to run cloud-only.
 3. Import `BackupRestorePanel` in a standalone component and render `<ng-ar-backup-restore />`. Pass `language`, `fallbackLanguage`, `themeMode` or translation overrides when the host provides these preferences.
 
@@ -209,7 +209,7 @@ manual reset keeps its existing password rules and consent. Dropbox ties the
 grant to the verified account and exact file review and still requires explicit
 destructive confirmation. The documented password recovery routes remain available.
 
-See the [22.3.4 migration guide](BACKUP-UI-SUITE-22.3.4-MIGRATION.md) and the
+See the [22.3.5 migration guide](BACKUP-UI-SUITE-22.3.5-MIGRATION.md) and the
 [existing native host integration guide](BACKUP-UI-MAVEN-161-INTEGRATION.md).
 Native save reports `waiting`, `selected`, `writing`, then `committed`, `failed`
 or `cancelled`. Cancellation targets the original request and only succeeds
@@ -279,8 +279,8 @@ node scripts/backup-ui-browser-review.mjs dist/ngx-testing-app/browser /path/to/
 ```
 
 After independent approval, the publication order is `@ng-ar/backup-core`
-22.3.4, `@ng-ar/manual-backup` 22.3.4 and `@ng-ar/dropbox-sync` 22.3.4 in either
-order, then `@ng-ar/backup-ui` 22.3.4. Use `angular-22` and `latest` as the future
+22.3.5, `@ng-ar/manual-backup` 22.3.5 and `@ng-ar/dropbox-sync` 22.3.5 in either
+order, then `@ng-ar/backup-ui` 22.3.5. Use `angular-22` and `latest` as the future
 distribution tags. Authorized live Dropbox validation in an isolated test
 account and backup directory remains a release gate.
 

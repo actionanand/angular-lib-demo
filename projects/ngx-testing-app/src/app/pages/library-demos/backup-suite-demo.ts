@@ -255,12 +255,15 @@ export class BackupSuiteDemo {
 function demo(path: string, mode: 'combined' | 'manual' | 'dropbox', requireEncryptedRestore = false): Routes[number] {
   const dataset = syntheticDataset();
   const transport = mode === 'manual' ? undefined : new MockDropboxTransport();
+  const passwordPolicy = { minimumLength: 16, maximumLength: 128, requireUppercase: true,
+    requireLowercase: true, requireSpecialCharacter: true, rejectWeakPasswords: true };
   return { path, component: BackupSuiteDemo, providers: [
     { provide: DEMO_DATASET, useValue: dataset },
     ...provideBackup({ appName: 'Demo notes', adapter: dataset.adapter, prefix: 'notes',
-      manual: mode === 'dropbox' ? false : { requireEncryptedRestore },
+      manual: mode === 'dropbox' ? false : { requireEncryptedRestore, passwordPolicy },
       dropbox: transport ? {
-        namespace: 'notes-demo', directory: '/notes-demo', prefix: 'notes', requireEncryptedRestore,
+        namespace: 'notes-demo', directory: '/notes-demo', prefix: 'notes', requireEncryptedRestore, passwordPolicy,
+        passwordProtection: true,
       } : undefined,
     }, transport),
   ] };

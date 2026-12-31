@@ -86,6 +86,9 @@
     </div>
   }
 
+  @if (!dialogVisible() && backupVerified() && !sync.busy() && !sync.error()) {
+    <p role="status">{{ text('backupVerified') }}</p>
+  }
   @if (!dialogVisible() && errorText(); as error) {
     <p class="error" role="alert">{{ error }}</p>
     @if (sync.error() === 'network' || sync.error() === 'provider') {
@@ -102,6 +105,8 @@
     @if (sync.capabilities.hostRestore) {
       @if (sync.history()[0]; as head) {
         <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewLocal(head))">{{ text('keep') }}</button>
+      } @else {
+        <button type="button" [disabled]="cloudBusy()" (click)="openDialog('recovery')">{{ text('recoveryTitle') }}</button>
       }
     } @else if (sync.platform === 'android' && sync.account()) {
       <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewAndroidConflict())">{{ text('keep') }}</button>
@@ -183,7 +188,7 @@
             </label>
           } @else if (sync.capabilities.foregroundScheduling) { <p class="muted">{{ text('closed') }}</p> }
           <div class="actions settings-actions">
-            @if (!sync.history().length && ((androidPassword() && sync.passwordStatus() === 'NOT_CONFIGURED')
+            @if (!sync.historyStale() && !sync.history().length && ((androidPassword() && sync.passwordStatus() === 'NOT_CONFIGURED')
                   || (sync.capabilities.browserPassword && !sync.hasSessionPassword()))) {
               <button type="button" [disabled]="cloudBusy()" (click)="openDialog('setup')">{{ text('setup') }}</button>
             }
@@ -226,7 +231,7 @@
         }
       }
       @case ('conflict') {
-        <p>{{ text('keepHelp') }}</p>
+        <p>{{ text(emptyReview() ? 'emptyRecoveryHelp' : 'keepHelp') }}</p>
         @if (localReview(); as file) {
           <p>{{ formatDate(file.modifiedAt) }} · {{ formatSize(file.size) }}</p><p class="file-path">{{ file.path }}</p>
         }
@@ -234,6 +239,24 @@
           <p>{{ review.summary }}</p>
           @if (review.details?.length) { <ul>@for (detail of review.details; track $index) { <li>{{ detail }}</li> }</ul> }
         }
+      }
+      @case ('recovery') {
+        @if (sync.browserRecovery() === 'pending-upload') {
+          <p>{{ text('pendingRecoveryHelp') }}</p>
+          <button type="button" [disabled]="cloudBusy()" (click)="openDialog('abandon')">{{ text('abandon') }}</button>
+        } @else if (sync.historyStale()) {
+          <p>{{ text('stale') }}</p>
+        } @else if (sync.browserRecovery() === 'conflict' && !sync.history().length) {
+          <p>{{ text('emptyRecoveryHelp') }}</p>
+          <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewEmptyHistory())">{{ text('reviewNewBackup') }}</button>
+        }
+        @if (sync.history().length && (sync.capabilities.hostRestore || sync.androidControls().restore)) {
+          <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewLatest())">{{ text('reviewLatest') }}</button>
+        }
+        @if (sync.platform === 'android' && sync.history().length) {
+          <button type="button" [disabled]="cloudBusy()" (click)="perform(() => reviewAndroidConflict())">{{ text('keep') }}</button>
+        }
+        <button type="button" [disabled]="cloudBusy()" (click)="perform(() => refreshRecovery())">{{ text('refresh') }}</button>
       }
       @case ('rotation') { <p>{{ text('rotationHelp') }}</p> }
       @case ('setup') { <p>{{ text('setupHelp') }}</p> }
@@ -273,8 +296,8 @@
         [visible]="confirmationVisible()" [visibilityLabel]="text(confirmationVisible() ? 'hideConfirm' : 'showConfirm')"
         (changed)="confirmation.set($event)" (visibility)="confirmationVisible.update(value => !value)" />
       <ng-ar-backup-password-rules [rules]="passwordRuleRows()" [metLabel]="text('met')" />
-      @if (confirmation()) {
-        <p class="match" aria-live="polite">{{ text(nextPassword() === confirmation() ? 'match' : 'mismatch') }}</p>
+      @if (confirmation() && nextPassword() !== confirmation()) {
+        <p class="error" aria-live="polite">{{ text('mismatch') }}</p>
       }
       @if (validationFailed()) { <p class="error" role="alert">{{ text('passwordCheckFailed') }}</p> }
       @else if (nextPassword() && sync.platform === 'android' && !nativePasswordChecked()) {
@@ -319,13 +342,18 @@
       }
       @if ((screen() === 'restore' && sync.restoreReview() && sync.restoreReview()?.canReplace !== false)
           || (screen() === 'settings' && hasLocalConnection() && !sync.androidControls().resetPending)
-          || (screen() !== 'restore' && screen() !== 'settings')) {
+          || (screen() !== 'restore' && screen() !== 'settings' && screen() !== 'recovery')) {
         <button type="button" class="primary" [disabled]="!canConfirm()" (click)="perform(() => positiveAction())">
           {{ text(screen() === 'restore' ? 'replace' : screen() === 'conflict' ? 'backup' : screen() === 'settings' ? 'save' : reviewTitle()) }}
         </button>
       }
     </div>
   </dialog>
+
+  <ng-ar-backup-loading-overlay [active]="loading()" [label]="text(busyLabel())"
+    [percentage]="sync.activeOperation() ? percentage(sync.activeOperation()!) : null"
+    [cancelLabel]="sync.activeOperation()?.canCancel && waitingForCancellation() !== sync.activeOperation()?.id ? text('cancel') : undefined"
+    (cancelled)="stopLoading()" />
 
   <dialog #progressDialog [attr.aria-label]="text('progressTitle')"
     (cancel)="$event.preventDefault(); hideProgress(sync.activeOperation() ?? undefined)">

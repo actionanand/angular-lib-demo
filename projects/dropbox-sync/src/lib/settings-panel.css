@@ -102,7 +102,6 @@ dialog .checkbox input[type="checkbox"] {
 .history-row span, .file-path { overflow-wrap: anywhere; min-inline-size: 0; }
 small { display: block; margin-block-start: .2rem; }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-.match { font-size: .875rem; }
 .progress { min-height: 48px; font-size: .875rem; }
 .progress .icon { margin-inline-start: auto; }
 .ring {

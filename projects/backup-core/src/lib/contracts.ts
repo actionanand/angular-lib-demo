@@ -37,6 +37,19 @@ export interface BackupPasswordPolicy {
 
 export type PasswordRule = 'length' | 'uppercase' | 'lowercase' | 'number' | 'special' | 'weak';
 
+export function configuredPasswordRules(policy: BackupPasswordPolicy = {}): PasswordRule[] {
+  const rules: PasswordRule[] = ['length'];
+  if (policy.requireUppercase) rules.push('uppercase');
+  if (policy.requireLowercase) rules.push('lowercase');
+  if (policy.requireNumber) rules.push('number');
+  if (policy.requireSpecialCharacter) rules.push('special');
+  if (policy.rejectWeakPasswords ?? true) rules.push('weak');
+  return rules;
+}
+
+export type BackupActivity = 'connecting' | 'checking-connection' | 'listing' | 'preparing' | 'compressing' | 'encrypting'
+  | 'uploading' | 'verifying-upload' | 'downloading' | 'verifying' | 'previewing' | 'restoring' | 'password' | 'validating';
+
 export function passwordFailures(password: string, policy: BackupPasswordPolicy = {}): PasswordRule[] {
   const failures: PasswordRule[] = [];
   const length = Array.from(password).length;

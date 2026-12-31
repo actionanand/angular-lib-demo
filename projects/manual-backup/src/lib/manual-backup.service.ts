@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, InjectionToken, Provider, computed, inject, signal } from '@angular/core';
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import {
-  BACKUP_DATASET_GATE, BackupDataAdapter, BackupPasswordPolicy, DropboxSyncError, INITIAL_BACKUP_HOST_ACCESS, RestoreReview,
+  BACKUP_DATASET_GATE, BackupActivity, BackupDataAdapter, BackupPasswordPolicy, DropboxSyncError, INITIAL_BACKUP_HOST_ACCESS, RestoreReview,
   browserLimit, encodeBackup, isProtectedBackup, openBackup, passwordFailures,
 } from '@ng-ar/backup-core';
 
@@ -133,6 +133,8 @@ export class ManualBackupService {
   private readonly preparedState = signal<PreparedManualBackup | null>(null);
   private readonly reviewState = signal<ManualRestoreReview | null>(null);
   private readonly operationState = signal<{ id: string; type: string; canCancel: boolean } | null>(null);
+  private readonly activityState = signal<BackupActivity | null>(null);
+  readonly activity = this.activityState.asReadonly();
   private readonly accessState = signal(inject(INITIAL_BACKUP_HOST_ACCESS, { optional: true }) ?? true);
   private readonly generation = signal(0);
   private readonly nativeAccess = signal<NativeAccess | null>(null);
@@ -485,7 +487,7 @@ export class ManualBackupService {
         this.assertAccess(generation);
       } else {
         const bytes = await encodeBackup(snapshot.bytes, this.storedLimit, this.decodedLimit,
-          this.passwordProtection ? this.credential : undefined, this.compressionEnabled, signal);
+          this.passwordProtection ? this.credential : undefined, this.compressionEnabled, signal, stage => this.activityState.set(stage));
         signal.throwIfAborted();
         this.assertAccess(generation);
         if (preparation !== this.preparation) throw new DropboxSyncError('cancelled');
@@ -836,6 +838,7 @@ export class ManualBackupService {
       this.controller = undefined;
       this.documentAccess = undefined;
       this.operationState.set(null);
+      this.activityState.set(null);
       this.transferProgressState.set(null);
       release?.();
       if (access && (type === 'password' || type === 'prepare' || type === 'preview')) this.refreshObservedBiometrics(access);

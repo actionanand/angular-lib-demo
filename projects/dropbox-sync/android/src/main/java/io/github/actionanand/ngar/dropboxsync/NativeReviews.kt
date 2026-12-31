@@ -235,7 +235,7 @@ internal class NativeReviews {
                     call.resolve(JSObject().put("characterCount", policy.characterCount)
                         .put("failures", JSArray(policy.failures.map { it.name }))
                         .put("rules", JSArray(sync.passwordPolicy.configuredRules(sync.config.minimumPasswordLength).map { it.name }))
-                        .put("minimumLength", sync.passwordPolicy.minimumLength ?: JSONObject.NULL)
+                        .put("minimumLength", sync.passwordPolicy.minimumLength ?: sync.config.minimumPasswordLength ?: JSONObject.NULL)
                         .put("maximumLength", sync.passwordPolicy.maximumLength ?: JSONObject.NULL))
                 } finally { password.fill('\u0000') }
             }

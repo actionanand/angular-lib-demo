@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { BackupPasswordField, BackupPasswordRules, SyncLanguage, trackBackupDialogViewport } from '@ng-ar/dropbox-sync';
-import { DropboxSyncError, SyncTheme } from '@ng-ar/backup-core';
+import { BackupLoadingOverlay, BackupPasswordField, BackupPasswordRules, SyncLanguage, backupActivityLabel, trackBackupDialogViewport } from '@ng-ar/dropbox-sync';
+import { DropboxSyncError, SyncTheme, configuredPasswordRules } from '@ng-ar/backup-core';
 import { ManualBackupService, ManualBackupStorageError, ManualDelivery, NativeManualSelection } from '@ng-ar/manual-backup';
 import { LucideArchive, LucideSettings, LucideDownload, LucideShare2, LucideFileUp, LucideX } from '@lucide/angular';
 import { ManualBackupMessage, manualMessages } from './manual-messages';
@@ -10,7 +10,7 @@ type PanelAction = { current(): boolean; own<T>(request: Promise<T>): Promise<T>
 
 @Component({
   selector: 'ng-ar-manual-backup',
-  imports: [BackupPasswordField, BackupPasswordRules, LucideArchive, LucideSettings, LucideDownload, LucideShare2, LucideFileUp, LucideX],
+  imports: [BackupLoadingOverlay, BackupPasswordField, BackupPasswordRules, LucideArchive, LucideSettings, LucideDownload, LucideShare2, LucideFileUp, LucideX],
   templateUrl: './manual-backup-panel.html',
   styleUrl: './manual-backup-panel.css',
   host: { '[attr.data-ds-theme]': 'themeMode()' },
@@ -34,6 +34,17 @@ export class ManualBackupPanel {
   readonly showConfirmation = signal(false);
   readonly consent = signal(false);
   private readonly working = signal(false);
+  readonly loading = computed(() => {
+    if (!this.manual.hostAccess()) return false;
+    const operation = this.manual.operation();
+    if (!operation) return this.working();
+    if (operation.type === 'save' && this.manual.platform === 'android') {
+      const stage = this.manual.saveProgress()?.stage;
+      return stage === 'selected' || stage === 'writing';
+    }
+    return !['biometric', 'select', 'share'].includes(operation.type);
+  });
+  readonly cancelling = signal<string | null>(null);
   readonly busy = computed(() => this.working() || !!this.manual.operation() ||
     (this.manual.hostAccess() && !this.manual.authorizationReady()));
   readonly closeBlocked = computed(() => {
@@ -59,17 +70,12 @@ export class ManualBackupPanel {
   readonly passwordRows = computed(() => {
     const policy = this.manual.config.passwordPolicy;
     const failed = this.manual.validatePassword(this.password());
-    const rules = ['length'] as ('length' | 'uppercase' | 'lowercase' | 'number' | 'special' | 'weak')[];
-    if (policy?.requireUppercase) rules.push('uppercase');
-    if (policy?.requireLowercase) rules.push('lowercase');
-    if (policy?.requireNumber) rules.push('number');
-    if (policy?.requireSpecialCharacter) rules.push('special');
-    if (policy?.rejectWeakPasswords ?? true) rules.push('weak');
+    const rules = configuredPasswordRules(policy);
     return rules.map(rule => ({ label: this.text(rule) + (rule === 'length' ? ` (${policy?.minimumLength ?? 12}–${policy?.maximumLength ?? 1024})` : ''),
       passed: !!this.password() && !failed.includes(rule) }));
   });
   readonly canSubmit = computed(() => {
-    if (this.busy() || !this.password() || (this.mode() === 'historical' && this.manual.datasetBusy())) return false;
+    if (!this.manual.hostAccess() || !this.manual.authorizationReady() || this.busy() || !this.password() || this.manual.datasetBusy()) return false;
     if (!this.newPassword()) return true;
     return this.password() === this.confirmation() && this.passwordRows().every(rule => rule.passed)
       && (!this.resetting() || this.consent()) && (this.mode() !== 'change' || !!this.current())
@@ -313,6 +319,42 @@ export class ManualBackupPanel {
     if (stage === 'selected') return 'destinationSelected';
     if (stage === 'writing') return 'writingFile';
     return 'working';
+  }
+
+  loadingLabel(): string {
+    const operation = this.manual.operation();
+    if (operation?.id === this.cancelling()) return this.text('cancelling');
+    const activity = this.manual.activity();
+    if (activity) return backupActivityLabel(activity, this.locale());
+    switch (operation?.type) {
+      case 'prepare': return backupActivityLabel('preparing', this.locale());
+      case 'preview': return backupActivityLabel('previewing', this.locale());
+      case 'password': return backupActivityLabel('password', this.locale());
+      case 'restore': return backupActivityLabel('restoring', this.locale());
+      case 'save': return this.text(this.progressText());
+      default: return this.text('checkingPasswordState');
+    }
+  }
+
+  loadingPercentage(): number | null {
+    const progress = this.manual.transferProgress();
+    return progress && progress.total > 0 && progress.bytes >= 0 && progress.bytes <= progress.total
+      ? Math.round(progress.bytes * 100 / progress.total) : null;
+  }
+
+  canCancelLoading(): boolean {
+    const operation = this.manual.operation();
+    return operation ? operation.canCancel && this.cancelling() !== operation.id : this.mode() === 'settings';
+  }
+
+  stopLoading(): void {
+    const operation = this.manual.operation();
+    if (!operation && this.mode() === 'settings') { this.close(); return; }
+    if (!operation?.canCancel || this.cancelling() === operation.id) return;
+    this.cancelling.set(operation.id);
+    void this.manual.cancelOperation(operation.id).catch(() => false).finally(() => {
+      if (this.cancelling() === operation.id) this.cancelling.set(null);
+    });
   }
 
   private showReview(id: string, action: PanelAction): void {

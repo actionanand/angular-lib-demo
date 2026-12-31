@@ -21,6 +21,8 @@ export const manualMessages = {
   biometricDisabled: ['Biometrics are disabled in the app.', 'செயலியில் உயிரளவியல் முடக்கப்பட்டுள்ளது.', 'अनुप्रयोगे जैवमितिः निष्क्रिया।'],
   biometricUnavailable: ['Biometric verification is unavailable.', 'உயிரளவியல் சரிபார்ப்பு கிடைக்கவில்லை.', 'जैवमितिसत्यापनं नोपलभ्यते।'],
   biometricBusy: ['Biometric verification is temporarily busy.', 'உயிரளவியல் சரிபார்ப்பு தற்காலிகமாகப் பயன்பாட்டில் உள்ளது.', 'जैवमितिसत्यापनं तात्कालिकं व्यस्तम्।'],
+  checkingPasswordState: ['Checking backup password status', 'காப்புப்பிரதி கடவுச்சொல் நிலையைச் சரிபார்க்கிறது', 'सञ्चयनकूटशब्दस्य स्थितिः परीक्ष्यते'],
+  cancelling: ['Cancelling', 'ரத்துசெய்கிறது', 'निरस्यते'],
   biometricVerified: ['Verified. Confirm the new password to finish the reset.', 'சரிபார்க்கப்பட்டது. மீட்டமைப்பை முடிக்கப் புதிய கடவுச்சொல்லை உறுதிப்படுத்தவும்.', 'सत्यापितम्। पुनःस्थापनं समापयितुं नूतनं कूटशब्दं दृढीकुरुत।'],
   biometricVerifyAgain: ['Verify again to continue, or cancel and start a new reset.', 'தொடர மீண்டும் சரிபார்க்கவும் அல்லது ரத்துசெய்து புதிய மீட்டமைப்பைத் தொடங்கவும்.', 'अग्रे गन्तुं पुनः सत्यापयतु अथवा निरस्य नूतनं पुनःस्थापनम् आरभताम्।'],
   historical: ['Enter the file’s original password', 'கோப்பின் அசல் கடவுச்சொல்லை உள்ளிடவும்', 'सञ्चिकायाः मूलगुप्तपदं लिख'],

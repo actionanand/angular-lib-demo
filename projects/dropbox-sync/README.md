@@ -2,14 +2,14 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/dropbox-sync/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/dropbox-sync)
 
-**22.3.4 candidate** uses published AR Dropbox Sync 1.6.2 on Android. WorkManager owns Dropbox backup execution while the native engine recovers waiting notifications.
+**22.3.5 candidate** improves Dropbox review and shared foreground progress on Angular. Both Android bridges use Maven Central 1.6.2.
 
 Dropbox backup and transactional restore for standalone Angular 22 apps. The reusable panel works in supported browsers and Capacitor Android.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/dropbox-sync@22.3.4 @lucide/angular@^1.91.0 @capacitor/core@^8
+npm install @ng-ar/dropbox-sync@22.3.5 @lucide/angular@^1.91.0 @capacitor/core@^8
 ```
 
 | Dependency | Version | Installation |
@@ -18,7 +18,7 @@ npm install @ng-ar/dropbox-sync@22.3.4 @lucide/angular@^1.91.0 @capacitor/core@^
 | `@lucide/angular` | `^1.91.0` | Required peer for panel icons |
 | `@capacitor/core` | `^8.0.0` | Required peer, including browser builds |
 | `tslib` | `^2.3.0` | Installed transitively |
-| `@ng-ar/backup-core` | `22.3.4` | Shared backup codec, installed transitively |
+| `@ng-ar/backup-core` | `22.3.5` | Shared backup codec, installed transitively |
 | `@capacitor/android`, `@capacitor/cli` | 8.x | Android hosts only. Match your Capacitor version |
 | `io.github.actionanand.ar:dropbox-sync` | `1.6.2` | Resolved by the plugin from [Maven Central](https://central.sonatype.com/artifact/io.github.actionanand.ar/dropbox-sync/1.6.2) |
 
@@ -286,6 +286,26 @@ A browser restore verifies the current policy and the exact review immediately
 before calling the host adapter. If the policy tightens during an asynchronous
 read or cloud check, a review prepared under the permissive policy is rejected.
 Reopen the backup to obtain a review under the current policy.
+
+## Migrate from 22.3.4
+
+If a Dropbox backup arrives while you are setting a password, the panel moves
+to review or unlock. If all previously verified files are gone, explicitly
+review the verified empty history before creating a new backup. Refresh can
+recheck an uncertain upload. Abandonment preserves the existing remote listing
+guard. Browser backups create separate files and leave retention to Android.
+
+The foreground loader is a modal above the active dialog. Its spinner remains
+animated under reduced motion. Progress follows real activity and provides
+cancellation when the engine allows it. Native background work keeps its
+minimize controls.
+
+Upgrade your existing suite dependency to 22.3.5. In a combined app,
+`@ng-ar/backup-ui@22.3.5` resolves the other three packages automatically.
+On Capacitor Android, run `npx cap sync android` and rebuild. Keep Maven
+Central 1.6.2, the host authorization and the data adapter you already use.
+Current password-policy options and encrypted backup compatibility carry
+forward. [Migration guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.5-MIGRATION.md)
 
 ## Migrate from 22.3.3
 

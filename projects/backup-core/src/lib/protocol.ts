@@ -42,18 +42,23 @@ export async function sealBackup(blob: Blob, password: string, limit: number, si
 }
 
 export async function encodeBackup(blob: Blob, storedLimit: number, decodedLimit: number, password?: string,
-  compression = false, signal?: AbortSignal): Promise<Blob> {
+  compression = false, signal?: AbortSignal, stage?: (activity: 'compressing' | 'encrypting') => void): Promise<Blob> {
   if (blob.size > decodedLimit) throw new DropboxSyncError('too-large');
   if (!compression) {
-    if (password) return sealBackup(blob, password, storedLimit, signal);
+    if (password) {
+      stage?.('encrypting');
+      return sealBackup(blob, password, storedLimit, signal);
+    }
     if (blob.size > storedLimit) throw new DropboxSyncError('too-large');
     const prefix = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
     if (startsWith(prefix, magic) || startsWith(prefix, compressionMagic)) throw new DropboxSyncError('invalid-backup');
     return blob;
   }
+  stage?.('compressing');
   const frame = await compressBackup(blob, storedLimit, signal);
   if (!password) return frame;
   if (storedSize(frame.size) > storedLimit) throw new DropboxSyncError('too-large');
+  stage?.('encrypting');
   const header = new Uint8Array(45);
   header.set(magic);
   header[8] = 3;

@@ -1,5 +1,17 @@
 # Backup UI Suite validation
 
+## 22.3.5 conflict recovery and foreground progress
+
+The 22.3.4 Chromium reproduction confirmed that a remote backup arriving after
+password setup opened left the dialog stuck on a generic conflict, and matching
+passwords rendered a redundant success message. The browser tests use synthetic
+history and verify that a missing journal baseline requires a fresh review and
+that an unresolved upload remains pending. The packed browser review exercises
+both panels, the top-layer blocking position, keyboard focus, active-overlay
+accessibility and actual spinner animation under a host reduced-motion rule.
+
+[Candidate workflow runs](https://github.com/actionanand/angular-lib-demo/actions/workflows/dropbox-sync-android.yml?query=branch%3Afix%2Fbackup-suite-22-3-5) · [Migration guide](BACKUP-UI-SUITE-22.3.5-MIGRATION.md)
+
 ## 22.3.4 candidate with Maven 1.6.2
 
 The four packages align at 22.3.4. The Android bridges use Maven Central

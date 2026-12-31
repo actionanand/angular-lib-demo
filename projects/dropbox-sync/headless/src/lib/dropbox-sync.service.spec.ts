@@ -35,6 +35,39 @@ function setup(remote = new MockDropboxTransport(), protectedBackups = false, me
   return { service: TestBed.inject(DropboxSyncService), remote, adapter, change, value: () => value };
 }
 
+it('keeps an ambiguous upload across changed history and refuses both automatic and reviewed uploads', async () => {
+  const { service, remote } = setup(new MockDropboxTransport(), false, true);
+  await service.connect();
+  const create = vi.spyOn(remote, 'create').mockRejectedValueOnce(new DropboxSyncError('network'));
+  await expect(service.createBackup()).rejects.toMatchObject({ code: 'network' });
+  const external = await remote.create('/test/Test.ards', new Blob(['independent']), new AbortController().signal);
+  await service.refresh();
+  expect(service.browserRecovery()).toBe('pending-upload');
+  await service.reviewKeepLocal(external);
+  await expect(service.keepLocal(external)).rejects.toMatchObject({ code: 'pending-upload' });
+  await expect(service.abandonBrowserUpload(true)).rejects.toMatchObject({ code: 'conflict' });
+  expect(create).toHaveBeenCalledTimes(2);
+});
+
+it('does not accept an empty-history approval after the remote listing or local revision changes', async () => {
+  const { service, remote, change } = setup(new MockDropboxTransport(), false, true);
+  await service.connect();
+  await service.createBackup();
+  const original = service.history()[0];
+  const list = remote.list.bind(remote);
+  vi.spyOn(remote, 'list').mockImplementation(async (directory, signal) =>
+    (await list(directory, signal)).filter(entry => entry.id !== original.id));
+  await service.refresh();
+  expect(service.browserRecovery()).toBe('conflict');
+  await service.reviewEmptyBackupHistory();
+  change('different local revision');
+  await expect(service.createBackupAfterEmptyReview()).rejects.toMatchObject({ code: 'local-changed' });
+  await service.reviewEmptyBackupHistory();
+  await remote.create('/test/Test.ards', new Blob(['independent']), new AbortController().signal);
+  await expect(service.createBackupAfterEmptyReview()).rejects.toMatchObject({ code: 'conflict' });
+  expect(service.history()).toHaveLength(1);
+});
+
 it('rejects native-only configuration before initiating browser authorization', async () => {
   const open = vi.spyOn(window, 'open');
   try {
