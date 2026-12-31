@@ -450,7 +450,9 @@ export class DropboxSyncService {
         files = await journal.lock(signal, async () => {
           const listing = await this.list(remote, signal);
           const problem = await this.reconcileJournal(journal, remote, listing, signal);
-          if (problem !== 'conflict' || listing.length) throw new DropboxSyncError(problem ?? 'conflict');
+          if (problem !== 'conflict' || listing.length || this.browserRecovery() === 'pending-upload') {
+            throw new DropboxSyncError(problem ?? 'conflict');
+          }
           return listing;
         });
       } else files = await this.list(remote, signal);
@@ -742,7 +744,7 @@ export class DropboxSyncService {
       const listingKey = this.listIdentity(listing);
       if (journal) {
         const error = await this.reconcileJournal(journal, remote, listing, signal);
-        if (error && (!reviewed || error === 'pending-upload')) throw new DropboxSyncError(error);
+        if (error && (!reviewed || this.browserRecovery() === 'pending-upload')) throw new DropboxSyncError(error);
       }
       const previous = this.lastUpload;
       if (reviewed) {
@@ -825,9 +827,8 @@ export class DropboxSyncService {
     if (!this.hostAccess() || !account || this.historyStale() || this.operation()
         || this.reviewedConnection === account.id || this.androidControls().resetPending
         || (!this.capabilities.hostRestore && !this.androidControls().restore)) return undefined;
-    const head = this.history()[0];
-    if (head || this.platform === 'android') this.reviewedConnection = account.id;
-    return head;
+    this.reviewedConnection = account.id;
+    return this.history()[0];
   }
 
   releaseHeadReview(accountId: string): void {
@@ -1111,9 +1112,8 @@ export class DropboxSyncService {
     if (!receipt || expected !== saved.listing) {
       this.lastUpload = undefined;
       this.verifiedState.set(null);
-      const problem = saved.pending ? 'pending-upload' : 'conflict';
-      this.browserRecoveryState.set(problem);
-      return problem;
+      this.browserRecoveryState.set(saved.pending ? 'pending-upload' : 'conflict');
+      return saved.pending && !receipt && listing === saved.listing ? 'pending-upload' : 'conflict';
     }
     await this.verifiedDownload(remote, receipt, signal);
     if (saved.pending) journal.save({ ...saved, pending: false, listing });

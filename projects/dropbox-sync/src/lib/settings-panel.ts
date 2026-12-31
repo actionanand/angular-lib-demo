@@ -1,4 +1,4 @@
-import { trackBackupDialogViewport } from './backup-dialog';
+import { backupDialogOpener, restoreBackupDialogFocus, trackBackupDialogViewport } from './backup-dialog';
 import { Component, DestroyRef, ElementRef, WritableSignal, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { LucideChevronRight, LucideCloudBackup, LucideLink, LucideRefreshCw,
   LucideSettings, LucideShieldCheck, LucideUnplug, LucideX } from '@lucide/angular';
@@ -91,6 +91,7 @@ export class DropboxSyncPanel {
   private work?: DialogWork;
   private automaticAccount?: string;
   private stopViewportTracking?: () => void;
+  private dialogOpener?: HTMLElement;
   private readonly rendered = signal(false);
   readonly weekdays = [1, 2, 3, 4, 5, 6, 7] as const;
   readonly validationFailed = signal(false);
@@ -336,6 +337,7 @@ export class DropboxSyncPanel {
   }
 
   private startWork(automatic?: BackupEntry): DialogWork {
+    this.rememberDialogOpener();
     this.work?.controller.abort();
     const work = { controller: new AbortController(), accountId: this.sync.account()?.id,
       session: this.sync.session(), automatic };
@@ -439,7 +441,7 @@ export class DropboxSyncPanel {
       await this.refreshRecovery();
       return true;
     }
-    if (error.code === 'conflict' && !this.sync.historyStale()) {
+    if (error.code === 'conflict' && this.sync.browserRecovery() !== 'pending-upload' && !this.sync.historyStale()) {
       const head = this.sync.history()[0];
       if (head) await this.review(head, true, undefined, work);
     }
@@ -877,6 +879,8 @@ export class DropboxSyncPanel {
 
   dismiss(deliberate = true): void {
     const work = this.work;
+    const opener = this.dialogOpener;
+    this.dialogOpener = undefined;
     this.work = undefined;
     work?.controller.abort();
     this.stopViewportTracking?.();
@@ -906,6 +910,13 @@ export class DropboxSyncPanel {
     this.emptyReview.set(false);
     this.reviewedNewPassword = undefined;
     this.clearPasswordFields();
+    restoreBackupDialogFocus(opener, () => !this.work && !this.destroy.destroyed && this.sync.hostAccess());
+  }
+
+  private rememberDialogOpener(): void {
+    if (!this.rendered() || this.dialogVisible()) return;
+    const host = this.dialog().nativeElement.parentElement;
+    if (host) this.dialogOpener = backupDialogOpener(host) ?? this.dialogOpener;
   }
 
   private clearPasswordFields(): void {
@@ -924,6 +935,7 @@ export class DropboxSyncPanel {
     this.screen.set(screen);
     const dialog = this.dialog().nativeElement;
     if (!dialog.open) {
+      this.rememberDialogOpener();
       dialog.showModal();
       this.stopViewportTracking = trackBackupDialogViewport(dialog);
     }

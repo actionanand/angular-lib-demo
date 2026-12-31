@@ -16,3 +16,17 @@ export function trackBackupDialogViewport(dialog: HTMLDialogElement): (() => voi
     dialog.style.removeProperty('--ds-viewport-inset');
   };
 }
+
+/** Find the panel control that opened the workflow before a loader can take focus. */
+export function backupDialogOpener(host: HTMLElement): HTMLElement | undefined {
+  const active = host.ownerDocument.activeElement;
+  return active instanceof HTMLElement && host.contains(active) && !active.closest('dialog') ? active : undefined;
+}
+
+export function restoreBackupDialogFocus(opener: HTMLElement | undefined, current: () => boolean): void {
+  if (!opener || !current()) return;
+  opener.focus({ preventScroll: true });
+  if (opener.ownerDocument.activeElement !== opener) opener.ownerDocument.defaultView?.requestAnimationFrame(() => {
+    if (current()) opener.focus({ preventScroll: true });
+  });
+}

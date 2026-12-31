@@ -123,7 +123,7 @@ try {
   await page.screenshot({ path: join(images, 'manual-password-setup.png') });
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  assert(await create.evaluate(element => element === document.activeElement), 'Focus was not restored');
+  await page.waitForFunction(() => document.activeElement?.matches('ng-ar-manual-backup section.card button.primary'));
   await create.click();
   await dialog.getByLabel('New password', { exact: true }).fill(phrase);
   await dialog.getByLabel('Confirm new password').fill(phrase);

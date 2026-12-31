@@ -1,5 +1,6 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { BackupLoadingOverlay, BackupPasswordField, BackupPasswordRules, SyncLanguage, backupActivityLabel, trackBackupDialogViewport } from '@ng-ar/dropbox-sync';
+import { BackupLoadingOverlay, BackupPasswordField, BackupPasswordRules, SyncLanguage, backupActivityLabel,
+  backupDialogOpener, restoreBackupDialogFocus, trackBackupDialogViewport } from '@ng-ar/dropbox-sync';
 import { DropboxSyncError, SyncTheme, configuredPasswordRules } from '@ng-ar/backup-core';
 import { ManualBackupService, ManualBackupStorageError, ManualDelivery, NativeManualSelection } from '@ng-ar/manual-backup';
 import { LucideArchive, LucideSettings, LucideDownload, LucideShare2, LucideFileUp, LucideX } from '@lucide/angular';
@@ -60,6 +61,7 @@ export class ManualBackupPanel {
   private reviewId?: string;
   private ownsSelection = false;
   private stopViewportTracking?: () => void;
+  private dialogOpener?: HTMLElement;
   private resumeCreate = false;
   private readonly locale = computed(() => {
     const prefix = this.language().toLowerCase().split('-')[0];
@@ -228,6 +230,7 @@ export class ManualBackupPanel {
     this.mode.set(mode);
     if (mode === 'settings') void this.manual.observeBiometricAvailability();
     if (!dialog.open) {
+      this.rememberDialogOpener();
       dialog.showModal();
       this.stopViewportTracking = trackBackupDialogViewport(dialog);
     }
@@ -292,7 +295,9 @@ export class ManualBackupPanel {
   }
 
   private dismissDialog(): void {
-    this.owner++;
+    const owner = ++this.owner;
+    const opener = this.dialogOpener;
+    this.dialogOpener = undefined;
     this.retireBrowserPicker();
     this.working.set(false);
     if (this.operationId) void this.manual.cancelOperation(this.operationId);
@@ -311,6 +316,11 @@ export class ManualBackupPanel {
     this.preparedId = undefined;
     this.ownsSelection = false;
     this.clearFields();
+    restoreBackupDialogFocus(opener, () => owner === this.owner && !this.destroyed && this.manual.hostAccess());
+  }
+
+  private rememberDialogOpener(): void {
+    this.dialogOpener ??= backupDialogOpener(this.host);
   }
 
   progressText(): ManualBackupMessage {
@@ -384,6 +394,7 @@ export class ManualBackupPanel {
 
   private perform(action: (owner: PanelAction) => Promise<void>): void {
     if (this.destroyed || this.busy() || !this.manual.hostAccess()) return;
+    if (!this.mode()) this.rememberDialogOpener();
     this.retireBrowserPicker();
     const owner = ++this.owner;
     const generation = this.manual.accessGeneration();
@@ -413,6 +424,7 @@ export class ManualBackupPanel {
       if (owner !== this.owner) return;
       this.operationId = undefined;
       this.working.set(false);
+      if (!this.mode()) this.dialogOpener = undefined;
     });
   }
 }

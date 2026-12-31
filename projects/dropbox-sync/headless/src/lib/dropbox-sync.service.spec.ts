@@ -44,7 +44,8 @@ it('keeps an ambiguous upload across changed history and refuses both automatic 
   await service.refresh();
   expect(service.browserRecovery()).toBe('pending-upload');
   await service.reviewKeepLocal(external);
-  await expect(service.keepLocal(external)).rejects.toMatchObject({ code: 'pending-upload' });
+  await expect(service.keepLocal(external)).rejects.toMatchObject({ code: 'conflict' });
+  expect(service.browserRecovery()).toBe('pending-upload');
   await expect(service.abandonBrowserUpload(true)).rejects.toMatchObject({ code: 'conflict' });
   expect(create).toHaveBeenCalledTimes(2);
 });

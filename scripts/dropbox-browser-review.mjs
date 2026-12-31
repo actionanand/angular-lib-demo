@@ -162,10 +162,10 @@ try {
     await button(slow, 'Connect Dropbox').click();
     await slow.getByLabel('Slow backup').check();
     await button(slow, 'Create backup').click();
-    await button(slow, 'Show progress').click();
+    const loading = slow.locator('ng-ar-dropbox-sync ng-ar-backup-loading-overlay dialog[open]');
+    await loading.getByRole('status').filter({ hasText: 'Uploading' }).waitFor();
     await capture(slow, 'browser-progress');
-    await modal(slow).getByRole('button', { name: 'Hide progress' }).click();
-    await button(slow, 'Cancel').click();
+    await loading.getByRole('button', { name: 'Cancel' }).click();
     await slow.locator('ng-ar-dropbox-sync').getByRole('alert').filter({ hasText: 'The operation was cancelled.' }).waitFor();
     assert.equal(await slow.locator('.history-row').count(), 0);
     await slow.close();
