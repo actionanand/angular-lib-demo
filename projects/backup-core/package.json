@@ -1,6 +1,6 @@
 {
   "name": "@ng-ar/backup-core",
-  "version": "22.3.5",
+  "version": "22.3.6",
   "description": "Shared Angular backup data contracts, password policy and backup file codec",
   "homepage": "https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-core/README.md",
   "bugs": { "url": "https://github.com/actionanand/angular-lib-demo/issues" },

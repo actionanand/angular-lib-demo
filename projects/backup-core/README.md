@@ -2,14 +2,14 @@
 
 [Full documentation on GitHub](https://github.com/actionanand/angular-lib-demo/blob/main/projects/backup-core/README.md) · [Live demo](https://actionanand.github.io/angular-lib-demo/backup-restore)
 
-**22.3.5 candidate** improves Dropbox review and shared foreground progress on Angular. Both Android bridges use Maven Central 1.6.2.
+**22.3.6 candidate** includes the 22.3.5 Dropbox recovery and foreground progress fixes and upgrades both Android bridges to Maven Central 1.6.3 for background scheduling, network recovery and notifications.
 
 Shared backup contracts, password policy, browser compression and encrypted backup codec for Angular 22. This is a **headless** package: it has no visual components, Dropbox OAuth, scheduler, Android plugin or file picker.
 
 ## Installation
 
 ```sh
-npm install @ng-ar/backup-core@22.3.5
+npm install @ng-ar/backup-core@22.3.6
 ```
 
 | Dependency | Version | Installation |
@@ -18,11 +18,11 @@ npm install @ng-ar/backup-core@22.3.5
 | `tslib` | `^2.3.0` | Automatic |
 | Zone.js | — | Not required |
 
-Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.5`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
+Use Angular 22 (zoneless supported); a host may independently use Zone.js. For a ready-made backup/restore experience install `@ng-ar/backup-ui@22.3.6`; it installs all three engine dependencies automatically. Standalone `@ng-ar/manual-backup` and `@ng-ar/dropbox-sync` also install this package automatically. Do not install it separately unless using its public API directly.
 
 ## Browser codec quick start
 
-The codec uses browser Blob, Web Crypto and compression APIs in a secure context (HTTPS or localhost). It is not a streaming native file adapter. Keep stored and decoded limits independently bounded: the recommended browser ceiling (`browserLimit`) is 64 MiB (67,108,864 bytes). Higher limits are not a supported bounded-memory browser configuration. Native Android processing is supplied by the separate published Maven 1.6.2 library.
+The codec uses browser Blob, Web Crypto and compression APIs in a secure context (HTTPS or localhost). It is not a streaming native file adapter. Keep stored and decoded limits independently bounded: the recommended browser ceiling (`browserLimit`) is 64 MiB (67,108,864 bytes). Higher limits are not a supported bounded-memory browser configuration. Native Android processing is supplied by the separate published Maven 1.6.3 library.
 
 ```ts
 import { browserLimit, encodeBackup, openBackup } from '@ng-ar/backup-core';
@@ -60,7 +60,7 @@ browser restore. Raw and unencrypted ARGZ input then return `invalid-backup`.
 The default accepts the prior formats. ARDS framing is checked before requesting
 a password and supported envelopes authenticate before payload delivery.
 A host can offer the original password again without replacing its saved
-credential. The Angular Android engines use the matching Maven 1.6.2 policy.
+credential. The Angular Android engines use the matching Maven 1.6.3 policy.
 
 ## Password policy
 
@@ -155,7 +155,7 @@ export const notesAdapter: BackupDataAdapter = {
 
 For a combined consumer, import `BackupDataAdapter` from `@ng-ar/backup-ui` instead, so the app needs only that direct suite dependency. Standalone manual consumers can import the type from `@ng-ar/manual-backup`; Dropbox consumers can use its `DropboxDataAdapter` alias. Do not expose merge unless your schema defines deterministic merge semantics.
 
-## Migrate from 22.3.4
+## Migrate from 22.3.4 or 22.3.5
 
 `configuredPasswordRules` reports the enabled rule labels and
 `passwordFailures` remains the validation API. The optional encoding activity
@@ -163,12 +163,13 @@ callback reports compression and encryption when those steps run. Backup Core
 continues to supply headless code. Use Backup UI for dialogs and the foreground
 overlay.
 
-Upgrade your existing suite dependency to 22.3.5. In a combined app,
-`@ng-ar/backup-ui@22.3.5` resolves the other three packages automatically.
-On Capacitor Android, run `npx cap sync android` and rebuild. Keep Maven
-Central 1.6.2, the host authorization and the data adapter you already use.
+Upgrade your existing suite dependency to 22.3.6. In a combined app,
+`@ng-ar/backup-ui@22.3.6` resolves the other three packages automatically.
+On Capacitor Android, run `npx cap sync android` and rebuild. Both plugins resolve Maven
+Central 1.6.3 automatically. If your host pins the native dependency, align
+it to 1.6.3. Keep the host authorization and existing data adapter.
 Current password-policy options and encrypted backup compatibility carry
-forward. [Migration guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.5-MIGRATION.md)
+forward. [Migration guide](https://github.com/actionanand/angular-lib-demo/blob/main/documentation/BACKUP-UI-SUITE-22.3.6-MIGRATION.md)
 
 ## Migrate from 22.3.3
 

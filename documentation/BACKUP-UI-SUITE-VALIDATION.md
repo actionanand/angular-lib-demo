@@ -1,5 +1,18 @@
 # Backup UI Suite validation
 
+## 22.3.6 Maven 1.6.3 integration
+
+The two Android bridges use public Maven Central 1.6.3. The original archives
+were downloaded and checked as ZIP archives. SHA-256 pins in the independent
+Android fixture were updated from those bytes. The Dropbox AAR also matches
+JitPack; the two JAR archives differ between Maven Central and JitPack, so the
+fixture intentionally pins the Maven Central artifacts only. Upstream [1.6.3
+release notes](https://github.com/actionanand/ar-dropbox-sync/releases/tag/1.6.3)
+and [Android validation](https://github.com/actionanand/ar-dropbox-sync/actions/runs/53278273260)
+provide native evidence. This version is a minimal integration atop the 22.3.5
+candidate; a full Angular/Android integration test rerun was not requested
+and is not claimed.
+
 ## 22.3.5 conflict recovery and foreground progress
 
 The recovery follow-up reproduced two failures against reviewed commit

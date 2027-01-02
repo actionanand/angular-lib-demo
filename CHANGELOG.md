@@ -1,5 +1,11 @@
 # Changelog
 
+## Backup & Restore suite 22.3.6
+
+- Align all four npm packages and their exact intra-suite dependency pins at 22.3.6. Include the 22.3.5 candidate fixes.
+- Resolve published AR Dropbox Sync 1.6.3 in both Android bridges, inheriting native schedule reconciliation, network recovery, waiting notification and transfer-finishing improvements.
+- No additional Angular API, backup format or host adapter changes relative to 22.3.5.
+
 ## Backup & Restore suite 22.3.5
 
 - Route Dropbox password setup conflicts into review, unlock or explicit recovery of a verified empty history. Preserve unresolved upload receipts.
