@@ -13,6 +13,11 @@ provide native evidence. This version is a minimal integration atop the 22.3.5
 candidate; a full Angular/Android integration test rerun was not requested
 and is not claimed.
 
+All four npm release archives compiled successfully against the Angular 22.0.0
+compatibility floor under Linux Node 24.24.0 / npm 11.21.3. The archive verifier
+passed for exact README bytes, sibling version pins, exports and Android assets;
+all four SHA-256 checks passed. Reference: [22.3.6 SHA256SUMS](BACKUP-UI-SUITE-22.3.6-SHA256SUMS).
+
 ## 22.3.5 conflict recovery and foreground progress
 
 The recovery follow-up reproduced two failures against reviewed commit
